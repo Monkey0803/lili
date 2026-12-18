@@ -53,6 +53,8 @@ model.openCoin();
 model.confirmCoin();
 await settle();
 assert.equal(model.ready, false);
+assert.equal(model.writing, false);
+assert.equal(panel, '投币');
 assert.equal(model.coins, 11);
 model.confirmCoin();
 assert.equal(requests.length, 2);

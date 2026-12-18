@@ -19,3 +19,12 @@ export class ScrollNavigation {
     return this.hidden;
   }
 }
+
+export interface BarVisibility {
+  topHidden: boolean;
+  bottomHidden: boolean;
+}
+
+export function hiddenBars(scrolled: boolean, autoTop: boolean, autoBottom: boolean): BarVisibility {
+  return { topHidden: scrolled && autoTop, bottomHidden: scrolled && autoBottom };
+}

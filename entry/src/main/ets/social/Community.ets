@@ -128,7 +128,7 @@ export class Community {
     this.submit(async () => {
       await api.follow(this.creator, value);
       this.followed = value;
-      this.sheet('');
+      if (!value) { this.sheet(''); }
       this.toast(value ? '已关注' : '已取消关注');
     });
   }
@@ -150,10 +150,11 @@ export class Community {
         this.donated += n;
         this.coins += n;
         this.toast('已投 ' + n + ' 枚硬币');
+        this.sheet('');
       } catch (e) {
         this.ready = false;
         this.toast((e as Error).message);
-      } finally { this.sheet(''); }
+      }
     });
   }
 

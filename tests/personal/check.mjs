@@ -21,6 +21,18 @@ const app = runInNewContext(stripTypeScriptTypes(read('Library') + '\n' + read('
 });
 const db = new app.Recent();
 db.init({});
+assert.equal(db.autoHide(true), true);
+assert.equal(db.autoHide(false), true);
+await db.saveAutoHide(true, false);
+db.clear('guest');
+const reopened = new app.Recent();
+reopened.init({});
+assert.equal(reopened.autoHide(true), false);
+assert.equal(reopened.autoHide(false), true);
+await reopened.saveAutoHide(false, false);
+await reopened.saveAutoHide(true, true);
+assert.equal(db.autoHide(false), false);
+assert.equal(db.autoHide(true), true);
 for (let i = 0; i < 33; i++) {
   db.save('a', { bvid: 'BV' + i, title: 'local' }, 50, i);
 }

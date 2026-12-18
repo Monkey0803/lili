@@ -1,5 +1,5 @@
+import { NavigationPage } from '../ui/NavigationPage';
 import { HuiTheme, HuiButton, AppButtonVariant, huiConfirmDialog, HuiEmptyState, HuiChoiceChip } from '@yostar/harmony-ui';
-import { IconAction } from '../ui/Appearance';
 import { Toast } from '@monkey0803/toast-kit';
 import { Post } from './Activity';
 import { Timeline } from './Timeline';
@@ -7,19 +7,24 @@ import { count } from '../data/Bili';
 
 @Component
 export struct DynamicPage {
+  @Prop topInset: number = 0;
   @Consume ui: HuiTheme;
-  @Prop collapsed: boolean = false;
   @Prop clearance: number = 0;
   scroll: (delta: number, offset: number) => void = () => {};
   @ObjectLink model: Timeline;
-  back: () => void = () => {};
+  page: NavigationPage = new NavigationPage();
   login: () => void = () => {};
   play: (id: string) => void = () => {};
   author: (uid: string, name: string) => void = () => {};
   open: (post: Post) => void = () => {};
-  private list: Scroller = new Scroller();
 
   aboutToAppear(): void {
+    this.page.refresh = () => {
+      if (this.model.loading || this.model.writing) { return; }
+      this.page.scroller.scrollEdge(Edge.Top);
+      this.model.author();
+      this.model.load();
+    };
     this.model.author();
     this.model.load();
   }
@@ -27,7 +32,7 @@ export struct DynamicPage {
 
   private switch(videos: boolean): void {
     if (this.model.videos === videos) { return; }
-    this.list.scrollEdge(Edge.Top);
+    this.page.scroller.scrollEdge(Edge.Top);
     this.model.switchTab(videos);
   }
   private changeFollow(): void {
@@ -140,20 +145,6 @@ export struct DynamicPage {
 
   build() {
     Column({ space: 10 }) {
-      Row() {
-        if (this.model.uid || this.model.current) { IconAction({ label: '返回', symbol: $r('sys.symbol.chevron_left'), run: this.back }) } else { Blank().width(48) }
-        Text(this.model.current ? '动态详情' : this.model.uid ? 'UP 主主页' : '关注动态')
-          .fontWeight(FontWeight.Bold).fontSize(18).fontColor($r('app.color.ink')).layoutWeight(1).textAlign(TextAlign.Center)
-        if (this.model.user || this.model.uid || this.model.current) {
-          IconAction({ label: '刷新', symbol: $r('sys.symbol.arrow_clockwise'),
-            disabled: this.model.loading || this.model.writing, run: () => {
-              this.list.scrollEdge(Edge.Top);
-              this.model.author();
-              this.model.load();
-            } })
-        } else { Blank().width(48) }
-      }.width('100%').height(this.collapsed ? 0 : 48).clip(true)
-        .animation({ duration: 180, curve: Curve.EaseOut })
       if (!this.model.uid && !this.model.current && !this.model.user) {
         Blank()
         Text('登录后查看你关注的 UP 主动态').fontSize(15).fontColor($r('app.color.secondary'))
@@ -172,7 +163,7 @@ export struct DynamicPage {
             Text('投稿接口受限，仅展示搜索中 UID 匹配的视频').fontSize(12).fontColor($r('app.color.secondary')).width('100%')
           }
         }
-        List({ scroller: this.list, space: 10 }) {
+        List({ scroller: this.page.scroller, space: 10 }) {
           if (this.model.current) {
             ListItem() { this.card(this.model.current, true) }
           } else {
@@ -195,9 +186,9 @@ export struct DynamicPage {
               }
             }.width('100%').justifyContent(FlexAlign.Center)
           }
-        }.width('100%').layoutWeight(1).contentEndOffset(this.clearance)
+        }.width('100%').layoutWeight(1).contentStartOffset(this.topInset).contentEndOffset(this.clearance)
         .onDidScroll((delta: number, state: ScrollState) => {
-          if (state !== ScrollState.Idle) { this.scroll(delta, this.list.currentOffset()?.yOffset ?? 0); }
+          if (state !== ScrollState.Idle) { this.scroll(delta, this.page.scroller.currentOffset()?.yOffset ?? 0); }
         })
       }
     }.width('100%').height('100%').padding({ left: 14, right: 14 }).backgroundColor($r('app.color.start'))

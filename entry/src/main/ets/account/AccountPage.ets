@@ -2,13 +2,14 @@ import { HuiButton, AppButtonVariant, HuiTheme, huiConfirmDialog } from '@yostar
 import { IconAction } from '../ui/Appearance';
 import { Accounts } from './Accounts';
 import { Identity } from './Passport';
-import { SmsLogin } from './SmsLogin';
 
 @Component
 export struct AccountPage {
+  @Prop topInset: number = 0;
   @Consume ui: HuiTheme;
   @ObjectLink accounts: Accounts;
-  close: () => void = () => {};
+  login: () => void = () => {};
+  list: Scroller = new Scroller();
 
   private confirmRemove(profile: Identity): void {
     huiConfirmDialog(this.getUIContext(), this.ui, '移除账号？',
@@ -93,7 +94,7 @@ export struct AccountPage {
         HuiButton({ theme: this.ui, label: this.accounts.profiles.length ? '扫码添加账号' : '扫码登录',
           block: true, immersive: this.ui.immersive, onTap: () => this.accounts.scan() })
         HuiButton({ theme: this.ui, label: '手机号验证码登录', block: true, immersive: this.ui.immersive, variant: AppButtonVariant.SECONDARY,
-          onTap: () => this.accounts.startSms() })
+          onTap: this.login })
       }
       if (this.accounts.profiles.length) {
         Text('切换到游客会保留账号。移除后需重新登录。')
@@ -103,23 +104,12 @@ export struct AccountPage {
   }
 
   build() {
-    Column() {
-      Row() {
-        IconAction({ label: this.accounts.scanning || this.accounts.sms ? '取消登录' : '返回',
-          symbol: $r('sys.symbol.chevron_left'), run: this.close })
-        Blank()
-        Text('Lili').fontStyle(FontStyle.Italic).fontSize(22).fontWeight(FontWeight.Bold).fontColor(this.ui.accent)
-      }.width('100%')
-      if (this.accounts.sms) {
-        SmsLogin({ accounts: this.accounts }).layoutWeight(1)
-      } else {
-        Scroll() {
-          Column() {
-            if (this.accounts.scanning) { this.scanner() }
-            else { this.accountList() }
-          }.width('100%')
-        }.layoutWeight(1).align(Alignment.Top).scrollBar(BarState.Off)
-      }
-    }.padding({ left: 18, right: 18 }).width('100%').height('100%').backgroundColor($r('app.color.start'))
+    Scroll(this.list) {
+      Column() {
+        if (this.accounts.scanning) { this.scanner() }
+        else { this.accountList() }
+      }.width('100%').padding({ top: this.topInset })
+    }.padding({ left: 18, right: 18 }).width('100%').height('100%')
+      .align(Alignment.Top).scrollBar(BarState.Off)
   }
 }

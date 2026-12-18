@@ -1,5 +1,5 @@
-import { HuiSurface, HuiMaterial, HuiTheme, HuiSlider, HuiButton, HuiTextInput } from '@yostar/harmony-ui';
-import { ColorChoice, panelMotion, IconAction, SwitchControl } from '../ui/Appearance';
+import { HuiSheetHeader, HuiTheme, HuiSlider, HuiButton, HuiTextInput } from '@yostar/harmony-ui';
+import { ColorChoice, IconAction, SwitchControl } from '../ui/Appearance';
 import { COLORS, Composer, DanmakuStyle } from './Danmaku';
 import { timeLabel } from '../data/Bili';
 
@@ -8,7 +8,6 @@ export struct DanmakuSheet {
   @Consume ui: HuiTheme;
   @ObjectLink model: DanmakuStyle;
   @ObjectLink composer: Composer;
-  @Prop fullscreen: boolean;
   @Prop uid: string;
   @Link panel: string;
   @State keyword: string = '';
@@ -122,25 +121,15 @@ export struct DanmakuSheet {
   }
 
   build() {
-    Stack({ alignContent: this.fullscreen ? Alignment.End : Alignment.Bottom }) {
-      Row().width('100%').height('100%').backgroundColor('#22000000').onClick(() => { this.panel = ''; })
-      Column() {
-        Row() {
-          Text(this.panel).fontColor($r('app.color.ink')).fontWeight(FontWeight.Bold).fontSize(18)
-          Blank()
-          IconAction({ glass: false, label: '完成', symbol: $r('sys.symbol.checkmark'), run: () => { this.panel = ''; } })
-        }.width('100%')
-        Scroll() {
-          Column({ space: 6 }) {
-            if (this.panel === '发弹幕') { this.compose() }
-            else { this.settings() }
-          }.width('100%').padding({ bottom: 14 })
-        }.layoutWeight(1).width('100%').align(Alignment.Top)
-      }.width(this.fullscreen ? 330 : '100%').height(this.fullscreen ? '100%' : this.panel === '发弹幕' ? 318 : 480)
-        .constraintSize({ maxHeight: this.fullscreen ? '100%' : '70%' })
-        .padding({ left: 16, right: 16, top: 6 }).borderRadius(18).backgroundColor($r('app.color.surface'))
-        .attributeModifier(new HuiSurface(HuiMaterial.glass(this.ui.immersive)))
-        .transition(panelMotion(this.fullscreen))
-    }.width('100%').height('100%')
+    Column() {
+      HuiSheetHeader({ theme: this.ui, title: this.panel, locked: this.composer.busy,
+        close: () => { this.panel = ''; } })
+      Scroll() {
+        Column({ space: 6 }) {
+          if (this.panel === '发弹幕') { this.compose() }
+          else { this.settings() }
+        }.width('100%').padding({ bottom: 14 })
+      }.layoutWeight(1).width('100%').align(Alignment.Top)
+    }.width('100%').height('100%').padding({ left: 16, right: 16 })
   }
 }

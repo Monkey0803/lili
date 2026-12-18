@@ -6,22 +6,25 @@ import { CATEGORIES, DIRECT, Message } from './Service';
 
 @Component
 export struct MessagePage {
+  @Prop topInset: number = 0;
   @Consume ui: HuiTheme;
   private symbols: Resource[] = [$r('sys.symbol.message'), $r('sys.symbol.at'), $r('sys.symbol.heart'),
     $r('sys.symbol.bell'), $r('sys.symbol.envelope')];
   @ObjectLink model: Inbox;
-  back: () => void = () => {};
+  enter: (kind: number, session?: Message) => void = () => {};
   login: () => void = () => {};
   author: (uid: string, name: string) => void = () => {};
   play: (id: string) => void = () => {};
   post: (item: Message) => void = () => {};
-  private list: Scroller = new Scroller();
+  list: Scroller = new Scroller();
   private previousMode: KeyboardAvoidMode = KeyboardAvoidMode.OFFSET;
   private timer: number = -1;
 
   aboutToAppear(): void {
-    this.previousMode = this.getUIContext().getKeyboardAvoidMode();
-    this.getUIContext().setKeyboardAvoidMode(KeyboardAvoidMode.RESIZE);
+    if (this.model.peer) {
+      this.previousMode = this.getUIContext().getKeyboardAvoidMode();
+      this.getUIContext().setKeyboardAvoidMode(KeyboardAvoidMode.RESIZE);
+    }
     this.model.scroll = (bottom: boolean) => {
       clearTimeout(this.timer);
       this.timer = setTimeout(() => {
@@ -30,7 +33,7 @@ export struct MessagePage {
     };
   }
   aboutToDisappear(): void {
-    this.getUIContext().setKeyboardAvoidMode(this.previousMode);
+    if (this.model.peer) { this.getUIContext().setKeyboardAvoidMode(this.previousMode); }
     clearTimeout(this.timer);
     this.model.scroll = () => {};
   }
@@ -50,7 +53,7 @@ export struct MessagePage {
         HuiSettingRow({ title: CATEGORIES[index], icon: this.symbols[index], accent: this.ui.accent,
           clickable: true, onAction: () => {
             if (!this.model.uid) { this.login(); }
-            else { this.model.enter(index); }
+            else { this.enter(index); }
           } }) {
           this.badge(value)
           SymbolGlyph($r('sys.symbol.chevron_right')).fontSize(14).fontColor([$r('app.color.secondary')]).margin({ left: 12 })
@@ -75,7 +78,7 @@ export struct MessagePage {
         this.badge(v.unread)
         Text(v.date).fontSize(12).fontColor($r('app.color.secondary'))
       }.width('100%').onClick(() => {
-        if (this.model.kind === DIRECT) { this.model.enter(DIRECT, v); }
+        if (this.model.kind === DIRECT) { this.enter(DIRECT, v); }
         else if (v.uid) { this.author(v.uid, v.title); }
       })
       if (v.text) {
@@ -91,7 +94,7 @@ export struct MessagePage {
       }
     }.width('100%').padding(14).alignItems(HorizontalAlign.Start).backgroundColor($r('app.color.surface')).borderRadius(14)
       .onClick(() => {
-        if (this.model.kind === DIRECT) { this.model.enter(DIRECT, v); }
+        if (this.model.kind === DIRECT) { this.enter(DIRECT, v); }
         else if (v.video) { this.play(v.video); }
         else if (v.dynamic) { this.post(v); }
       })
@@ -125,17 +128,8 @@ export struct MessagePage {
   }
   build() {
     Column({ space: 12 }) {
-      Row() {
-        IconAction({ label: '返回', symbol: $r('sys.symbol.chevron_left'), run: this.back })
-        Text(this.model.title()).layoutWeight(1).fontSize(18).fontWeight(FontWeight.Bold).fontColor($r('app.color.ink'))
-          .textAlign(TextAlign.Center).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
-          .onClick(() => { if (this.model.peer && !this.model.sending) { this.author(this.model.peer, this.model.name); } })
-        if (this.model.uid) {
-          IconAction({ label: '刷新', symbol: $r('sys.symbol.arrow_clockwise'),
-            disabled: this.model.busy, run: () => this.model.load() })
-        } else { Blank().width(48) }
-      }.width('100%')
       if (this.model.kind < 0) {
+        Row().height(this.topInset)
         this.menu()
       } else {
         List({ scroller: this.list, space: 10 }) {
@@ -147,7 +141,7 @@ export struct MessagePage {
             }
           }, (v: Message) => v.key)
           if (!this.model.peer) { ListItem() { this.footer() } }
-        }.layoutWeight(1).width('100%')
+        }.layoutWeight(1).width('100%').contentStartOffset(this.topInset)
         if (this.model.peer) {
           if (this.model.sentError) { Text(this.model.sentError).fontSize(13).fontColor(this.ui.accent) }
           Row({ space: 10 }) {

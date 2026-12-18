@@ -1,5 +1,5 @@
-import { HuiTheme, HuiChoice, HuiChoiceChip, HuiSettingRow, HuiSurface, HuiMaterial, huiConfirmDialog, HuiSection, HuiCard } from '@yostar/harmony-ui';
-import { SwitchControl, panelMotion, IconAction, appearance } from '../ui/Appearance';
+import { HuiTheme, HuiChoice, HuiChoiceChip, HuiSettingRow, HuiSheet, HuiSheetHeader, huiConfirmDialog, HuiSection, HuiCard } from '@yostar/harmony-ui';
+import { SwitchControl, appearance } from '../ui/Appearance';
 import { Toast } from '@monkey0803/toast-kit';
 import { bundleManager } from '@kit.AbilityKit';
 import { Recent } from './Recent';
@@ -21,6 +21,7 @@ export const SETTINGS: string = '设置';
 
 @Component
 export struct SettingsPage {
+  @Prop topInset: number = 0;
   @Consume ui: HuiTheme;
   @Consume blue: boolean;
   private themes: HuiChoice[] = [
@@ -42,7 +43,15 @@ export struct SettingsPage {
   @Prop uid: string;
   @Link panel: string;
   recent: Recent = new Recent();
-  back: () => void = () => {};
+  @Consume autoTop: boolean;
+  @Consume autoBottom: boolean;
+  list: Scroller = new Scroller();
+
+  private setAutoHide(top: boolean, value: boolean): void {
+    if (top) { this.autoTop = value; } else { this.autoBottom = value; }
+    const ui = this.getUIContext();
+    this.recent.saveAutoHide(top, value).catch(() => Toast.showIn(ui, '导航栏设置未保存，请重试'));
+  }
   clearSearch: () => void = () => {};
   @State flags: Record<string, boolean> = {};
   @State codec: number = 0;
@@ -164,64 +173,63 @@ export struct SettingsPage {
 
   @Builder
   options() {
-    Stack({ alignContent: Alignment.Bottom }) {
-      Row().width('100%').height('100%').backgroundColor('#55000000').onClick(() => { this.panel = ''; })
-      Column() {
-        Row() {
-          Text(this.panel).fontWeight(FontWeight.Bold).fontSize(18).fontColor($r('app.color.ink'))
-          Blank()
-          IconAction({ glass: false, label: '完成', symbol: $r('sys.symbol.checkmark'), run: () => { this.panel = ''; } })
+    Column() {
+      HuiSheetHeader({ theme: this.ui, title: this.panel, close: () => { this.panel = ''; } })
+      Scroll() {
+        Column() {
+          if (this.panel === '主题色') {
+            Row({ space: 12 }) {
+              ForEach(this.themes, (item: HuiChoice) => {
+                HuiChoiceChip({ theme: this.ui, label: item.label, block: true,
+                  selected: (item.id === 'blue') === this.blue,
+                  onPick: () => this.chooseTheme(item.id) }).layoutWeight(1)
+              }, (item: HuiChoice) => item.id)
+            }.width('100%')
+          } else if (this.panel === ABOUT) {
+            Text('Lili').fontSize(34).fontWeight(FontWeight.Bold).fontColor(this.ui.accent).margin({ top: 18 })
+            Text(this.version).fontColor($r('app.color.secondary')).fontSize(14).margin({ top: 6, bottom: 22 })
+            this.note('非官方视频客户端。内容与播放权限由平台提供。')
+            this.note('项目地址  github.com/Monkey0803/lili')
+            this.note('部分 Rust 代码参考 GiliGili · MIT License\nCopyright © 2026 wenmou\n许可全文见项目 rust/GiliGili-LICENSE。')
+          } else {
+            ForEach(this.labels(), (label: string, i: number) => {
+              Row() {
+                Text(label).fontSize(16).fontColor(this.current() === i ? this.ui.accent : $r('app.color.ink'))
+                Blank()
+                if (this.current() === i) { SymbolGlyph($r('sys.symbol.checkmark')).fontSize(17).fontColor([this.ui.accent]) }
+              }.width('100%').height(46).onClick(() => this.select(i))
+            })
+            if (this.panel === CODEC) { this.note('不支持所选编码时自动切换。') }
+            if (this.panel === QUALITY) { this.note('所选画质不可用时自动切换。') }
+          }
         }.width('100%')
-        Scroll() {
-          Column() {
-            if (this.panel === '主题色') {
-              Row({ space: 12 }) {
-                ForEach(this.themes, (item: HuiChoice) => {
-                  HuiChoiceChip({ theme: this.ui, label: item.label, block: true,
-                    selected: (item.id === 'blue') === this.blue,
-                    onPick: () => this.chooseTheme(item.id) }).layoutWeight(1)
-                }, (item: HuiChoice) => item.id)
-              }.width('100%')
-            } else if (this.panel === ABOUT) {
-              Text('Lili').fontSize(34).fontWeight(FontWeight.Bold).fontColor(this.ui.accent).margin({ top: 18 })
-              Text(this.version).fontColor($r('app.color.secondary')).fontSize(14).margin({ top: 6, bottom: 22 })
-              this.note('非官方视频客户端。内容与播放权限由平台提供。')
-              this.note('项目地址  github.com/Monkey0803/lili')
-              this.note('部分 Rust 代码参考 GiliGili · MIT License\nCopyright © 2026 wenmou\n许可全文见项目 rust/GiliGili-LICENSE。')
-            } else {
-              ForEach(this.labels(), (label: string, i: number) => {
-                Row() {
-                  Text(label).fontSize(16).fontColor(this.current() === i ? this.ui.accent : $r('app.color.ink'))
-                  Blank()
-                  if (this.current() === i) { SymbolGlyph($r('sys.symbol.checkmark')).fontSize(17).fontColor([this.ui.accent]) }
-                }.width('100%').height(46).onClick(() => this.select(i))
-              })
-              if (this.panel === CODEC) { this.note('不支持所选编码时自动切换。') }
-              if (this.panel === QUALITY) { this.note('所选画质不可用时自动切换。') }
-            }
-          }.width('100%')
-        }.constraintSize({ maxHeight: '75%' })
-      }.width('100%').constraintSize({ maxWidth: 540 }).padding({ left: 22, right: 22, top: 8, bottom: 16 })
-        .backgroundColor($r('app.color.surface')).borderRadius(20)
-        .attributeModifier(new HuiSurface(HuiMaterial.glass(this.ui.immersive)))
-        .transition(panelMotion(false))
-    }.height('100%').width('100%')
+      }.layoutWeight(1).align(Alignment.Top)
+    }.width('100%').height('100%').padding({ left: 20, right: 20, bottom: 16 })
+  }
+
+  private panelHeight(): number {
+    if (this.panel === '字幕样式' || this.panel === '弹幕设置') { return 510; }
+    if (this.panel === '主题色') { return 190; }
+    if (this.panel === ABOUT) { return 340; }
+    return Math.min(510, 165 + this.labels().length * 46);
   }
 
   build() {
     Stack() {
       Column() {
-        Row() {
-          IconAction({ label: '返回', symbol: $r('sys.symbol.chevron_left'), run: this.back })
-          Text('设置').fontSize(18).fontWeight(FontWeight.Bold).fontColor($r('app.color.ink'))
-            .layoutWeight(1).textAlign(TextAlign.Center)
-          Blank().width(48)
-        }.width('100%')
-        Scroll() {
+        Scroll(this.list) {
           Column({ space: 10 }) {
             HuiSection({ title: '外观', compact: true })
             HuiCard({ theme: this.ui }) {
               this.line('主题色', () => this.blue ? '鸿蒙蓝' : '品牌粉', () => { this.panel = '主题色'; })
+              HuiSettingRow({ title: '上滑时隐藏顶部导航栏' }) {
+                SwitchControl({ label: '上滑时隐藏顶部导航栏', checked: this.autoTop,
+                  change: (value: boolean) => this.setAutoHide(true, value) })
+              }
+              HuiSettingRow({ title: '上滑时隐藏底部标签栏' }) {
+                SwitchControl({ label: '上滑时隐藏底部标签栏', checked: this.autoBottom,
+                  change: (value: boolean) => this.setAutoHide(false, value) })
+              }
             }
             HuiSection({ title: this.uid ? '播放偏好 · UID ' + this.uid : '播放偏好 · 游客', compact: true })
             HuiCard({ theme: this.ui }) {
@@ -256,21 +264,25 @@ export struct SettingsPage {
             HuiCard({ theme: this.ui }) {
               this.line(ABOUT, () => 'Lili', () => { this.panel = ABOUT; })
             }
-          }.padding({ bottom: 24 }).width('100%').constraintSize({ maxWidth: 720 })
+          }.padding({ top: this.topInset, bottom: 24 }).width('100%').constraintSize({ maxWidth: 720 })
         }.layoutWeight(1).width('100%').scrollBar(BarState.Off)
       }.padding({ left: 16, right: 16 }).width('100%').height('100%').backgroundColor($r('app.color.start'))
-      if (this.panel === '弹幕设置') {
-        DanmakuSheet({ model: this.dm, composer: this.composer, panel: $panel, fullscreen: false,
-          uid: this.uid, apply: () => this.changed(), reset: () => {
-            this.dm = resetDisplay(this.dm);
-            this.changed();
-          }
-        })
-      } else if (this.panel === '字幕样式') {
-        CaptionSheet({ look: this.look, captions: this.captions, fullscreen: false, defaultsOnly: true,
-          panel: $panel, ratio: $ratio, apply: () => this.changed() })
-      } else if (this.panel) {
-        this.options()
+      HuiSheet({ theme: this.ui, keyboardMode: SheetKeyboardAvoidMode.TRANSLATE_AND_RESIZE,
+        visible: !!this.panel, showClose: false,
+        initialSize: this.panelHeight(), onDismiss: () => { this.panel = ''; } }) {
+        if (this.panel === '弹幕设置') {
+          DanmakuSheet({ model: this.dm, composer: this.composer, panel: $panel,
+            uid: this.uid, apply: () => this.changed(), reset: () => {
+              this.dm = resetDisplay(this.dm);
+              this.changed();
+            }
+          })
+        } else if (this.panel === '字幕样式') {
+          CaptionSheet({ look: this.look, captions: this.captions, defaultsOnly: true,
+            panel: $panel, ratio: $ratio, apply: () => this.changed() })
+        } else if (this.panel) {
+          this.options()
+        }
       }
     }.width('100%').height('100%')
   }

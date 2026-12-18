@@ -12,6 +12,17 @@ export class Recent {
     catch (_) { console.warn('Lili history unavailable'); }
   }
 
+  autoHide(top: boolean): boolean {
+    try { return this.store?.getSync(top ? 'appearance.hideTop' : 'appearance.hideBottom', true) !== false; }
+    catch (_) { return true; }
+  }
+
+  async saveAutoHide(top: boolean, value: boolean): Promise<void> {
+    if (!this.store) { throw new Error('外观设置不可用'); }
+    this.store.putSync(top ? 'appearance.hideTop' : 'appearance.hideBottom', value);
+    await this.store.flush();
+  }
+
   blueTheme(): boolean {
     try { return this.store?.getSync('appearance.theme', 'rose') === 'blue'; }
     catch (_) { return false; }

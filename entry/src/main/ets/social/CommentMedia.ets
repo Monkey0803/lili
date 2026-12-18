@@ -1,4 +1,3 @@
-import { KeyboardAvoidMode } from '@kit.ArkUI';
 import { IconAction } from '../ui/Appearance';
 import { HuiTheme, HuiTextArea } from '@yostar/harmony-ui';
 import { fileIo, picker } from '@kit.CoreFileKit';
@@ -41,16 +40,8 @@ export struct CommentEditor {
   private controller: TextAreaController = new TextAreaController();
   private caret: number = -1;
 
-  private previousMode: KeyboardAvoidMode = KeyboardAvoidMode.OFFSET;
-
-  aboutToAppear(): void {
-    this.previousMode = this.getUIContext().getKeyboardAvoidMode();
-    this.getUIContext().setKeyboardAvoidMode(KeyboardAvoidMode.RESIZE);
-  }
-
   aboutToDisappear(): void {
     this.closed = true;
-    this.getUIContext().setKeyboardAvoidMode(this.previousMode);
   }
 
   private async pick(): Promise<void> {

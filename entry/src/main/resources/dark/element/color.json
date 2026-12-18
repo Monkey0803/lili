@@ -1,6 +1,10 @@
 {
   "color": [
     {
+      "name": "navigation_scrim",
+      "value": "#D9101114"
+    },
+    {
       "name": "start",
       "value": "#101114"
     },

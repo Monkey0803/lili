@@ -6,11 +6,6 @@ export function appearance(blue: boolean, glass: boolean): HuiTheme {
     blue ? $r('app.color.blue_tint') : $r('app.color.rose_tint'), glass, glass, glass);
 }
 
-export function panelMotion(side: boolean): TransitionEffect {
-  return TransitionEffect.move(side ? TransitionEdge.END : TransitionEdge.BOTTOM)
-    .animation({ duration: 220, curve: Curve.EaseOut });
-}
-
 @Component
 export struct IconAction {
   @Consume ui: HuiTheme;

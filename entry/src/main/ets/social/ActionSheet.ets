@@ -1,5 +1,5 @@
-import { HuiButton, HuiTheme, HuiSurface, HuiMaterial, HuiChoiceChip } from '@yostar/harmony-ui';
-import { panelMotion, IconAction } from '../ui/Appearance';
+import { HuiButton, HuiTheme, HuiSheetHeader, HuiChoiceChip } from '@yostar/harmony-ui';
+import { IconAction } from '../ui/Appearance';
 import { Community } from './Community';
 import { CommentEditor, encodePhoto } from './CommentMedia';
 import { Folder } from './Api';
@@ -17,37 +17,32 @@ export struct ActionSheet {
   }
 
   build() {
-    Stack({ alignContent: Alignment.Bottom }) {
-      Row().width('100%').height('100%').backgroundColor('#66000000')
-        .onClick(() => { if (!this.model.writing) { this.panel = ''; } })
-      if (this.panel === '评论图片') {
-        Column() {
-          Row() {
-            Text((this.model.photoIndex + 1) + ' / ' + this.model.gallery.length).fontColor(Color.White)
-            Blank()
-            IconAction({ glass: false, label: '关闭', symbol: $r('sys.symbol.xmark'), overVideo: true, run: () => { this.panel = ''; } })
-          }.width('100%').padding({ left: 18, right: 18 })
-          Swiper() {
-            ForEach(this.model.gallery, (url: string) => {
-              Image(url).objectFit(ImageFit.Contain).width('100%').height('100%')
-                .onClick(() => { this.panel = ''; })
-            })
-          }.index(this.model.photoIndex).loop(false).layoutWeight(1).width('100%')
-            .onChange((index: number) => { this.model.photoIndex = index; })
-        }.backgroundColor('#141414').width('100%').height('100%')
-      } else {
+    if (this.panel === '评论图片') {
+      Column() {
+        Row() {
+          Text((this.model.photoIndex + 1) + ' / ' + this.model.gallery.length).fontColor(Color.White)
+          Blank()
+          IconAction({ glass: false, label: '关闭', symbol: $r('sys.symbol.xmark'), overVideo: true, run: () => { this.panel = ''; } })
+        }.width('100%').padding({ left: 18, right: 18 })
+        Swiper() {
+          ForEach(this.model.gallery, (url: string) => {
+            Image(url).objectFit(ImageFit.Contain).width('100%').height('100%')
+              .onClick(() => { this.panel = ''; })
+          })
+        }.index(this.model.photoIndex).loop(false).layoutWeight(1).width('100%')
+          .onChange((index: number) => { this.model.photoIndex = index; })
+      }.backgroundColor('#141414').width('100%').height('100%')
+    } else {
+      Scroll() {
         Column({ space: 14 }) {
-          Row() {
-            IconAction({ glass: false, label: '取消', symbol: $r('sys.symbol.xmark'), disabled: this.model.writing,
-              run: () => { this.panel = ''; } })
-            Text(this.panel).layoutWeight(1).textAlign(TextAlign.Center)
-              .fontWeight(FontWeight.Bold).fontSize(18).fontColor($r('app.color.ink'))
+          HuiSheetHeader({ theme: this.ui, title: this.panel, locked: this.model.writing,
+            close: () => { this.panel = ''; } }) {
             if (this.panel === '发表评论') {
               IconAction({ glass: false, label: '发送', symbol: $r('sys.symbol.paperplane_fill'), busy: this.model.writing,
                 disabled: !this.model.draft.trim() && !this.model.attachments.length,
                 run: () => this.model.send(encodePhoto) })
-            } else { Blank().width(48) }
-          }.width('100%')
+            }
+          }
           if (this.panel === '登录') {
             Text('登录后即可参与互动。前往账号页将退出当前播放。').fontColor($r('app.color.ink')).fontSize(15).width('100%')
             this.confirm('前往登录', () => { this.panel = ''; this.login(); })
@@ -62,8 +57,14 @@ export struct ActionSheet {
                 }
               })
             }.width('100%')
-            HuiButton({ theme: this.ui, label: '确认投 ' + this.model.amount + ' 枚硬币',
-              block: true, onTap: () => this.model.confirmCoin() })
+            if (this.model.ready) {
+              HuiButton({ theme: this.ui, label: '确认投 ' + this.model.amount + ' 枚硬币',
+                block: true, disabled: this.model.amount + this.model.donated > this.model.limit,
+                onTap: () => this.model.confirmCoin() })
+            } else {
+              HuiButton({ theme: this.ui, label: '核对投币状态', block: true, loading: this.model.checking,
+                onTap: () => this.model.check() })
+            }
           } else if (this.panel === '取消关注') {
             Text('确定不再关注这位 UP 主？').fontColor($r('app.color.ink')).width('100%').fontSize(15)
             this.confirm('确认取消关注', () => this.model.setFollow(false))
@@ -97,10 +98,8 @@ export struct ActionSheet {
               this.confirm('保存收藏', () => this.model.confirmFolders())
             }
           }
-        }.width('100%').padding(20).backgroundColor($r('app.color.surface')).borderRadius(20)
-            .attributeModifier(new HuiSurface(HuiMaterial.glass(this.ui.immersive))).enabled(!this.model.writing)
-          .transition(panelMotion(false))
-      }
-    }.width('100%').height('100%')
+        }.width('100%').padding({ left: 20, right: 20, bottom: 20 }).enabled(!this.model.writing)
+      }.width('100%').height('100%').align(Alignment.Top)
+    }
   }
 }

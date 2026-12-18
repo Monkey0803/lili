@@ -1,4 +1,4 @@
-import { badges, CATEGORIES, DIRECT, Message, messages, sendText } from './Service';
+import { badges, CATEGORIES, Message, messages, sendText } from './Service';
 
 @Observed
 export class Inbox {
@@ -25,13 +25,6 @@ export class Inbox {
     this.counts = CATEGORIES.map(() => 0);
     this.sending = false;
     this.enter(-1);
-  }
-
-  back(): boolean {
-    if (this.sending) { return true; }
-    if (this.kind < 0) { return false; }
-    this.enter(this.peer ? DIRECT : -1);
-    return true;
   }
 
   enter(kind: number, session?: Message): void {

@@ -1,5 +1,5 @@
+import { NavigationPage } from '../ui/NavigationPage';
 import { HuiTheme, HuiButton, AppButtonVariant, HuiEmptyState, HuiChoiceChip } from '@yostar/harmony-ui';
-import { IconAction } from '../ui/Appearance';
 import { Updates } from './Updates';
 import { Recent } from '../personal/Recent';
 import { EntryItem } from '../personal/Library';
@@ -10,7 +10,7 @@ import { CATEGORIES, ORDERS, Poster, Season, posters, follow, toVideo } from './
 @Component
 export struct SeriesPage {
   @Consume ui: HuiTheme;
-  @Prop collapsed: boolean = false;
+  @Prop topInset: number = 0;
   @Prop clearance: number = 0;
   scroll: (delta: number, offset: number) => void = () => {};
   choose: (id: number) => void = () => {};
@@ -38,7 +38,7 @@ export struct SeriesPage {
 
   @Prop seasonId: number = 0;
   @Prop @Watch('accountChanged') uid: string;
-  back: () => void = () => {};
+  navigation: NavigationPage = new NavigationPage();
   login: () => void = () => {};
   play: (video: VideoInfo, cid: number) => void = () => {};
   @State kind: number = 0;
@@ -54,9 +54,14 @@ export struct SeriesPage {
   @State notice: string = '';
   private page: number = 0;
   private version: number = 0;
-  private grid: Scroller = new Scroller();
 
-  aboutToAppear(): void { this.changed(); }
+  aboutToAppear(): void {
+    this.navigation.refresh = () => {
+      if (this.seasonId) { this.changed(); }
+      else { this.updates.check(true); this.reset(this.kind, this.order); }
+    };
+    this.changed();
+  }
   aboutToDisappear(): void { this.version++; }
 
   accountChanged(): void {
@@ -87,7 +92,7 @@ export struct SeriesPage {
     this.more = true;
     this.busy = false;
     this.error = '';
-    this.grid.scrollEdge(Edge.Top);
+    this.navigation.scroller.scrollEdge(Edge.Top);
     this.next();
   }
 
@@ -189,7 +194,7 @@ export struct SeriesPage {
       HuiButton({ theme: this.ui, label: '登录查看' + CATEGORIES[this.kind],
         immersive: this.ui.immersive, onTap: this.login }).margin(30)
     } else {
-      Grid(this.grid) {
+      Grid(this.navigation.scroller) {
         ForEach(this.items, (p: Poster) => {
           GridItem() {
             Column({ space: 5 }) {
@@ -210,7 +215,7 @@ export struct SeriesPage {
       }.columnsTemplate('1fr 1fr 1fr').columnsGap(10).rowsGap(18).layoutWeight(1).margin({ top: 8 })
         .contentEndOffset(this.clearance)
         .onDidScroll((delta: number, state: ScrollState) => {
-          if (state !== ScrollState.Idle) { this.scroll(delta, this.grid.currentOffset()?.yOffset ?? 0); }
+          if (state !== ScrollState.Idle) { this.scroll(delta, this.navigation.scroller.currentOffset()?.yOffset ?? 0); }
         })
         .onReachEnd(() => { if (!this.error) { this.next(); } })
       if (!this.busy && !this.error && !this.items.length) { HuiEmptyState({ message: '暂无内容' }).margin(18) }
@@ -219,7 +224,7 @@ export struct SeriesPage {
 
   @Builder
   details(s: Season, v: VideoInfo) {
-    List({ space: 10 }) {
+    List({ scroller: this.navigation.scroller, space: 10 }) {
       ListItem() {
         Column({ space: 12 }) {
           Row({ space: 14 }) {
@@ -255,19 +260,12 @@ export struct SeriesPage {
             .onClick(() => this.play(v, part.cid))
         }
       }, (p: Part) => String(p.epId) + this.progress(p))
-    }.layoutWeight(1).width('100%')
+    }.layoutWeight(1).width('100%').contentStartOffset(this.topInset)
   }
 
   build() {
     Column() {
-      Row() {
-        if (this.seasonId) { IconAction({ label: '返回', symbol: $r('sys.symbol.chevron_left'), run: this.back }) } else { Blank().width(48) }
-        Blank()
-        Text(this.seasonId ? '剧集详情' : '番剧').fontSize(18).fontWeight(FontWeight.Bold).fontColor($r('app.color.ink'))
-        Blank()
-        IconAction({ label: '刷新', symbol: $r('sys.symbol.arrow_clockwise'), run: () => { if (this.seasonId) { this.changed(); } else { this.updates.check(true); this.reset(this.kind, this.order); } } })
-      }.width('100%').height(this.collapsed ? 0 : 48).clip(true)
-        .animation({ duration: 180, curve: Curve.EaseOut })
+      if (this.seasonId && !this.video) { Row().height(this.topInset) }
       if (!this.seasonId) {
         Column() { this.indexGrid() }.width('100%').layoutWeight(1)
       }
@@ -275,7 +273,7 @@ export struct SeriesPage {
       if (this.busy) { LoadingProgress().width(34).height(34).color(this.ui.accent) }
       if (this.error) {
         Text(this.error + ' · 点击重试').fontColor(this.ui.accent).padding(12)
-          .margin({ bottom: this.collapsed ? 0 : this.clearance })
+          .margin({ bottom: this.clearance })
           .onClick(() => { if (this.seasonId) { this.loadDetail(); } else { this.next(); } })
       }
     }.width('100%').height('100%').padding({ left: 16, right: 16 }).backgroundColor($r('app.color.start'))

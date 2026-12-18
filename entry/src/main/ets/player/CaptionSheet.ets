@@ -1,5 +1,5 @@
-import { HuiSurface, HuiMaterial, HuiTheme, HuiSlider, HuiChoiceChip } from '@yostar/harmony-ui';
-import { ColorChoice, panelMotion, IconAction } from '../ui/Appearance';
+import { HuiSheetHeader, HuiTheme, HuiSlider, HuiChoiceChip } from '@yostar/harmony-ui';
+import { ColorChoice, IconAction } from '../ui/Appearance';
 import { fileIo, picker } from '@kit.CoreFileKit';
 import { Captions, CaptionStyle, parseLocal, RATIOS, TINTS, Track } from './Captions';
 
@@ -9,7 +9,6 @@ export struct CaptionSheet {
   @ObjectLink captions: Captions;
   @ObjectLink look: CaptionStyle;
   @Prop defaultsOnly: boolean = false;
-  @Prop fullscreen: boolean;
   @Link panel: string;
   @Link ratio: number;
   @State warning: string = '';
@@ -99,103 +98,94 @@ export struct CaptionSheet {
   }
 
   build() {
-    Stack({ alignContent: this.fullscreen ? Alignment.End : Alignment.Bottom }) {
-      Row().width('100%').height('100%').backgroundColor('#18000000').onClick(() => { this.panel = ''; })
-      Column() {
-        Row() {
-          Text(this.defaultsOnly ? '字幕样式' : '字幕与画面').fontSize(18).fontWeight(FontWeight.Bold).fontColor($r('app.color.ink'))
-          Blank()
-          if (!this.defaultsOnly) {
-            Text('导入字幕').fontColor(this.ui.accent).height(42).fontSize(14).enabled(!this.picking).onClick(() => this.pick())
-          }
-          IconAction({ glass: false, label: '完成', symbol: $r('sys.symbol.checkmark'), run: () => { this.panel = ''; } })
-        }.width('100%')
-        Scroll() {
-          Column({ space: 6 }) {
-            if (this.defaultsOnly) {
-              Column() {
-                Text('字幕效果预览').fontSize(this.look.size).fontColor(this.look.color)
-                  .fontWeight(this.look.bold ? FontWeight.Bold : FontWeight.Normal)
-                  .padding(5).backgroundColor('rgba(0,0,0,' + this.look.shade / 100 + ')')
-              }.height(110).width('100%').backgroundColor('#647894').borderRadius(12)
-                .justifyContent(FlexAlign.End).padding({ bottom: 110 * this.look.bottom / 100 })
-            } else {
-              if (this.captions.message) {
-                Text(this.captions.message + ' · 刷新').fontColor($r('app.color.secondary')).fontSize(13).height(25)
-                  .onClick(() => this.captions.discover(true))
-              }
-              if (this.warning) { Text(this.warning).fontSize(13).fontColor(this.ui.accent) }
-              if (this.captions.tracks.length) {
-                this.languages(false)
-                this.languages(true)
-                if (this.captions.primary.loading || this.captions.secondary.loading) {
-                  Text('正在加载字幕…').fontSize(13).fontColor($r('app.color.secondary'))
-                } else if (this.captions.primary.error || this.captions.secondary.error) {
-                  Text('字幕加载失败，点击轨道重试').fontColor(this.ui.accent).fontSize(13)
-                }
-              }
-              Row({ space: 8 }) {
-                Text('时间偏移').fontColor($r('app.color.ink')).fontSize(14)
-                Blank()
-                this.choice('−', () => false, () => { this.captions.offset = Math.max(-10000, this.captions.offset - 100); })
-                Text((this.captions.offset > 0 ? '+' : '') + (this.captions.offset / 1000).toFixed(1) + ' s')
-                  .fontColor(this.ui.accent).fontSize(14)
-                this.choice('＋', () => false, () => { this.captions.offset = Math.min(10000, this.captions.offset + 100); })
-                this.choice('归零', () => false, () => { this.captions.offset = 0; })
-              }.width('100%')
-              Row() {
-                Text('提前').fontSize(12).fontColor($r('app.color.secondary'))
-                HuiSlider({ theme: this.ui, value: this.captions.offset, min: -10000, max: 10000, step: 100,
-                  config: { selectedColor: this.ui.accent, immersive: this.ui.immersive },
-                  onChange: (n: number) => { this.captions.offset = Math.round(n / 100) * 100; } }).layoutWeight(1)
-                Text('延后').fontSize(12).fontColor($r('app.color.secondary'))
-              }.height(26).width('100%')
+    Column() {
+      HuiSheetHeader({ theme: this.ui, title: this.defaultsOnly ? '字幕样式' : '字幕与画面',
+        close: () => { this.panel = ''; } }) {
+        if (!this.defaultsOnly) {
+          Text('导入字幕').fontColor(this.ui.accent).height(42).fontSize(14).enabled(!this.picking).onClick(() => this.pick())
+        }
+      }
+      Scroll() {
+        Column({ space: 6 }) {
+          if (this.defaultsOnly) {
+            Column() {
+              Text('字幕效果预览').fontSize(this.look.size).fontColor(this.look.color)
+                .fontWeight(this.look.bold ? FontWeight.Bold : FontWeight.Normal)
+                .padding(5).backgroundColor('rgba(0,0,0,' + this.look.shade / 100 + ')')
+            }.height(110).width('100%').backgroundColor('#647894').borderRadius(12)
+              .justifyContent(FlexAlign.End).padding({ bottom: 110 * this.look.bottom / 100 })
+          } else {
+            if (this.captions.message) {
+              Text(this.captions.message + ' · 刷新').fontColor($r('app.color.secondary')).fontSize(13).height(25)
+                .onClick(() => this.captions.discover(true))
             }
-            Row({ space: 9 }) {
-              Text('颜色').width(55).fontColor($r('app.color.ink')).fontSize(14)
-              ForEach(TINTS, (tint: string, index: number) => {
-                ColorChoice({ value: tint, chosen: this.look.color === tint,
-                  name: ['白色', '黄色', '青色', '绿色'][index],
-                  run: () => { this.look.color = tint; this.apply(); } })
-              })
+            if (this.warning) { Text(this.warning).fontSize(13).fontColor(this.ui.accent) }
+            if (this.captions.tracks.length) {
+              this.languages(false)
+              this.languages(true)
+              if (this.captions.primary.loading || this.captions.secondary.loading) {
+                Text('正在加载字幕…').fontSize(13).fontColor($r('app.color.secondary'))
+              } else if (this.captions.primary.error || this.captions.secondary.error) {
+                Text('字幕加载失败，点击轨道重试').fontColor(this.ui.accent).fontSize(13)
+              }
+            }
+            Row({ space: 8 }) {
+              Text('时间偏移').fontColor($r('app.color.ink')).fontSize(14)
               Blank()
-              this.choice('粗体', () => this.look.bold, () => { this.look.bold = !this.look.bold; this.apply(); })
+              this.choice('−', () => false, () => { this.captions.offset = Math.max(-10000, this.captions.offset - 100); })
+              Text((this.captions.offset > 0 ? '+' : '') + (this.captions.offset / 1000).toFixed(1) + ' s')
+                .fontColor(this.ui.accent).fontSize(14)
+              this.choice('＋', () => false, () => { this.captions.offset = Math.min(10000, this.captions.offset + 100); })
+              this.choice('归零', () => false, () => { this.captions.offset = 0; })
             }.width('100%')
-            this.adjust('字号', () => this.look.size, 30, 12, ' vp', (n: number) => { this.look.size = n; })
-            this.adjust('底色浓度', () => this.look.shade, 100, 0, '%', (n: number) => { this.look.shade = n; })
-            this.adjust('底部距离', () => this.look.bottom, 50, 0, '%', (n: number) => { this.look.bottom = n; })
             Row() {
-              Text(this.defaultsOnly ? '默认样式' : '画面比例').fontWeight(FontWeight.Medium).fontSize(15).fontColor($r('app.color.ink'))
-              Blank()
-              Text('重置样式').fontSize(13).fontColor(this.ui.accent).height(26).onClick(() => {
-                const defaults = new CaptionStyle();
-                this.look.color = defaults.color;
-                this.look.bold = defaults.bold;
-                this.look.size = defaults.size;
-                this.look.shade = defaults.shade;
-                this.look.bottom = defaults.bottom;
-                this.apply();
+              Text('提前').fontSize(12).fontColor($r('app.color.secondary'))
+              HuiSlider({ theme: this.ui, value: this.captions.offset, min: -10000, max: 10000, step: 100,
+                config: { selectedColor: this.ui.accent, immersive: this.ui.immersive },
+                onChange: (n: number) => { this.captions.offset = Math.round(n / 100) * 100; } }).layoutWeight(1)
+              Text('延后').fontSize(12).fontColor($r('app.color.secondary'))
+            }.height(26).width('100%')
+          }
+          Row({ space: 9 }) {
+            Text('颜色').width(55).fontColor($r('app.color.ink')).fontSize(14)
+            ForEach(TINTS, (tint: string, index: number) => {
+              ColorChoice({ value: tint, chosen: this.look.color === tint,
+                name: ['白色', '黄色', '青色', '绿色'][index],
+                run: () => { this.look.color = tint; this.apply(); } })
+            })
+            Blank()
+            this.choice('粗体', () => this.look.bold, () => { this.look.bold = !this.look.bold; this.apply(); })
+          }.width('100%')
+          this.adjust('字号', () => this.look.size, 30, 12, ' vp', (n: number) => { this.look.size = n; })
+          this.adjust('底色浓度', () => this.look.shade, 100, 0, '%', (n: number) => { this.look.shade = n; })
+          this.adjust('底部距离', () => this.look.bottom, 50, 0, '%', (n: number) => { this.look.bottom = n; })
+          Row() {
+            Text(this.defaultsOnly ? '默认样式' : '画面比例').fontWeight(FontWeight.Medium).fontSize(15).fontColor($r('app.color.ink'))
+            Blank()
+            Text('重置样式').fontSize(13).fontColor(this.ui.accent).height(26).onClick(() => {
+              const defaults = new CaptionStyle();
+              this.look.color = defaults.color;
+              this.look.bold = defaults.bold;
+              this.look.size = defaults.size;
+              this.look.shade = defaults.shade;
+              this.look.bottom = defaults.bottom;
+              this.apply();
+            })
+          }.width('100%')
+          if (!this.defaultsOnly) {
+            Flex({ wrap: FlexWrap.Wrap }) {
+              ForEach(RATIOS, (label: string, i: number) => {
+                this.choice(label, () => this.ratio === i, () => { this.ratio = i; })
               })
             }.width('100%')
-            if (!this.defaultsOnly) {
-              Flex({ wrap: FlexWrap.Wrap }) {
-                ForEach(RATIOS, (label: string, i: number) => {
-                  this.choice(label, () => this.ratio === i, () => { this.ratio = i; })
-                })
-              }.width('100%')
-              ForEach(this.captions.tracks, (t: Track) => {
-                if (t.local) {
-                  IconAction({ glass: false, label: '移除 ' + t.label, symbol: $r('sys.symbol.trash'), run: () => this.remove(t) })
-                }
-              }, (t: Track) => t.id)
-            }
-          }.width('100%').alignItems(HorizontalAlign.Start).padding({ bottom: 12 })
-        }.layoutWeight(1).align(Alignment.Top)
-      }.width(this.fullscreen ? 350 : '100%').height(this.fullscreen ? '100%' : 510)
-        .constraintSize({ maxHeight: this.fullscreen ? '100%' : '66%' }).backgroundColor($r('app.color.surface'))
-        .padding({ left: 16, right: 16, top: 6 }).borderRadius(18)
-        .attributeModifier(new HuiSurface(HuiMaterial.glass(this.ui.immersive)))
-        .transition(panelMotion(this.fullscreen))
-    }.width('100%').height('100%')
+            ForEach(this.captions.tracks, (t: Track) => {
+              if (t.local) {
+                IconAction({ glass: false, label: '移除 ' + t.label, symbol: $r('sys.symbol.trash'), run: () => this.remove(t) })
+              }
+            }, (t: Track) => t.id)
+          }
+        }.width('100%').alignItems(HorizontalAlign.Start).padding({ bottom: 12 })
+      }.layoutWeight(1).align(Alignment.Top)
+    }.width('100%').height('100%').padding({ left: 16, right: 16 })
   }
 }

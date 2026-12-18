@@ -1,4 +1,5 @@
-import { HuiTheme, HuiButton, huiConfirmDialog, HuiTextInput, huiSheetOptions,
+import { NavigationPage } from '../ui/NavigationPage';
+import { HuiTheme, HuiButton, huiConfirmDialog, HuiTextInput, HuiSheet, HuiSheetHeader,
   HuiEmptyState, HuiCard, HuiSettingRow, HuiChoiceChip } from '@yostar/harmony-ui';
 import { IconAction, SwitchControl } from '../ui/Appearance';
 import { Toast } from '@monkey0803/toast-kit';
@@ -12,21 +13,23 @@ import { HISTORY, LATER, FAVORITES, FOLLOWING, PROFILE, EntryItem, library, merg
 
 @Component
 export struct PersonalPage {
+  scroll: (delta: number, offset: number) => void = () => {};
+  @Prop topInset: number = 0;
   @Consume ui: HuiTheme;
   @ObjectLink accounts: Accounts;
-  @Link @Watch('reset') section: string;
-  @Link @Watch('reset') folder: string;
+  @Prop section: string = '';
+  @Prop folder: string = '';
   @Prop @Watch('returned') watching: boolean = false;
   recent: Recent = new Recent();
   settings: () => void = () => {};
-  back: () => void = () => {};
+  page: NavigationPage = new NavigationPage();
   messages: () => void = () => {};
   manage: () => void = () => {};
   play: (v: EntryItem) => void = () => {};
   author: (uid: string, name: string) => void = () => {};
   private options: string[] = [HISTORY, LATER, FAVORITES, FOLLOWING, PROFILE];
   @State rows: EntryItem[] = [];
-  @State folderName: string = '';
+  enter: (section: string, folder?: string, title?: string) => void = () => {};
   @State next: string = '';
   @State error: string = '';
   @State busy: boolean = false;
@@ -41,29 +44,25 @@ export struct PersonalPage {
   @State group: number = -20;
   @State selected: number[] = [];
   private stamp: number = 0;
-  private list: Scroller = new Scroller();
+
+  aboutToAppear(): void {
+    this.page.refresh = () => this.load();
+    if (this.section) { this.load(); }
+  }
 
   private user(): Identity | undefined {
     return this.accounts.profiles.find((v: Identity) => v.uid === this.accounts.current);
   }
   aboutToDisappear(): void { this.stamp++; }
   returned(): void {
-    if (!this.watching && this.section) {
-      setTimeout(() => { if (!this.watching && this.section) { this.load(); } }, 0);
+    if (!this.watching && this.section === HISTORY) {
+      const stamp = this.stamp;
+      setTimeout(() => {
+        if (!this.watching && this.stamp === stamp) {
+          this.rows = merge(this.rows, this.recent.read(this.accounts.current));
+        }
+      }, 0);
     }
-  }
-  reset(): void {
-    this.stamp++;
-    this.editing = false;
-    this.group = -20;
-    this.groups = [];
-    this.rows = [];
-    this.next = '';
-    this.error = '';
-    this.removing = '';
-    this.busy = false;
-    this.list.scrollEdge(Edge.Top);
-    if (this.section && this.section !== SETTINGS) { this.load(); }
   }
   async load(more: boolean = false): Promise<void> {
     const id = ++this.stamp;
@@ -203,11 +202,8 @@ export struct PersonalPage {
   @Builder
   editor() {
     Column({ space: 12 }) {
-      Row() {
-        Text(this.kind).fontSize(18).fontWeight(FontWeight.Bold).fontColor($r('app.color.ink'))
-        Blank()
-        IconAction({ glass: false, label: '取消', symbol: $r('sys.symbol.xmark'), run: () => { this.editing = false; } })
-      }.width('100%')
+      HuiSheetHeader({ theme: this.ui, title: this.kind, locked: !!this.removing,
+        close: () => { this.editing = false; } })
       if (this.kind === '移动到') {
         if (!this.destinations.length) { Text('请先创建其他收藏夹').fontColor($r('app.color.secondary')) }
         List() {
@@ -295,7 +291,7 @@ export struct PersonalPage {
                 onPick: () => {
                   this.group = g.tagid;
                   this.rows = [];
-                  this.list.scrollEdge(Edge.Top);
+                  this.page.scroller.scrollEdge(Edge.Top);
                   this.load();
                 } })
             }, (g: Group) => g.tagid + ':' + g.name + ':' + this.group)
@@ -338,7 +334,7 @@ export struct PersonalPage {
     } else if (this.section === FAVORITES && !this.folder) {
       Row() {
         Column() {
-          this.line(item.title, item.note, () => { this.folderName = item.title; this.folder = item.id; })
+          this.line(item.title, item.note, () => { this.enter(this.section, item.id, item.title); })
         }.layoutWeight(1)
         if (item.editable) { IconAction({ glass: false, label: '编辑', symbol: $r('sys.symbol.pencil_line'), run: () => this.prepare('编辑收藏夹', item) }) }
       }.width('100%').padding({ right: 12 })
@@ -365,61 +361,61 @@ export struct PersonalPage {
     }
   }
   build() {
-    Column({ space: 14 }) {
-      Row() {
-        if (this.section) { IconAction({ label: '返回', symbol: $r('sys.symbol.chevron_left'), run: this.back }) } else { Blank().width(48) }
-        Text(this.folder ? this.folderName : this.section || '我的').fontSize(18).fontWeight(FontWeight.Bold)
-          .fontColor($r('app.color.ink')).layoutWeight(1).textAlign(TextAlign.Center).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
-        if (this.section) {
-          IconAction({ label: '刷新', symbol: $r('sys.symbol.arrow_clockwise'),
-            disabled: this.busy || !!this.removing, run: () => this.load() })
-        } else { Blank().width(48) }
-      }.width('100%')
-      if (!this.section) {
-        Scroll() {
-          Column({ space: 14 }) {
-            this.identity()
-            HuiCard({ theme: this.ui }) {
-              ForEach(this.options, (name: string, index: number) => {
-                if (index) { Divider().color($r('app.color.subtle')).width('90%') }
-                this.line(name, name === HISTORY && !this.accounts.current ? '本机' : '', () => {
-                  if (this.accounts.current || name === HISTORY) { this.section = name; }
-                  else { this.manage(); }
+    Stack() {
+      Column({ space: 14 }) {
+        if (!this.section) {
+          Scroll(this.page.scroller) {
+            Column({ space: 14 }) {
+              this.identity()
+              HuiCard({ theme: this.ui }) {
+                ForEach(this.options, (name: string, index: number) => {
+                  if (index) { Divider().color($r('app.color.subtle')).width('90%') }
+                  this.line(name, name === HISTORY && !this.accounts.current ? '本机' : '', () => {
+                    if (this.accounts.current || name === HISTORY) { this.enter(name); }
+                    else { this.manage(); }
+                  })
                 })
-              })
-              Divider().color($r('app.color.subtle')).width('90%')
-              this.line('消息中心', '通知与私信', this.messages)
-              Divider().color($r('app.color.subtle')).width('90%')
-              this.line(SETTINGS, '外观、播放与隐私', this.settings)
-            }
-          }.width('100%')
-        }.layoutWeight(1).width('100%').align(Alignment.Top).scrollBar(BarState.Off)
-      } else {
-        if (this.section === PROFILE) { this.identity() }
-        if (this.section === HISTORY) {
-          Text(this.accounts.current ? '云端历史与本机最近 30 条记录' : '仅保留本机最近 30 条游客记录')
-            .fontSize(13).fontColor($r('app.color.secondary')).width('100%')
-        }
-        if (this.section !== PROFILE) { this.tools() }
-        List({ scroller: this.list }) {
-          ForEach(this.rows, (item: EntryItem) => {
-            ListItem() { this.entry(item) }.backgroundColor($r('app.color.surface')).borderRadius(12)
-          }, (item: EntryItem) => JSON.stringify(item))
-          ListItem() {
-            Row() {
-              if (this.busy) {
-                LoadingProgress().width(32).height(32).color(this.ui.accent)
-              } else if (this.error || this.next) {
-                Text(this.error ? this.error + ' · 重试' : '加载更多').height(48).fontColor(this.ui.accent).fontSize(14)
-                  .onClick(() => this.load(!!this.next))
-              } else if (!this.rows.length) {
-                HuiEmptyState({ message: '暂无内容' }).margin({ top: 60 })
+                Divider().color($r('app.color.subtle')).width('90%')
+                this.line('消息中心', '通知与私信', this.messages)
+                Divider().color($r('app.color.subtle')).width('90%')
+                this.line(SETTINGS, '外观、播放与隐私', this.settings)
               }
-            }.width('100%').justifyContent(FlexAlign.Center)
+            }.width('100%').padding({ top: this.topInset })
+          }.layoutWeight(1).width('100%').align(Alignment.Top).scrollBar(BarState.Off)
+            .onDidScroll((_x: number, y: number, state: ScrollState) => {
+              if (state !== ScrollState.Idle) { this.scroll(y, this.page.scroller.currentOffset()?.yOffset ?? 0); }
+            })
+        } else {
+          if (this.section === PROFILE) { this.identity() }
+          if (this.section === HISTORY) {
+            Text(this.accounts.current ? '云端历史与本机最近 30 条记录' : '仅保留本机最近 30 条游客记录')
+              .fontSize(13).fontColor($r('app.color.secondary')).width('100%')
           }
-        }.enabled(!this.removing && !this.busy).layoutWeight(1).width('100%').divider({ strokeWidth: 5, color: $r('app.color.start') })
+          if (this.section !== PROFILE) { this.tools() }
+          List({ scroller: this.page.scroller }) {
+            ForEach(this.rows, (item: EntryItem) => {
+              ListItem() { this.entry(item) }.backgroundColor($r('app.color.surface')).borderRadius(12)
+            }, (item: EntryItem) => JSON.stringify(item))
+            ListItem() {
+              Row() {
+                if (this.busy) {
+                  LoadingProgress().width(32).height(32).color(this.ui.accent)
+                } else if (this.error || this.next) {
+                  Text(this.error ? this.error + ' · 重试' : '加载更多').height(48).fontColor(this.ui.accent).fontSize(14)
+                    .onClick(() => this.load(!!this.next))
+                } else if (!this.rows.length) {
+                  HuiEmptyState({ message: '暂无内容' }).margin({ top: 60 })
+                }
+              }.width('100%').justifyContent(FlexAlign.Center)
+            }
+          }.enabled(!this.removing && !this.busy).layoutWeight(1).width('100%').divider({ strokeWidth: 5, color: $r('app.color.start') })
+        }
+      }.padding({ left: 16, right: 16 }).height('100%').width('100%').backgroundColor($r('app.color.start'))
+      HuiSheet({ theme: this.ui, keyboardMode: SheetKeyboardAvoidMode.TRANSLATE_AND_RESIZE,
+        visible: this.editing, initialSize: SheetSize.FIT_CONTENT, showClose: false,
+        locked: !!this.removing, onDismiss: () => { this.editing = false; } }) {
+        this.editor()
       }
-    }.padding({ left: 16, right: 16 }).height('100%').width('100%').backgroundColor($r('app.color.start'))
-      .bindSheet($$this.editing, this.editor(), huiSheetOptions({ height: SheetSize.FIT_CONTENT, showClose: false }, this.ui))
+    }.width('100%').height('100%')
   }
 }

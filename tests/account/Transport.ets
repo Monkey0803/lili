@@ -129,6 +129,7 @@ let liked: boolean = false;
 let coins: number = 0;
 
 let serial: number = 60;
+let failFirstSheetComment: boolean = true;
 function response(data: string): Reply { return { cookies: '', result: '{"code":0,"data":' + data + '}' }; }
 
 function row(id: number, message: string, children: number): string {
@@ -190,6 +191,12 @@ export async function postApi(path: string, fields: Record<string, string>): Pro
   } else if (path === 'v2/reply/action' && fields['oid'] === '700') {
     info = 'vote=' + fields['action'] + ' rpid=' + fields['rpid'];
   } else if (path === 'v2/reply/add' && fields['oid'] === '700' && fields['message']) {
+    // The offline sheet regression can exercise dismissal while busy and retry the same draft.
+    if (fields['message'] === 'SheetQA' && failFirstSheetComment) {
+      failFirstSheetComment = false;
+      await new Promise<void>((resolve: () => void) => { setTimeout(resolve, 4500); });
+      throw new Error('模拟发送失败，请重试');
+    }
     info = 'comment root=' + (fields['root'] || '0') + ' parent=' + (fields['parent'] || '0');
     info += ' images=' + (fields['pictures'] ? (JSON.parse(fields['pictures']) as Object[]).length : 0);
     data = '{"reply":' + row(++serial, fields['message'], 0) + '}';
