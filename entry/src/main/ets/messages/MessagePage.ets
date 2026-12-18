@@ -151,7 +151,7 @@ export struct MessagePage {
         if (this.model.peer) {
           if (this.model.sentError) { Text(this.model.sentError).fontSize(13).fontColor(this.ui.accent) }
           Row({ space: 10 }) {
-            HuiTextInput({ theme: this.ui, text: this.model.draft, placeholder: '发私信给 ' + this.model.name,
+            HuiTextInput({ compact: true, theme: this.ui, text: this.model.draft, placeholder: '发私信给 ' + this.model.name,
               limit: 500, useImmersiveMaterial: true, disabled: this.model.sending,
               onEditChange: (editing: boolean) => { if (editing) { this.model.scroll(true); } },
               onChange: (text: string) => { this.model.draft = text; } }).layoutWeight(1)

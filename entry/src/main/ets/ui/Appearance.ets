@@ -16,19 +16,24 @@ export struct IconAction {
   @Consume ui: HuiTheme;
   @Prop label: string;
   @Prop symbol: Resource;
+  @Prop compact: boolean = false;
   @Prop glass: boolean = true;
   @Prop overVideo: boolean = false;
   @Prop disabled: boolean = false;
   @Prop busy: boolean = false;
   run: () => void = () => {};
 
+  private isCompact(): boolean {
+    return this.compact || (this.glass && !this.overVideo);
+  }
+
   build() {
-    HuiIconButton({ theme: this.ui, label: this.busy ? '发送中' : this.label,
+    HuiIconButton({ compact: this.isCompact(), theme: this.ui, label: this.busy ? '发送中' : this.label,
       disabled: this.disabled || this.busy, glass: this.glass && !this.overVideo && this.ui.immersive, onTap: this.run }) {
       if (this.busy) {
         LoadingProgress().width(20).height(20).color(this.ui.accent)
       } else {
-        SymbolGlyph(this.symbol).fontSize(21)
+        SymbolGlyph(this.symbol).fontSize(this.isCompact() ? 20 : 21)
           .fontColor([this.overVideo ? Color.White : this.disabled ? $r('app.color.secondary') : this.ui.accent])
       }
     }
