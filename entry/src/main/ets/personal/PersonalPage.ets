@@ -1,5 +1,6 @@
+import { COMPACT_MENU_WIDTH } from '../ui/Menu';
 import { NavigationPage } from '../ui/NavigationPage';
-import { HuiTheme, HuiButton, huiConfirmDialog, HuiTextInput, HuiSheet, HuiSheetHeader,
+import { HuiMenu, MenuSpec, MenuItemSpec, HuiTheme, HuiButton, huiConfirmDialog, HuiTextInput, HuiSheet, HuiSheetHeader,
   HuiEmptyState, HuiCard, HuiSettingRow, HuiChoiceChip } from '@yostar/harmony-ui';
 import { IconAction, SwitchControl } from '../ui/Appearance';
 import { Toast } from '@monkey0803/toast-kit';
@@ -78,7 +79,8 @@ export struct PersonalPage {
         const groups = await listGroups().catch((): Group[] => []);
         if (!this.valid(id, uid)) { return; }
         this.groups = [{ tagid: -20, name: '全部', count: 0 }, ...groups];
-        if (!groups.length) { this.error = '分组未加载'; this.group = -20; }
+        if (!groups.length) { this.error = '分组未加载'; }
+        if (!this.groups.some((g: Group) => g.tagid === this.group)) { this.group = -20; }
       }
       const page = await library(uid, this.section, this.folder, more ? this.next : '', this.group);
       if (id !== this.stamp) { return; }
@@ -264,41 +266,93 @@ export struct PersonalPage {
     Text(label).fontSize(14).height(36).fontColor(this.ui.accent).onClick(run)
   }
 
+  @State compactTools: boolean = false;
+
+  private pickGroup(id: number): void {
+    if (this.busy || this.removing || this.group === id) { return; }
+    this.group = id;
+    this.rows = [];
+    this.page.scroller.scrollEdge(Edge.Top);
+    this.load();
+  }
+
+  private groupLabel(): string {
+    return this.groups.find((g: Group) => g.tagid === this.group)?.name ?? '全部';
+  }
+
+  private groupOptions(): MenuSpec {
+    return MenuSpec.fromItems(this.groups.map((group: Group) => {
+      const id = group.tagid;
+      const item = new MenuItemSpec('group:' + id, group.name, () => {
+        if (this.groups.some((g: Group) => g.tagid === id)) { this.pickGroup(id); }
+      });
+      return id === this.group ? item.markSelected() : item;
+    }));
+  }
+
+  private actions(): MenuSpec {
+    if (this.section === FOLLOWING) {
+      return MenuSpec.fromItems([
+        new MenuItemSpec('create', '新建分组', () => this.prepare('新建分组')),
+        new MenuItemSpec('edit', '编辑分组', () => this.prepare('编辑分组'))
+      ]);
+    }
+    if (this.section === HISTORY) {
+      return MenuSpec.fromItems([
+        new MenuItemSpec('local', '清空本机历史', () => this.clear(true)).markDanger(),
+        new MenuItemSpec('cloud', '清空云端历史', () => this.clear(false)).markDanger()
+      ]);
+    }
+    return MenuSpec.fromItems([
+      new MenuItemSpec('viewed', '移除已观看', () => this.clear(false, true)).markDanger(),
+      new MenuItemSpec('all', '清空稍后再看', () => this.clear(false)).markDanger()
+    ]);
+  }
+
   @Builder
   tools() {
     Column({ space: 5 }) {
       Row({ space: 18 }) {
-        if (this.section === HISTORY) {
+        if (this.section === HISTORY && !this.accounts.current) {
           this.tool('清空本机历史', () => this.clear(true))
-          if (this.accounts.current) { this.tool('清空云端历史', () => this.clear(false)) }
-        } else if (this.section === LATER) {
-          this.tool('移除已观看', () => this.clear(false, true))
-          this.tool('清空稍后再看', () => this.clear(false))
         } else if (this.section === FAVORITES) {
           IconAction({ label: '新建收藏夹', symbol: $r('sys.symbol.plus'), run: () => this.prepare('新建收藏夹') })
-        } else if (this.section === FOLLOWING) {
+        } else if (this.section === FOLLOWING && this.group <= 0) {
           IconAction({ label: '新建分组', symbol: $r('sys.symbol.plus'), run: () => this.prepare('新建分组') })
-          if (this.group > 0) { IconAction({ label: '编辑分组', symbol: $r('sys.symbol.pencil_line'), run: () => this.prepare('编辑分组') }) }
+        } else if (this.section === HISTORY || this.section === LATER || this.section === FOLLOWING) {
+          Text(this.section === FOLLOWING ? '管理分组 ▾' : '清理 ▾').fontSize(14).height(40).fontColor(this.ui.accent)
+            .accessibilityRole(AccessibilityRoleType.BUTTON)
+            .bindMenu(HuiMenu(this.actions().inWindow(this.getUIContext()), this.ui))
         }
         Blank()
         Text(this.removing || this.rows.length + ' 项').fontSize(13).fontColor($r('app.color.secondary'))
       }.width('100%')
-      if (this.section === FOLLOWING) {
-        Scroll() {
-          Row({ space: 10 }) {
-            ForEach(this.groups, (g: Group) => {
-              HuiChoiceChip({ theme: this.ui, label: g.name, compact: true, selected: this.group === g.tagid,
-                onPick: () => {
-                  this.group = g.tagid;
-                  this.rows = [];
-                  this.page.scroller.scrollEdge(Edge.Top);
-                  this.load();
-                } })
-            }, (g: Group) => g.tagid + ':' + g.name + ':' + this.group)
-          }
-        }.scrollable(ScrollDirection.Horizontal).scrollBar(BarState.Off).width('100%')
+      if (this.section === FOLLOWING && this.groups.length > 0) {
+        if (this.groups.length > 1 && (this.compactTools || this.groups.length > 5)) {
+          Text('分组 · ' + this.groupLabel() + ' ▾').fontColor(this.ui.accent).height(40).fontSize(14)
+            .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+            .accessibilityRole(AccessibilityRoleType.BUTTON).bindMenu(HuiMenu(this.groupOptions().inWindow(this.getUIContext()), this.ui))
+        } else {
+          Scroll() {
+            Row({ space: 10 }) {
+              ForEach(this.groups, (g: Group) => {
+                HuiChoiceChip({ theme: this.ui, label: g.name, compact: true, selected: this.group === g.tagid,
+                  onPick: () => this.pickGroup(g.tagid) })
+              }, (g: Group) => g.tagid + ':' + g.name + ':' + this.group)
+            }
+          }.scrollable(ScrollDirection.Horizontal).scrollBar(BarState.Off).width('100%')
+        }
       }
     }.width('100%').enabled(!this.busy && !this.removing)
+      .onAreaChange((_old: Area, area: Area) => { this.compactTools = Number(area.width) < COMPACT_MENU_WIDTH; })
+  }
+
+  @Builder
+  videoMenu(item: EntryItem) {
+    HuiMenu(MenuSpec.fromItems([
+      new MenuItemSpec('move', '移动', () => this.prepare('移动到', item)),
+      new MenuItemSpec('remove', '移除', () => this.remove(item)).markDanger()
+    ]).inWindow(this.getUIContext()), this.ui)
   }
 
   @Builder
@@ -340,24 +394,29 @@ export struct PersonalPage {
       }.width('100%').padding({ right: 12 })
     } else {
       Row({ space: 10 }) {
-        Image(item.cover).width(this.section === FOLLOWING ? 46 : 108).height(this.section === FOLLOWING ? 46 : 64)
-          .backgroundColor($r('app.color.subtle')).borderRadius(this.section === FOLLOWING ? 23 : 8).objectFit(ImageFit.Cover)
-        Column({ space: 6 }) {
-          Text(item.title).fontSize(15).fontColor($r('app.color.ink')).maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
-          Text(caption(item)).fontSize(12).fontColor($r('app.color.secondary')).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
-        }.layoutWeight(1).alignItems(HorizontalAlign.Start)
+        Row({ space: 10 }) {
+          Image(item.cover).width(this.section === FOLLOWING ? 46 : 108).height(this.section === FOLLOWING ? 46 : 64)
+            .backgroundColor($r('app.color.subtle')).borderRadius(this.section === FOLLOWING ? 23 : 8).objectFit(ImageFit.Cover)
+          Column({ space: 6 }) {
+            Text(item.title).fontSize(15).fontColor($r('app.color.ink')).maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
+            Text(caption(item)).fontSize(12).fontColor($r('app.color.secondary')).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+          }.layoutWeight(1).alignItems(HorizontalAlign.Start)
+        }.layoutWeight(1).onClick(() => {
+          if (this.section === FOLLOWING) { this.author(item.id, item.title); }
+          else { this.play(item); }
+        })
         if (this.section === FOLLOWING) {
           if (this.groups.some((g: Group) => g.tagid > 0)) {
             this.tool('分组', () => this.prepare('设置分组', item))
-          } else { Text('主页').fontSize(13).fontColor(this.ui.accent) }
+          } else { this.tool('主页', () => this.author(item.id, item.title)) }
+        } else if (this.section === FAVORITES) {
+          SymbolGlyph($r('sys.symbol.more')).fontSize(21).fontColor([this.ui.accent]).width(44).height(44)
+            .accessibilityText('更多操作').accessibilityRole(AccessibilityRoleType.BUTTON)
+            .enabled(!this.busy && !this.removing).bindMenu(this.videoMenu(item))
         } else {
-          if (this.section === FAVORITES) { this.tool('移动', () => this.prepare('移动到', item)) }
           IconAction({ glass: false, label: '移除', symbol: $r('sys.symbol.trash'), run: () => this.remove(item) })
         }
-      }.width('100%').padding(10).onClick(() => {
-        if (this.section === FOLLOWING) { this.author(item.id, item.title); }
-        else { this.play(item); }
-      })
+      }.width('100%').padding(10)
     }
   }
   build() {

@@ -1,4 +1,5 @@
-import { HuiTheme, HuiChoice, HuiChoiceChip, HuiSettingRow, HuiSheet, HuiSheetHeader, huiConfirmDialog, HuiSection, HuiCard } from '@yostar/harmony-ui';
+import { HuiTheme, HuiMenu, HuiSettingRow, HuiSheet, HuiSheetHeader, huiConfirmDialog, HuiSection, HuiCard } from '@yostar/harmony-ui';
+import { choiceMenu } from '../ui/Menu';
 import { SwitchControl, appearance } from '../ui/Appearance';
 import { Toast } from '@monkey0803/toast-kit';
 import { bundleManager } from '@kit.AbilityKit';
@@ -24,14 +25,7 @@ export struct SettingsPage {
   @Prop topInset: number = 0;
   @Consume ui: HuiTheme;
   @Consume blue: boolean;
-  private themes: HuiChoice[] = [
-    { id: 'rose', label: '品牌粉', disabled: false },
-    { id: 'blue', label: '鸿蒙蓝', disabled: false }
-  ];
-
-  private chooseTheme(id: string): void {
-    const blue = id === 'blue';
-    this.panel = '';
+  private chooseTheme(blue: boolean): void {
     this.blue = blue;
     this.ui = appearance(blue, this.ui.immersive);
     const context = this.getUIContext();
@@ -114,36 +108,55 @@ export struct SettingsPage {
       });
   }
 
-  private labels(): string[] {
-    if (this.panel === QUALITY) { return QUALITIES.map((q: number) => qualityLabel(q)); }
-    if (this.panel === CODEC) { return CODECS; }
-    if (this.panel === RATE) { return RATES.map((r: number) => r + '×'); }
+  private labels(kind: string): string[] {
+    if (kind === '主题色') { return ['品牌粉', '鸿蒙蓝']; }
+    if (kind === QUALITY) { return QUALITIES.map((q: number) => qualityLabel(q)); }
+    if (kind === CODEC) { return CODECS; }
+    if (kind === RATE) { return RATES.map((r: number) => r + '×'); }
     return MODES;
   }
 
-  private current(): number {
-    if (this.panel === QUALITY) { return QUALITIES.indexOf(this.quality); }
-    if (this.panel === CODEC) { return this.codec; }
-    if (this.panel === RATE) { return RATES.indexOf(this.rate); }
-    return this.panel === SERIES ? this.series : this.mode;
+  private current(kind: string): number {
+    if (kind === '主题色') { return this.blue ? 1 : 0; }
+    if (kind === QUALITY) { return QUALITIES.indexOf(this.quality); }
+    if (kind === CODEC) { return this.codec; }
+    if (kind === RATE) { return RATES.indexOf(this.rate); }
+    return kind === SERIES ? this.series : this.mode;
   }
 
-  private select(index: number): void {
-    if (this.panel === QUALITY) {
+  private select(kind: string, index: number): void {
+    if (kind === '主题色') { this.chooseTheme(index === 1); return; }
+    if (kind === QUALITY) {
       this.quality = QUALITIES[index];
       this.recent.saveOption(this.uid, 'quality', this.quality);
-    } else if (this.panel === CODEC) {
+    } else if (kind === CODEC) {
       this.codec = index;
       this.recent.saveOption(this.uid, 'codec', index);
-    } else if (this.panel === RATE) {
+    } else if (kind === RATE) {
       this.rate = RATES[index];
       this.recent.saveOption(this.uid, 'rate', this.rate);
     } else {
-      const series = this.panel === SERIES;
+      const series = kind === SERIES;
       if (series) { this.series = index; } else { this.mode = index; }
       this.recent.saveMode(this.uid, series, index);
     }
-    this.panel = '';
+  }
+
+  @Builder
+  options(kind: string) {
+    HuiMenu(choiceMenu(this.labels(kind), this.current(kind),
+      (index: number) => this.select(kind, index)).inWindow(this.getUIContext()), this.ui)
+  }
+
+  @Builder
+  preference(kind: string) {
+    Row() {
+      HuiSettingRow({ title: kind }) {
+        Text(this.labels(kind)[this.current(kind)]).fontSize(14).fontColor($r('app.color.secondary'))
+        SymbolGlyph($r('sys.symbol.chevron_down')).fontSize(14).fontColor([$r('app.color.secondary')]).margin({ left: 8 })
+      }
+    }.width('100%').accessibilityGroup(true).accessibilityRole(AccessibilityRoleType.BUTTON)
+      .bindMenu(this.options(kind), { placement: Placement.BottomRight })
   }
 
   @Builder
@@ -172,46 +185,19 @@ export struct SettingsPage {
   }
 
   @Builder
-  options() {
+  about() {
     Column() {
       HuiSheetHeader({ theme: this.ui, title: this.panel, close: () => { this.panel = ''; } })
       Scroll() {
         Column() {
-          if (this.panel === '主题色') {
-            Row({ space: 12 }) {
-              ForEach(this.themes, (item: HuiChoice) => {
-                HuiChoiceChip({ theme: this.ui, label: item.label, block: true,
-                  selected: (item.id === 'blue') === this.blue,
-                  onPick: () => this.chooseTheme(item.id) }).layoutWeight(1)
-              }, (item: HuiChoice) => item.id)
-            }.width('100%')
-          } else if (this.panel === ABOUT) {
-            Text('Lili').fontSize(34).fontWeight(FontWeight.Bold).fontColor(this.ui.accent).margin({ top: 18 })
-            Text(this.version).fontColor($r('app.color.secondary')).fontSize(14).margin({ top: 6, bottom: 22 })
-            this.note('非官方视频客户端。内容与播放权限由平台提供。')
-            this.note('项目地址  github.com/Monkey0803/lili')
-            this.note('部分 Rust 代码参考 GiliGili · MIT License\nCopyright © 2026 wenmou\n许可全文见项目 rust/GiliGili-LICENSE。')
-          } else {
-            ForEach(this.labels(), (label: string, i: number) => {
-              Row() {
-                Text(label).fontSize(16).fontColor(this.current() === i ? this.ui.accent : $r('app.color.ink'))
-                Blank()
-                if (this.current() === i) { SymbolGlyph($r('sys.symbol.checkmark')).fontSize(17).fontColor([this.ui.accent]) }
-              }.width('100%').height(46).onClick(() => this.select(i))
-            })
-            if (this.panel === CODEC) { this.note('不支持所选编码时自动切换。') }
-            if (this.panel === QUALITY) { this.note('所选画质不可用时自动切换。') }
-          }
+          Text('Lili').fontSize(34).fontWeight(FontWeight.Bold).fontColor(this.ui.accent).margin({ top: 18 })
+          Text(this.version).fontColor($r('app.color.secondary')).fontSize(14).margin({ top: 6, bottom: 22 })
+          this.note('非官方视频客户端。内容与播放权限由平台提供。')
+          this.note('项目地址  github.com/Monkey0803/lili')
+          this.note('部分 Rust 代码参考 GiliGili · MIT License\nCopyright © 2026 wenmou\n许可全文见项目 rust/GiliGili-LICENSE。')
         }.width('100%')
       }.layoutWeight(1).align(Alignment.Top)
     }.width('100%').height('100%').padding({ left: 20, right: 20, bottom: 16 })
-  }
-
-  private panelHeight(): number {
-    if (this.panel === '字幕样式' || this.panel === '弹幕设置') { return 510; }
-    if (this.panel === '主题色') { return 190; }
-    if (this.panel === ABOUT) { return 340; }
-    return Math.min(510, 165 + this.labels().length * 46);
   }
 
   build() {
@@ -221,7 +207,7 @@ export struct SettingsPage {
           Column({ space: 10 }) {
             HuiSection({ title: '外观', compact: true })
             HuiCard({ theme: this.ui }) {
-              this.line('主题色', () => this.blue ? '鸿蒙蓝' : '品牌粉', () => { this.panel = '主题色'; })
+              this.preference('主题色')
               HuiSettingRow({ title: '上滑时隐藏顶部导航栏' }) {
                 SwitchControl({ label: '上滑时隐藏顶部导航栏', checked: this.autoTop,
                   change: (value: boolean) => this.setAutoHide(true, value) })
@@ -233,11 +219,12 @@ export struct SettingsPage {
             }
             HuiSection({ title: this.uid ? '播放偏好 · UID ' + this.uid : '播放偏好 · 游客', compact: true })
             HuiCard({ theme: this.ui }) {
-              this.line(QUALITY, () => qualityLabel(this.quality), () => { this.panel = QUALITY; })
-              this.line(CODEC, () => CODECS[this.codec], () => { this.panel = CODEC; })
-              this.line(RATE, () => this.rate + '×', () => { this.panel = RATE; })
-              this.line(MODE, () => MODES[this.mode], () => { this.panel = MODE; })
-              this.line(SERIES, () => MODES[this.series], () => { this.panel = SERIES; })
+              this.preference(QUALITY)
+              this.preference(CODEC)
+              this.note('所选画质不可用或编码不受支持时自动切换。')
+              this.preference(RATE)
+              this.preference(MODE)
+              this.preference(SERIES)
               Divider().color($r('app.color.subtle'))
               this.flag('打开视频时自动播放', 'startPlay', true)
               this.flag('断点续播', 'resume', true)
@@ -269,7 +256,7 @@ export struct SettingsPage {
       }.padding({ left: 16, right: 16 }).width('100%').height('100%').backgroundColor($r('app.color.start'))
       HuiSheet({ theme: this.ui, keyboardMode: SheetKeyboardAvoidMode.TRANSLATE_AND_RESIZE,
         visible: !!this.panel, showClose: false,
-        initialSize: this.panelHeight(), onDismiss: () => { this.panel = ''; } }) {
+        initialSize: this.panel === ABOUT ? 340 : 510, onDismiss: () => { this.panel = ''; } }) {
         if (this.panel === '弹幕设置') {
           DanmakuSheet({ model: this.dm, composer: this.composer, panel: $panel,
             uid: this.uid, apply: () => this.changed(), reset: () => {
@@ -281,7 +268,7 @@ export struct SettingsPage {
           CaptionSheet({ look: this.look, captions: this.captions, defaultsOnly: true,
             panel: $panel, ratio: $ratio, apply: () => this.changed() })
         } else if (this.panel) {
-          this.options()
+          this.about()
         }
       }
     }.width('100%').height('100%')

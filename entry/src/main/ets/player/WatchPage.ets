@@ -1,5 +1,6 @@
+import { choiceMenu } from '../ui/Menu';
 import { NavigationPage } from '../ui/NavigationPage';
-import { HuiSheet, HuiSheetHeader, HuiTheme, HuiSlider, HuiSurface, HuiMaterial, HuiButton, AppButtonVariant, HuiChoiceChip } from '@yostar/harmony-ui';
+import { HuiMenu, HuiSheet, HuiSheetHeader, HuiTheme, HuiSlider, HuiSurface, HuiMaterial, HuiButton, AppButtonVariant, HuiChoiceChip } from '@yostar/harmony-ui';
 import { CountAction, IconAction } from '../ui/Appearance';
 import { Toast } from '@monkey0803/toast-kit';
 import { common } from '@kit.AbilityKit';
@@ -77,6 +78,7 @@ export struct WatchPage {
   private timer: number = -1;
   private progressTimer: number = -1;
   private hintTimer: number = -1;
+  private rateMenuOpen: boolean = false;
   private hideTimer: number = -1;
   @State widthVp: number = 360;
   @State heightVp: number = 202;
@@ -169,6 +171,7 @@ export struct WatchPage {
   }
 
   aboutToDisappear(): void {
+    this.rateMenuOpen = false;
     this.page.blocksDismiss = () => false;
     if (this.player.ready) { this.savePosition(this.currentCid(), this.player.position); }
     this.record();
@@ -292,7 +295,7 @@ export struct WatchPage {
   private reveal(): void {
     this.controls = true;
     clearTimeout(this.hideTimer);
-    if (this.fullscreen) {
+    if (this.fullscreen && !this.rateMenuOpen) {
       this.hideTimer = setTimeout(() => {
         if (this.player.playing && this.drag < 0 && !this.panel) { this.controls = false; }
       }, 4000);
@@ -340,6 +343,14 @@ export struct WatchPage {
   }
 
   @Builder
+  rateMenu() {
+    HuiMenu(choiceMenu(RATES.map((rate: number) => rate + '×'), RATES.indexOf(this.player.rate),
+      (index: number) => {
+        if (this.player.ready) { this.player.setRate(RATES[index]); }
+      }).inWindow(this.getUIContext()), this.ui)
+  }
+
+  @Builder
   action(label: () => string, callback: () => void, danmaku: boolean = false) {
     Text(label()).fontColor(danmaku && this.showDanmaku ? this.ui.accent : Color.White).fontSize(13).fontWeight(FontWeight.Medium)
       .height(40).padding({ left: 5, right: 5 }).onClick(() => { this.reveal(); callback(); })
@@ -381,7 +392,15 @@ export struct WatchPage {
         run: () => { this.reveal(); this.panel = '弹幕设置'; } })
       Blank()
       this.action(() => qualityLabel(this.player.quality), () => { if (this.player.ready) { this.panel = '画质'; } })
-      this.action(() => this.player.rate + '×', () => { if (this.player.ready) { this.panel = '倍速'; } })
+      Text(this.player.rate + '×').fontColor(Color.White).fontSize(13).fontWeight(FontWeight.Medium)
+        .height(40).padding({ left: 5, right: 5 }).enabled(this.player.ready)
+        .accessibilityText('倍速 ' + this.player.rate + '×').accessibilityRole(AccessibilityRoleType.BUTTON)
+        .bindMenu(this.rateMenu(), {
+          onWillAppear: () => { this.rateMenuOpen = true; clearTimeout(this.hideTimer); },
+          onDidDisappear: () => {
+            if (this.rateMenuOpen) { this.rateMenuOpen = false; this.reveal(); }
+          }
+        })
       if (this.video.parts.length > 1) {
         this.action(() => (this.video.parts[this.part]?.epId ? '选集 ' : '选集 P') + (this.part + 1), () => { this.panel = '选集'; })
       }
@@ -590,10 +609,6 @@ export struct WatchPage {
               })
             }
           }, (item: Part) => String(item.epId || item.cid))
-        } else if (this.panel === '倍速') {
-          ForEach(RATES, (rate: number) => {
-            ListItem() { this.choice(rate + '×', rate === this.player.rate, () => this.player.setRate(rate)) }
-          })
         } else {
           ListItem() {
             Column({ space: 8 }) {
@@ -746,7 +761,7 @@ export struct WatchPage {
         visible: !!this.panel && this.panel !== '评论图片', side: this.fullscreen,
         initialSize: this.panelHeight(), showClose: false, locked: this.panelLocked(),
         onDismiss: () => { this.panel = ''; } }) {
-        if (this.panel === '视频合集' || this.panel === '视频章节' || this.panel === '倍速' || this.panel === '画质' || this.panel === '选集') {
+        if (this.panel === '视频合集' || this.panel === '视频章节' || this.panel === '画质' || this.panel === '选集') {
           this.picker()
         } else if (this.panel === '字幕与画面') {
           CaptionSheet({ captions: this.captions, look: this.look,

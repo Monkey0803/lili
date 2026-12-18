@@ -1,4 +1,4 @@
-import { HuiButton, AppButtonVariant, HuiTheme, huiConfirmDialog } from '@yostar/harmony-ui';
+import { HuiMenu, MenuSpec, MenuItemSpec, HuiButton, AppButtonVariant, HuiTheme, huiConfirmDialog } from '@yostar/harmony-ui';
 import { IconAction } from '../ui/Appearance';
 import { Accounts } from './Accounts';
 import { Identity } from './Passport';
@@ -39,6 +39,14 @@ export struct AccountPage {
   }
 
   @Builder
+  accountMenu(profile: Identity) {
+    HuiMenu(MenuSpec.fromItems([
+      new MenuItemSpec('verify', '验证登录', () => { this.accounts.choose(profile.uid); }),
+      new MenuItemSpec('remove', '移除账号', () => this.confirmRemove(profile)).markDanger()
+    ]).inWindow(this.getUIContext()), this.ui)
+  }
+
+  @Builder
   accountList() {
     Column({ space: 14 }) {
       Text('我的账号').fontSize(26).fontWeight(FontWeight.Bold).fontColor($r('app.color.ink')).width('100%')
@@ -69,14 +77,13 @@ export struct AccountPage {
                 compact: true, variant: AppButtonVariant.ACCENT_SOFT, immersive: this.ui.immersive,
                 onTap: () => { this.accounts.choose(profile.uid); } })
             }
-          }.width('100%')
-          Divider().color($r('app.color.subtle'))
-          Row() {
-            Text('验证登录').fontSize(14).fontColor($r('app.color.secondary')).height(34)
-              .onClick(() => { this.accounts.choose(profile.uid); })
-              .visibility(this.accounts.current === profile.uid ? Visibility.Visible : Visibility.Hidden)
-            Blank()
-            IconAction({ label: '移除账号', symbol: $r('sys.symbol.trash'), run: () => this.confirmRemove(profile) })
+            if (this.accounts.current === profile.uid) {
+              SymbolGlyph($r('sys.symbol.more')).fontSize(21).fontColor([this.ui.accent]).width(44).height(44)
+                .accessibilityText('账号操作').accessibilityRole(AccessibilityRoleType.BUTTON)
+                .bindMenu(this.accountMenu(profile))
+            } else {
+              IconAction({ label: '移除账号', symbol: $r('sys.symbol.trash'), run: () => this.confirmRemove(profile) })
+            }
           }.width('100%')
         }.width('100%').padding(16).backgroundColor($r('app.color.surface')).borderRadius(16)
       }, (profile: Identity) => profile.uid + ':' + profile.name + ':' + profile.avatar)

@@ -1,5 +1,6 @@
+import { choiceMenu, COMPACT_MENU_WIDTH } from '../ui/Menu';
 import { NavigationPage } from '../ui/NavigationPage';
-import { HuiTheme, HuiButton, AppButtonVariant, HuiEmptyState, HuiChoiceChip } from '@yostar/harmony-ui';
+import { HuiMenu, HuiTheme, HuiButton, AppButtonVariant, HuiEmptyState, HuiChoiceChip } from '@yostar/harmony-ui';
 import { Updates } from './Updates';
 import { Recent } from '../personal/Recent';
 import { EntryItem } from '../personal/Library';
@@ -160,6 +161,14 @@ export struct SeriesPage {
     }
   }
 
+  @State compactOrder: boolean = false;
+
+  @Builder
+  orderMenu() {
+    HuiMenu(choiceMenu(ORDERS, this.order,
+      (index: number) => this.reset(this.kind, index)).inWindow(this.getUIContext()), this.ui)
+  }
+
   @Builder
   filters(labels: string[], categories: boolean) {
     Scroll() {
@@ -189,7 +198,12 @@ export struct SeriesPage {
       Text(this.updates.error).fontColor(this.ui.accent).fontSize(13).height(34).onClick(() => this.updates.check(true))
     }
     this.filters(CATEGORIES, true)
-    if (this.kind < 6) { this.filters(ORDERS, false) }
+    if (this.kind < 6) {
+      if (this.compactOrder) {
+        Text('排序 · ' + ORDERS[this.order] + ' ▾').fontSize(14).height(40).fontColor(this.ui.accent)
+          .accessibilityRole(AccessibilityRoleType.BUTTON).bindMenu(this.orderMenu())
+      } else { this.filters(ORDERS, false) }
+    }
     if (this.kind >= 6 && !this.uid) {
       HuiButton({ theme: this.ui, label: '登录查看' + CATEGORIES[this.kind],
         immersive: this.ui.immersive, onTap: this.login }).margin(30)
@@ -268,6 +282,7 @@ export struct SeriesPage {
       if (this.seasonId && !this.video) { Row().height(this.topInset) }
       if (!this.seasonId) {
         Column() { this.indexGrid() }.width('100%').layoutWeight(1)
+          .onAreaChange((_old: Area, area: Area) => { this.compactOrder = Number(area.width) < COMPACT_MENU_WIDTH; })
       }
       if (this.seasonId && this.season && this.video) { this.details(this.season, this.video) }
       if (this.busy) { LoadingProgress().width(34).height(34).color(this.ui.accent) }
