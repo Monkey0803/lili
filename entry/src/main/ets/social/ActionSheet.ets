@@ -1,5 +1,5 @@
 import { HuiButton, HuiTheme, HuiSheetHeader, HuiChoiceChip } from '@yostar/harmony-ui';
-import { IconAction } from '../ui/Appearance';
+import { IconAction, RetryAction } from '../ui/Appearance';
 import { Community } from './Community';
 import { CommentEditor, encodePhoto } from './CommentMedia';
 import { Folder } from './Api';
@@ -77,8 +77,7 @@ export struct ActionSheet {
             if (this.model.folderLoading) {
               LoadingProgress().width(36).height(36).color(this.ui.accent)
             } else if (this.model.folderError) {
-              Text(this.model.folderError + ' · 重试').fontSize(14).fontColor(this.ui.accent).height(44)
-                .onClick(() => this.model.openFolders())
+              RetryAction({ message: this.model.folderError, label: '重试加载收藏夹', run: () => this.model.openFolders() })
             } else if (!this.model.folders.length) {
               Text('暂无收藏夹，请先在哔哩哔哩创建').fontColor($r('app.color.ink')).fontSize(14)
             } else {

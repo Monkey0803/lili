@@ -1,3 +1,4 @@
+import { RetryAction } from '../ui/Appearance';
 import { HuiTheme } from '@yostar/harmony-ui';
 import { count, VideoInfo } from '../data/Bili';
 import { Suggestions } from './VideoDetails';
@@ -16,7 +17,7 @@ export struct Recommendations {
       if (this.data.busy) {
         LoadingProgress().width(32).height(32).color(this.ui.accent).margin(22)
       } else if (this.data.error) {
-        Text(this.data.error).height(64).fontColor(this.ui.accent).onClick(() => this.data.load(this.bvid))
+        RetryAction({ message: this.data.error, label: '重新加载推荐', run: () => this.data.load(this.bvid) })
       } else if (this.data.loaded && !this.data.rows.length) {
         Text('暂无相关推荐').height(64).fontColor($r('app.color.secondary'))
       } else {

@@ -6,7 +6,7 @@ import { SmsLogin } from '../account/SmsLogin';
 import { ScrollNavigation, hiddenBars } from '../ui/ScrollNavigation';
 import { HuiSheet, HuiSheetHeader, huiAvoidAreas, huiInsetsPx, HuiButton, HuiTheme, HuiSearch,
   HuiMaterialCapability, HuiMaterial, HuiSurface, HuiChoiceChip, HuiEmptyState } from '@yostar/harmony-ui';
-import { IconAction, appearance } from '../ui/Appearance';
+import { IconAction, RetryAction, appearance } from '../ui/Appearance';
 import { Toast } from '@monkey0803/toast-kit';
 import { Updates } from '../series/Updates';
 import { Season, toVideo } from '../series/Series';
@@ -19,7 +19,7 @@ import { Query } from '../search/Query';
 import { SearchFilters, SearchPanel } from '../search/SearchPanel';
 import { Inbox } from '../messages/Inbox';
 import { Message } from '../messages/Service';
-import { MessagePage } from '../messages/MessagePage';
+import { InboxActions, MessagePage } from '../messages/MessagePage';
 import { DynamicPage } from '../dynamic/DynamicPage';
 import { Timeline } from '../dynamic/Timeline';
 import { Post } from '../dynamic/Activity';
@@ -496,10 +496,8 @@ struct Index {
         })
     }.width('100%').layoutWeight(1).margin({ top: $$.home ? 0 : 10 }).onRefreshing(() => $$.model.load(Load.Refresh))
     if ($$.model.error) {
-      Row({ space: 10 }) {
-        Text($$.model.error).fontColor($r('app.color.secondary')).fontSize(13)
-        IconAction({ label: '重试', symbol: $r('sys.symbol.arrow_clockwise'), run: () => $$.model.retry() })
-      }.height(46).margin({ bottom: $$.home ? this.tabClearance() : 0 })
+      RetryAction({ message: $$.model.error, run: () => $$.model.retry() })
+        .margin({ bottom: $$.home ? this.tabClearance() : 0 })
     } else if ($$.model.busy && !$$.model.refreshing && $$.model.size > 0) {
       LoadingProgress().height(28).width(28).color(this.ui.accent)
     } else if ($$.home && this.atEnd && !$$.model.more && $$.model.size > 0) {
@@ -687,8 +685,8 @@ struct Index {
           }, onSubmit: (s: string) => this.search(s) }).layoutWeight(1)
         if (this.discovery.visible && this.draft.trim()) {
           IconAction({ compact: true, label: '搜索', symbol: $r('sys.symbol.magnifyingglass'), run: () => this.search(this.draft) })
-        } else if (this.results.filters.order || this.results.filters.limit || this.results.filters.region) {
-          IconAction({ compact: true, label: '重置', symbol: $r('sys.symbol.arrow_counterclockwise'),
+        } else if (this.results.filters.hasFilters()) {
+          IconAction({ compact: true, label: '重置搜索筛选', symbol: $r('sys.symbol.arrow_counterclockwise'),
             run: () => this.search(this.results.query, new Query(this.results.filters.kind)) })
         }
       }.width('100%').padding({ left: 68, right: 16 }).height(TITLE_HEIGHT)
@@ -700,16 +698,7 @@ struct Index {
         IconAction({ compact: true, label: '播放设置', symbol: $r('sys.symbol.gearshape'), run: () => { this.panel = '播放设置'; } })
       }.height(TITLE_HEIGHT).width('100%').padding({ right: 16 }).hitTestBehavior(HitTestMode.Transparent)
     } else if (name === 'inbox') {
-      Row({ space: 8 }) {
-        Blank()
-        if (page.inbox?.peer) {
-          IconAction({ compact: true, label: '查看主页', symbol: $r('sys.symbol.person'),
-            run: () => { if (page.inbox && !page.inbox.sending) { this.timeline(page.inbox.peer, page.inbox.name); } } })
-        }
-        if (page.inbox?.uid) {
-          IconAction({ compact: true, label: '刷新', symbol: $r('sys.symbol.arrow_clockwise'), run: () => page.inbox?.load() })
-        }
-      }.width('100%').height(TITLE_HEIGHT).padding({ right: 16 }).hitTestBehavior(HitTestMode.Transparent)
+      InboxActions({ model: page.inbox!, author: (uid: string, name: string) => this.timeline(uid, name) })
     } else if (name === 'wall' || name === 'library' || name === 'season') {
       this.refreshButton(page)
     }

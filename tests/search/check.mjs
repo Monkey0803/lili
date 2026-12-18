@@ -21,6 +21,10 @@ const env = {
 const files = ['personal/Recent', 'search/Query', 'search/Discovery', 'search/Lookup'];
 const { Recent, Discovery, Query, Hit, TYPES } = runInNewContext(stripTypeScriptTypes(files.map(read).join('\n')) +
   '\n({ Recent, Discovery, Query, Hit, TYPES })', env);
+assert.equal(new Query(1).hasFilters(), false);
+assert.equal(new Query(0, 1).hasFilters(), true);
+assert.equal(new Query(1, 0, 2).hasFilters(), true);
+assert.equal(new Query(0, 0, 0, 3).hasFilters(), true);
 const db = new Recent();
 db.init({});
 const d = new Discovery();

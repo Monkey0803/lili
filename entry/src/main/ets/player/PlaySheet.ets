@@ -26,7 +26,7 @@ export struct PlaySheet {
       Scroll() {
         Column({ space: 10 }) {
           Row() {
-            HuiButton({ theme: this.ui, label: '画中画',
+            HuiButton({ theme: this.ui, showIcon: true, icon: $r('sys.symbol.smal_window_playback'), label: '画中画',
               compact: true, onTap: () => { this.panel = ''; this.pip(); } })
             Blank()
             Text('后台播放').fontSize(15).fontColor($r('app.color.ink')).margin({ right: 10 })

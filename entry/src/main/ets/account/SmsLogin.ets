@@ -154,7 +154,7 @@ struct PassportView {
         .fontSize(13).fontColor($r('app.color.secondary')).width('100%')
       if (this.error) {
         Text('登录页面加载失败，请检查网络后重试').fontSize(14).margin({ top: 40 })
-        HuiButton({ theme: this.ui, label: '重新加载',
+        HuiButton({ theme: this.ui, label: '重新加载', showIcon: true, icon: $r('sys.symbol.arrow_clockwise'),
           immersive: this.ui.immersive, onTap: () => {
           this.error = false;
           this.loading = true;

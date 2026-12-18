@@ -1,8 +1,8 @@
-import { COMPACT_MENU_WIDTH } from '../ui/Menu';
+import { COMPACT_MENU_WIDTH, MenuLabel, MoreMenuIcon } from '../ui/Menu';
 import { NavigationPage } from '../ui/NavigationPage';
 import { HuiMenu, MenuSpec, MenuItemSpec, HuiTheme, HuiButton, huiConfirmDialog, HuiTextInput, HuiSheet, HuiSheetHeader,
   HuiEmptyState, HuiCard, HuiSettingRow, HuiChoiceChip } from '@yostar/harmony-ui';
-import { IconAction, SwitchControl } from '../ui/Appearance';
+import { IconAction, RetryAction, SwitchControl } from '../ui/Appearance';
 import { Toast } from '@monkey0803/toast-kit';
 import { Group, listGroups, memberships, assign, nameGroup, nameFolder, deleteContainer, moveVideo, removeVideo, clearList } from './Management';
 import { folders, Folder } from '../social/Api';
@@ -320,8 +320,7 @@ export struct PersonalPage {
         } else if (this.section === FOLLOWING && this.group <= 0) {
           IconAction({ label: '新建分组', symbol: $r('sys.symbol.plus'), run: () => this.prepare('新建分组') })
         } else if (this.section === HISTORY || this.section === LATER || this.section === FOLLOWING) {
-          Text(this.section === FOLLOWING ? '管理分组 ▾' : '清理 ▾').fontSize(14).height(40).fontColor(this.ui.accent)
-            .accessibilityRole(AccessibilityRoleType.BUTTON)
+          MenuLabel({ label: this.section === FOLLOWING ? '管理分组' : '清理' })
             .bindMenu(HuiMenu(this.actions().inWindow(this.getUIContext()), this.ui))
         }
         Blank()
@@ -329,9 +328,8 @@ export struct PersonalPage {
       }.width('100%')
       if (this.section === FOLLOWING && this.groups.length > 0) {
         if (this.groups.length > 1 && (this.compactTools || this.groups.length > 5)) {
-          Text('分组 · ' + this.groupLabel() + ' ▾').fontColor(this.ui.accent).height(40).fontSize(14)
-            .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
-            .accessibilityRole(AccessibilityRoleType.BUTTON).bindMenu(HuiMenu(this.groupOptions().inWindow(this.getUIContext()), this.ui))
+          MenuLabel({ label: '分组 · ' + this.groupLabel() })
+            .bindMenu(HuiMenu(this.groupOptions().inWindow(this.getUIContext()), this.ui))
         } else {
           Scroll() {
             Row({ space: 10 }) {
@@ -408,13 +406,15 @@ export struct PersonalPage {
         if (this.section === FOLLOWING) {
           if (this.groups.some((g: Group) => g.tagid > 0)) {
             this.tool('分组', () => this.prepare('设置分组', item))
-          } else { this.tool('主页', () => this.author(item.id, item.title)) }
+          } else {
+            IconAction({ glass: false, label: '查看' + item.title + '的主页', symbol: $r('sys.symbol.person'),
+              run: () => this.author(item.id, item.title) })
+          }
         } else if (this.section === FAVORITES) {
-          SymbolGlyph($r('sys.symbol.more')).fontSize(21).fontColor([this.ui.accent]).width(44).height(44)
-            .accessibilityText('更多操作').accessibilityRole(AccessibilityRoleType.BUTTON)
+          MoreMenuIcon({ label: item.title + '的更多操作' })
             .enabled(!this.busy && !this.removing).bindMenu(this.videoMenu(item))
         } else {
-          IconAction({ glass: false, label: '移除', symbol: $r('sys.symbol.trash'), run: () => this.remove(item) })
+          IconAction({ glass: false, label: '移除 ' + item.title, symbol: $r('sys.symbol.trash'), run: () => this.remove(item) })
         }
       }.width('100%').padding(10)
     }
@@ -459,9 +459,10 @@ export struct PersonalPage {
               Row() {
                 if (this.busy) {
                   LoadingProgress().width(32).height(32).color(this.ui.accent)
-                } else if (this.error || this.next) {
-                  Text(this.error ? this.error + ' · 重试' : '加载更多').height(48).fontColor(this.ui.accent).fontSize(14)
-                    .onClick(() => this.load(!!this.next))
+                } else if (this.error) {
+                  RetryAction({ message: this.error, run: () => this.load(!!this.next) })
+                } else if (this.next) {
+                  Text('加载更多').height(48).fontColor(this.ui.accent).fontSize(14).onClick(() => this.load(true))
                 } else if (!this.rows.length) {
                   HuiEmptyState({ message: '暂无内容' }).margin({ top: 60 })
                 }

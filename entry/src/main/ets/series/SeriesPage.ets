@@ -1,4 +1,5 @@
-import { choiceMenu, COMPACT_MENU_WIDTH } from '../ui/Menu';
+import { RetryAction } from '../ui/Appearance';
+import { choiceMenu, COMPACT_MENU_WIDTH, MenuLabel } from '../ui/Menu';
 import { NavigationPage } from '../ui/NavigationPage';
 import { HuiMenu, HuiTheme, HuiButton, AppButtonVariant, HuiEmptyState, HuiChoiceChip } from '@yostar/harmony-ui';
 import { Updates } from './Updates';
@@ -195,13 +196,12 @@ export struct SeriesPage {
       }.width('100%').align(Alignment.Start).scrollable(ScrollDirection.Horizontal).scrollBar(BarState.Off)
     }
     if (this.updates.error) {
-      Text(this.updates.error).fontColor(this.ui.accent).fontSize(13).height(34).onClick(() => this.updates.check(true))
+      RetryAction({ message: this.updates.error, label: '重新检查更新', run: () => this.updates.check(true) })
     }
     this.filters(CATEGORIES, true)
     if (this.kind < 6) {
       if (this.compactOrder) {
-        Text('排序 · ' + ORDERS[this.order] + ' ▾').fontSize(14).height(40).fontColor(this.ui.accent)
-          .accessibilityRole(AccessibilityRoleType.BUTTON).bindMenu(this.orderMenu())
+        MenuLabel({ label: '排序 · ' + ORDERS[this.order] }).bindMenu(this.orderMenu())
       } else { this.filters(ORDERS, false) }
     }
     if (this.kind >= 6 && !this.uid) {
@@ -253,11 +253,16 @@ export struct SeriesPage {
                 disabled: this.writing, immersive: this.ui.immersive, onTap: () => this.toggle() })
             }.layoutWeight(1).alignItems(HorizontalAlign.Start)
           }.width('100%')
-          if (this.notice) { Text(this.notice + ' · 刷新').fontColor(this.ui.accent).onClick(() => this.changed()) }
+          if (this.notice) {
+            RetryAction({ message: this.notice, label: '刷新详情', run: () => this.changed() })
+          }
           if (this.recent.setting(this.uid, 'resume', true) && this.history.length && this.history[0].progress > 0 &&
             v.parts.some((part: Part) => part.cid === this.history[0].cid)) {
-            Text('继续播放  ·  ' + timeLabel(this.history[0].progress) + '  ' + this.history[0].note)
-              .fontSize(14).fontColor(this.ui.accent).height(38).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+            Row({ space: 6 }) {
+              SymbolGlyph($r('sys.symbol.play_fill')).fontSize(16).fontColor([this.ui.accent])
+              Text('继续播放  ·  ' + timeLabel(this.history[0].progress) + '  ' + this.history[0].note)
+                .fontSize(14).fontColor(this.ui.accent).height(38).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).layoutWeight(1)
+            }.height(44).width('100%').accessibilityGroup(true).accessibilityRole(AccessibilityRoleType.BUTTON)
               .onClick(() => this.play(v, this.history[0].cid))
           }
           Text(v.description).fontColor($r('app.color.secondary')).fontSize(14).lineHeight(21)
@@ -287,9 +292,8 @@ export struct SeriesPage {
       if (this.seasonId && this.season && this.video) { this.details(this.season, this.video) }
       if (this.busy) { LoadingProgress().width(34).height(34).color(this.ui.accent) }
       if (this.error) {
-        Text(this.error + ' · 点击重试').fontColor(this.ui.accent).padding(12)
+        RetryAction({ message: this.error, run: () => { if (this.seasonId) { this.loadDetail(); } else { this.next(); } } })
           .margin({ bottom: this.clearance })
-          .onClick(() => { if (this.seasonId) { this.loadDetail(); } else { this.next(); } })
       }
     }.width('100%').height('100%').padding({ left: 16, right: 16 }).backgroundColor($r('app.color.start'))
   }

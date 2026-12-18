@@ -1,4 +1,4 @@
-import { HuiSheetHeader, HuiTheme, HuiSlider, HuiButton, HuiTextInput } from '@yostar/harmony-ui';
+import { HuiSheetHeader, HuiTheme, HuiSlider, HuiButton, HuiChoiceChip, HuiTextInput } from '@yostar/harmony-ui';
 import { ColorChoice, IconAction, SwitchControl } from '../ui/Appearance';
 import { COLORS, Composer, DanmakuStyle } from './Danmaku';
 import { timeLabel } from '../data/Bili';
@@ -49,6 +49,11 @@ export struct DanmakuSheet {
   @Builder
   settings() {
     Row() {
+      Text('弹幕显示').fontWeight(FontWeight.Medium).fontColor($r('app.color.ink')).fontSize(15)
+      Blank()
+      Text('重置显示').fontColor(this.ui.accent).height(44).accessibilityRole(AccessibilityRoleType.BUTTON).fontSize(13).onClick(this.reset)
+    }.width('100%')
+    Row() {
       Text('只显示白色弹幕').fontSize(14).fontColor($r('app.color.ink'))
       Blank()
       SwitchControl({ label: '只显示白色弹幕', checked: this.model.white,
@@ -59,11 +64,7 @@ export struct DanmakuSheet {
     this.adjust('显示区域', () => this.model.area, 20, 100, 10, '%', (n: number) => { this.model.area = n; })
     this.adjust('滚动速度', () => this.model.speed, 50, 200, 10, '%', (n: number) => { this.model.speed = n; })
     Divider().color($r('app.color.subtle'))
-    Row() {
-      Text('关键词屏蔽').fontWeight(FontWeight.Medium).fontColor($r('app.color.ink')).fontSize(15)
-      Blank()
-      Text('重置显示').fontColor(this.ui.accent).height(36).fontSize(13).onClick(this.reset)
-    }.width('100%')
+    Text('关键词屏蔽').width('100%').fontWeight(FontWeight.Medium).fontColor($r('app.color.ink')).fontSize(15)
     Row({ space: 8 }) {
       HuiTextInput({ theme: this.ui, text: this.keyword, placeholder: '输入关键词，忽略英文大小写', limit: 30,
         onChange: (s: string) => { this.keyword = s; this.warning = ''; }, onSubmit: () => this.add() }).layoutWeight(1)
@@ -75,7 +76,8 @@ export struct DanmakuSheet {
         Row({ space: 6 }) {
           Text(word).fontSize(14).fontColor($r('app.color.secondary'))
           SymbolGlyph($r('sys.symbol.xmark')).fontSize(13).fontColor([$r('app.color.secondary')])
-        }.accessibilityText('移除屏蔽词 ' + word).padding(9).borderRadius(12)
+        }.accessibilityGroup(true).accessibilityRole(AccessibilityRoleType.BUTTON)
+          .accessibilityText('移除屏蔽词 ' + word).padding(9).borderRadius(12)
           .backgroundColor($r('app.color.subtle')).margin({ right: 6, top: 6 }).onClick(() => {
             this.model.blocked = this.model.blocked.filter((s: string) => s !== word);
             this.warning = '';
@@ -99,11 +101,11 @@ export struct DanmakuSheet {
           run: () => { this.model.color = color; this.apply(); } })
       })
     }.width('100%').justifyContent(FlexAlign.SpaceBetween).height(42).enabled(!this.composer.busy)
-    Row({ space: 14 }) {
-      Text('标准').fontColor(this.model.small ? $r('app.color.ink') : this.ui.accent).height(40)
-        .onClick(() => { this.model.small = false; this.apply(); })
-      Text('小字').fontColor(this.model.small ? this.ui.accent : $r('app.color.ink')).height(40)
-        .onClick(() => { this.model.small = true; this.apply(); })
+    Row({ space: 6 }) {
+      HuiChoiceChip({ theme: this.ui, label: '标准', selected: !this.model.small, compact: true,
+        onPick: () => { this.model.small = false; this.apply(); } })
+      HuiChoiceChip({ theme: this.ui, label: '小字', selected: this.model.small, compact: true,
+        onPick: () => { this.model.small = true; this.apply(); } })
       Blank()
       Text(timeLabel(this.composer.at / 1000)).fontColor($r('app.color.secondary')).fontSize(13)
       if (this.uid) {

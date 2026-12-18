@@ -54,7 +54,7 @@ export class Updates {
       this.pending = pending;
       this.last = Date.now();
     } catch (_) {
-      if (this.version === token) { this.error = '检查更新失败，点击重试'; }
+      if (this.version === token) { this.error = '检查更新失败'; }
     } finally {
       if (this.version === token) { this.busy = false; }
     }

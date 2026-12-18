@@ -75,18 +75,20 @@ export struct CommentEditor {
         onChange: (text: string) => { this.model.draft = text; } }).height(80)
       if (this.model.attachments.length) {
         Row({ space: 10 }) {
-          ForEach(this.model.attachments, (uri: string) => {
+          ForEach(this.model.attachments, (uri: string, index: number) => {
             Stack({ alignContent: Alignment.TopEnd }) {
               Image(uri).width(56).height(56).borderRadius(8)
-              SymbolGlyph($r('sys.symbol.xmark')).fontSize(16).fontColor([Color.White]).accessibilityText('移除图片')
+              SymbolGlyph($r('sys.symbol.xmark')).fontSize(16).fontColor([Color.White])
+                .accessibilityText('移除第' + (index + 1) + '张图片').accessibilityRole(AccessibilityRoleType.BUTTON)
+                .responseRegion({ x: -20, y: 0, width: 44, height: 44 })
                 .height(24).width(24).borderRadius(12).backgroundColor('#AA000000')
                 .onClick(() => { this.model.attachments = this.model.attachments.filter((v: string) => v !== uri); })
             }
-          }, (uri: string) => uri)
+          }, (uri: string, index: number) => index + ':' + uri)
         }.width('100%')
       }
       Row({ space: 20 }) {
-        IconAction({ glass: false, label: this.icons ? '收起表情' : '表情',
+        IconAction({ glass: false, selected: this.icons, label: this.icons ? '收起表情' : '表情',
           symbol: this.icons ? $r('sys.symbol.face_smiling_fill') : $r('sys.symbol.face_smiling'),
           run: () => { this.icons = !this.icons; } })
         IconAction({ glass: false, label: '添加图片', symbol: $r('sys.symbol.picture'),

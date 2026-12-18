@@ -1,5 +1,5 @@
 import { HuiTheme, HuiChoiceChip } from '@yostar/harmony-ui';
-import { CountAction, IconAction } from '../ui/Appearance';
+import { CountAction, IconAction, RetryAction } from '../ui/Appearance';
 import { count } from '../data/Bili';
 import { Community } from './Community';
 import { CommentItem, Fragment } from './Api';
@@ -48,8 +48,13 @@ struct ReplyRow {
       }
       Row({ space: 18 }) {
         if (!this.root && this.item.children) {
-          Text(this.model.root === this.item.id ? '收起回复' : '查看 ' + count(this.item.children) + ' 条回复')
-            .fontColor(this.ui.accent).fontSize(13).height(34).onClick(() => {
+          Row({ space: 4 }) {
+            Text(this.model.root === this.item.id ? '收起回复' : '查看 ' + count(this.item.children) + ' 条回复')
+              .fontColor(this.ui.accent).fontSize(13)
+            SymbolGlyph(this.model.root === this.item.id ? $r('sys.symbol.chevron_up') : $r('sys.symbol.chevron_down'))
+              .fontSize(14).fontColor([this.ui.accent])
+          }.height(44).accessibilityGroup(true).accessibilityRole(AccessibilityRoleType.BUTTON)
+            .onClick(() => {
               if (this.model.root === this.item.id) { this.model.closeThread(); }
               else { this.model.expand(this.item.id); }
             })
@@ -58,7 +63,7 @@ struct ReplyRow {
         CountAction({ label: this.item.liked ? '取消点赞' : '点赞', count: count(this.item.likes),
           symbol: this.item.liked ? $r('sys.symbol.hand_thumbsup_fill') : $r('sys.symbol.hand_thumbsup'),
           active: this.item.liked, run: () => this.model.vote(this.item) })
-        IconAction({ glass: false, label: '回复', symbol: $r('sys.symbol.message'),
+        IconAction({ glass: false, label: '回复', symbol: $r('sys.symbol.arrowshape_turn_up_left'),
           run: () => this.model.compose(this.item, this.root || this.item.id) })
       }.width('100%')
     }.width('100%').padding({ top: 10, bottom: 4 })
@@ -96,12 +101,15 @@ export struct Discussion {
                   }, (child: CommentItem) => child.id + ':' + child.likes + ':' + child.liked)
                   if (this.model.childLoading) {
                     LoadingProgress().color(this.ui.accent).height(32).width(32)
+                  } else if (this.model.childPage && this.model.childError) {
+                    RetryAction({ message: '回复加载失败', run: () => this.model.expand(item.id) })
                   } else if (this.model.childPage) {
-                    Text(this.model.childError ? '加载失败，点击重试' : '更多回复').height(38)
-                      .fontSize(13).fontColor(this.ui.accent).onClick(() => this.model.expand(item.id))
+                    Text('更多回复').height(44).fontSize(13).fontColor(this.ui.accent).onClick(() => this.model.expand(item.id))
+                  } else if (this.model.children.length) {
+                    IconAction({ glass: false, label: '收起本条回复', symbol: $r('sys.symbol.chevron_up'),
+                      run: () => this.model.closeThread() })
                   } else {
-                    Text(this.model.children.length ? '收起回复' : '暂无可见回复').height(34).fontSize(13)
-                      .fontColor($r('app.color.secondary')).onClick(() => this.model.closeThread())
+                    Text('暂无可见回复').height(44).fontSize(13).fontColor($r('app.color.secondary'))
                   }
                 }.padding({ left: 14, right: 10 }).backgroundColor($r('app.color.start')).borderRadius(12).width('100%')
               }
@@ -114,8 +122,7 @@ export struct Discussion {
             if (this.model.loading) {
               LoadingProgress().color(this.ui.accent).height(32).width(32)
             } else if (this.model.error) {
-              Text(this.model.error + ' · 重试').fontSize(13).fontColor(this.ui.accent).height(46)
-                .onClick(() => this.model.load(this.model.items.length > 0))
+              RetryAction({ message: this.model.error, label: '重试评论', run: () => this.model.load(this.model.items.length > 0) })
             } else if (this.model.next) {
               Text('加载更多评论').fontColor(this.ui.accent).fontSize(14).height(46).onClick(() => this.model.load(true))
             } else {
@@ -124,7 +131,10 @@ export struct Discussion {
           }.justifyContent(FlexAlign.Center).width('100%')
         }
       }.width('100%').layoutWeight(1).scrollBar(BarState.Off)
-      Text('写评论…').fontSize(14).fontColor($r('app.color.secondary')).width('100%').height(40)
+      Row({ space: 8 }) {
+        SymbolGlyph($r('sys.symbol.square_and_pencil')).fontSize(18).fontColor([$r('app.color.secondary')])
+        Text('写评论…').fontSize(14).fontColor($r('app.color.secondary'))
+      }.width('100%').height(44).accessibilityGroup(true).accessibilityRole(AccessibilityRoleType.BUTTON)
         .padding({ left: 16 }).backgroundColor($r('app.color.subtle')).borderRadius(20)
         .margin({ top: 8, bottom: 8 }).onClick(() => this.model.compose())
     }.padding({ left: 16, right: 16 }).width('100%').height('100%')

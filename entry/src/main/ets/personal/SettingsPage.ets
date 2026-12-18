@@ -160,10 +160,11 @@ export struct SettingsPage {
   }
 
   @Builder
-  line(label: string, value: () => string, run: () => void) {
+  line(label: string, value: () => string, run: () => void, clear: boolean = false) {
     HuiSettingRow({ title: label, clickable: true, onAction: run }) {
       Text(value()).fontSize(14).fontColor($r('app.color.secondary'))
-      SymbolGlyph($r('sys.symbol.chevron_right')).fontSize(14).fontColor([$r('app.color.secondary')]).margin({ left: 8 })
+      SymbolGlyph(clear ? $r('sys.symbol.trash') : $r('sys.symbol.chevron_right'))
+        .fontSize(clear ? 18 : 14).fontColor([$r('app.color.secondary')]).margin({ left: 8 })
     }
   }
 
@@ -245,8 +246,8 @@ export struct SettingsPage {
               this.flag('联网搜索建议', 'suggest', true)
               this.note('关闭记录不会删除已有历史，也不影响平台记录。关闭联网建议后，仅在搜索时发送关键词。')
               Divider().color($r('app.color.subtle'))
-              this.line('清空本机观看历史', () => this.watchCount + ' 条', () => this.clear(true))
-              this.line('清空搜索历史', () => this.termsCount + ' 条', () => this.clear(false))
+              this.line('清空本机观看历史', () => this.watchCount + ' 条', () => this.clear(true), true)
+              this.line('清空搜索历史', () => this.termsCount + ' 条', () => this.clear(false), true)
             }
             HuiCard({ theme: this.ui }) {
               this.line(ABOUT, () => 'Lili', () => { this.panel = ABOUT; })

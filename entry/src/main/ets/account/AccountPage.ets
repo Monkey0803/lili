@@ -1,4 +1,5 @@
 import { HuiMenu, MenuSpec, MenuItemSpec, HuiButton, AppButtonVariant, HuiTheme, huiConfirmDialog } from '@yostar/harmony-ui';
+import { MoreMenuIcon } from '../ui/Menu';
 import { IconAction } from '../ui/Appearance';
 import { Accounts } from './Accounts';
 import { Identity } from './Passport';
@@ -78,11 +79,10 @@ export struct AccountPage {
                 onTap: () => { this.accounts.choose(profile.uid); } })
             }
             if (this.accounts.current === profile.uid) {
-              SymbolGlyph($r('sys.symbol.more')).fontSize(21).fontColor([this.ui.accent]).width(44).height(44)
-                .accessibilityText('账号操作').accessibilityRole(AccessibilityRoleType.BUTTON)
+              MoreMenuIcon({ label: profile.name + '的账号操作' })
                 .bindMenu(this.accountMenu(profile))
             } else {
-              IconAction({ label: '移除账号', symbol: $r('sys.symbol.trash'), run: () => this.confirmRemove(profile) })
+              IconAction({ label: '移除账号 ' + profile.name, symbol: $r('sys.symbol.trash'), run: () => this.confirmRemove(profile) })
             }
           }.width('100%')
         }.width('100%').padding(16).backgroundColor($r('app.color.surface')).borderRadius(16)

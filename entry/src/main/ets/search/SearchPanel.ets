@@ -1,6 +1,6 @@
 import { SegmentButtonV2Items, SegmentButtonV2ItemOptions } from '@kit.ArkUI';
 import { HuiTheme, HuiSelect, AppSelectOption, huiConfirmDialog, HuiSegmentButton } from '@yostar/harmony-ui';
-import { IconAction } from '../ui/Appearance';
+import { IconAction, RetryAction } from '../ui/Appearance';
 import { Discovery } from './Discovery';
 import { Feed } from '../data/Feed';
 import { LENGTH, Query, REGIONS, TYPES, USERS } from './Query';
@@ -21,7 +21,7 @@ export struct SearchPanel {
   @Builder
   history() {
     Row({ space: 18 }) {
-      Text('搜索历史').fontSize(18).fontWeight(FontWeight.Bold).fontColor($r('app.color.ink')).layoutWeight(1)
+      Text(this.model.editing ? '搜索历史 · 点击移除' : '搜索历史').fontSize(18).fontWeight(FontWeight.Bold).fontColor($r('app.color.ink')).layoutWeight(1)
       if (this.model.editing) {
         IconAction({ label: '清空搜索历史', symbol: $r('sys.symbol.trash'), run: () => this.clear() })
       }
@@ -35,7 +35,9 @@ export struct SearchPanel {
           Text(word).fontSize(14).fontColor($r('app.color.ink')).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
             .constraintSize({ maxWidth: '74%' })
           if (this.model.editing) { SymbolGlyph($r('sys.symbol.xmark')).fontSize(14).fontColor([this.ui.accent]) }
-        }.height(35).padding({ left: 14, right: 14 }).backgroundColor($r('app.color.subtle')).borderRadius(18)
+        }.height(44).accessibilityGroup(true).accessibilityRole(AccessibilityRoleType.BUTTON)
+          .accessibilityText((this.model.editing ? '移除搜索历史 ' : '搜索 ') + word)
+          .padding({ left: 14, right: 14 }).backgroundColor($r('app.color.subtle')).borderRadius(18)
           .margin({ right: 8, bottom: 8 }).onClick(() => {
             if (this.model.editing) { this.model.remove(word); } else { this.submit(word); }
           })
@@ -59,7 +61,7 @@ export struct SearchPanel {
         if (this.model.pending) {
           LoadingProgress().color(this.ui.accent).width(32).height(32)
         } else if (this.model.error) {
-          Text('暂时无法加载 · 重试').height(48).fontColor($r('app.color.secondary')).fontSize(14).onClick(() => this.model.input(this.text, true))
+          RetryAction({ message: '暂时无法加载', label: '重试搜索建议', run: () => this.model.input(this.text, true) })
         } else {
           ForEach(this.text.trim() ? this.model.hints : this.model.hot, (word: string, i: number) => {
             Row({ space: 10 }) {
@@ -104,7 +106,8 @@ export struct SearchFilters {
             if (index !== this.feed.filters.kind) { this.apply(new Query(index)); }
           } }).layoutWeight(1)
         if (this.feed.filters.orders().length) {
-          IconAction({ label: this.expanded ? '收起筛选' : '筛选',
+          IconAction({ selected: this.expanded, label: (this.expanded ? '收起筛选' : '展开筛选') +
+            (this.feed.filters.hasFilters() ? '，已应用条件' : ''),
             symbol: $r('sys.symbol.slider_horizontal_2'), run: () => { this.expanded = !this.expanded; } })
         }
       }.width('100%')

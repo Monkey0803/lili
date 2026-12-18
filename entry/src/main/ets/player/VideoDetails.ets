@@ -39,7 +39,7 @@ export class Suggestions {
       this.rows = items;
       this.loaded = true;
     } catch (_) {
-      if (token === this.version) { this.error = '推荐暂不可用，点击重试'; }
+      if (token === this.version) { this.error = '推荐暂不可用'; }
     } finally {
       if (token === this.version) { this.busy = false; }
     }

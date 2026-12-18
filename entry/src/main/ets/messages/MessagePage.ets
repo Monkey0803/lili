@@ -1,14 +1,35 @@
 import { HuiTheme, HuiButton, HuiTextInput, HuiEmptyState, HuiCard, HuiSettingRow } from '@yostar/harmony-ui';
-import { IconAction } from '../ui/Appearance';
+import { IconAction, RetryAction } from '../ui/Appearance';
 import { KeyboardAvoidMode } from '@kit.ArkUI';
 import { Inbox } from './Inbox';
 import { CATEGORIES, DIRECT, Message } from './Service';
+import { TITLE_HEIGHT } from '../ui/NavigationStyle';
+
+@Component
+export struct InboxActions {
+  @ObjectLink model: Inbox;
+  author: (uid: string, name: string) => void = () => {};
+
+  build() {
+    Row({ space: 8 }) {
+      Blank()
+      if (this.model.peer) {
+        IconAction({ compact: true, disabled: this.model.sending, label: '查看主页', symbol: $r('sys.symbol.person'),
+          run: () => { if (!this.model.sending) { this.author(this.model.peer, this.model.name); } } })
+      }
+      if (this.model.uid) {
+        IconAction({ compact: true, label: '刷新', symbol: $r('sys.symbol.arrow_clockwise'),
+          disabled: this.model.busy || this.model.sending, run: () => this.model.load() })
+      }
+    }.width('100%').height(TITLE_HEIGHT).padding({ right: 16 }).hitTestBehavior(HitTestMode.Transparent)
+  }
+}
 
 @Component
 export struct MessagePage {
   @Prop topInset: number = 0;
   @Consume ui: HuiTheme;
-  private symbols: Resource[] = [$r('sys.symbol.message'), $r('sys.symbol.at'), $r('sys.symbol.heart'),
+  private symbols: Resource[] = [$r('sys.symbol.message'), $r('sys.symbol.at'), $r('sys.symbol.hand_thumbsup'),
     $r('sys.symbol.bell'), $r('sys.symbol.envelope')];
   @ObjectLink model: Inbox;
   enter: (kind: number, session?: Message) => void = () => {};
@@ -90,7 +111,10 @@ export struct MessagePage {
           .borderRadius(8).padding(10)
       }
       if (v.video || v.dynamic) {
-        Text(v.video ? '查看视频' : '查看动态').height(30).fontSize(14).fontColor(this.ui.accent)
+        Row({ space: 4 }) {
+          Text(v.video ? '查看视频' : '查看动态').fontSize(14).fontColor(this.ui.accent)
+          SymbolGlyph($r('sys.symbol.chevron_right')).fontSize(14).fontColor([this.ui.accent])
+        }.height(30)
       }
     }.width('100%').padding(14).alignItems(HorizontalAlign.Start).backgroundColor($r('app.color.surface')).borderRadius(14)
       .onClick(() => {
@@ -118,9 +142,11 @@ export struct MessagePage {
     Row() {
       if (this.model.busy) {
         LoadingProgress().color(this.ui.accent).width(32).height(32)
-      } else if (this.model.error || this.model.next) {
-        Text(this.model.error ? this.model.error + ' · 重试' : this.model.peer ? '查看更早消息' : '加载更多')
-          .fontColor(this.ui.accent).fontSize(14).height(42).onClick(() => this.model.load(this.model.error ? this.model.failedMore : !!this.model.next))
+      } else if (this.model.error) {
+        RetryAction({ message: this.model.error, label: '重试加载消息', run: () => this.model.load(this.model.failedMore) })
+      } else if (this.model.next) {
+        Text(this.model.peer ? '查看更早消息' : '加载更多')
+          .fontColor(this.ui.accent).fontSize(14).height(44).onClick(() => this.model.load(true))
       } else if (!this.model.rows.length) {
         HuiEmptyState({ message: '暂无消息' }).height(60)
       }

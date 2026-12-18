@@ -1,7 +1,7 @@
 import { choiceMenu } from '../ui/Menu';
 import { NavigationPage } from '../ui/NavigationPage';
 import { HuiMenu, HuiSheet, HuiSheetHeader, HuiTheme, HuiSlider, HuiSurface, HuiMaterial, HuiButton, AppButtonVariant, HuiChoiceChip } from '@yostar/harmony-ui';
-import { CountAction, IconAction } from '../ui/Appearance';
+import { CountAction, IconAction, RetryAction } from '../ui/Appearance';
 import { Toast } from '@monkey0803/toast-kit';
 import { common } from '@kit.AbilityKit';
 import { CaptionSheet } from './CaptionSheet';
@@ -351,9 +351,9 @@ export struct WatchPage {
   }
 
   @Builder
-  action(label: () => string, callback: () => void, danmaku: boolean = false) {
-    Text(label()).fontColor(danmaku && this.showDanmaku ? this.ui.accent : Color.White).fontSize(13).fontWeight(FontWeight.Medium)
-      .height(40).padding({ left: 5, right: 5 }).onClick(() => { this.reveal(); callback(); })
+  action(label: () => string, callback: () => void) {
+    Text(label()).fontColor(Color.White).fontSize(13).fontWeight(FontWeight.Medium)
+      .accessibilityRole(AccessibilityRoleType.BUTTON).height(40).padding({ left: 5, right: 5 }).onClick(() => { this.reveal(); callback(); })
   }
 
   @Builder
@@ -382,13 +382,15 @@ export struct WatchPage {
   @Builder
   options() {
     Row() {
-      this.action(() => this.showDanmaku ? '弹幕 开' : '弹幕 关', () => { this.showDanmaku = !this.showDanmaku; }, true)
+      IconAction({ label: this.showDanmaku ? '关闭弹幕' : '开启弹幕', overVideo: true, selected: this.showDanmaku,
+        symbol: this.showDanmaku ? $r('sys.symbol.barrage_on') : $r('sys.symbol.barrage_off'),
+        run: () => { this.reveal(); this.showDanmaku = !this.showDanmaku; } })
       this.action(() => '发弹幕', () => {
         if (!this.player.ready) { this.feedback('请等待视频加载'); return; }
         this.composer.target(this.video.parts[this.part]?.aid || this.video.aid, this.currentCid(), this.player.position);
         this.panel = '发弹幕';
       })
-      IconAction({ label: '弹幕设置', symbol: $r('sys.symbol.slider_horizontal_2'), overVideo: true,
+      IconAction({ label: '弹幕设置', symbol: $r('sys.symbol.barrage_setting'), overVideo: true,
         run: () => { this.reveal(); this.panel = '弹幕设置'; } })
       Blank()
       this.action(() => qualityLabel(this.player.quality), () => { if (this.player.ready) { this.panel = '画质'; } })
@@ -544,7 +546,8 @@ export struct WatchPage {
       if (!this.video.seasonId) {
         IconAction({ label: this.queued ? '已加入稍后再看' : '稍后再看',
           symbol: this.queued ? $r('sys.symbol.checkmark') : $r('sys.symbol.clock'),
-          disabled: this.queued || this.queueBusy, run: () => this.enqueue() })
+          disabled: this.queued, selected: this.queued, busy: this.queueBusy, busyLabel: '正在加入稍后再看',
+          run: () => this.enqueue() })
       }
       Blank()
       IconAction({ label: '分享', symbol: $r('sys.symbol.share'), run: () => this.share(false) })
@@ -559,12 +562,16 @@ export struct WatchPage {
             .onClick(() => { this.panel = '视频合集'; })
         }
         if (this.points.length || this.chapterError) {
-          Text(this.chapterError ? '重试章节' : '视频章节 · ' + this.points.length)
-            .fontColor($r('app.color.secondary')).height(40).fontSize(14).padding({ left: 12, right: 12 })
-            .backgroundColor($r('app.color.subtle')).borderRadius(10).onClick(() => {
-              if (this.chapterError) { this.chapterError = false; this.captions.discover(true); }
-              else { this.panel = '视频章节'; }
-            })
+          if (this.chapterError && this.captions.discovering) {
+            LoadingProgress().width(24).height(24).color(this.ui.accent)
+          } else if (this.chapterError) {
+            RetryAction({ message: '章节加载失败', label: '重试章节', run: () => this.captions.discover(true) })
+              .layoutWeight(1)
+          } else {
+            Text('视频章节 · ' + this.points.length)
+              .fontColor($r('app.color.secondary')).height(40).fontSize(14).padding({ left: 12, right: 12 })
+              .backgroundColor($r('app.color.subtle')).borderRadius(10).onClick(() => { this.panel = '视频章节'; })
+          }
         }
       }.width('100%')
     }
@@ -714,7 +721,7 @@ export struct WatchPage {
                       symbol: this.social.liked ? $r('sys.symbol.hand_thumbsup_fill') : $r('sys.symbol.hand_thumbsup'),
                       active: this.social.liked, run: () => this.social.toggleLike() }).layoutWeight(1)
                     CountAction({ label: this.social.donated ? '已投币' : '投币', count: count(this.social.coins),
-                      symbol: $r('sys.symbol.coins'), active: this.social.donated > 0,
+                      symbol: $r('sys.symbol.coins'), marked: this.social.donated > 0, active: this.social.donated > 0,
                       run: () => this.social.openCoin() }).layoutWeight(1)
                     CountAction({ label: this.social.favorite ? '管理收藏' : '收藏', count: count(this.social.favorites),
                       symbol: this.social.favorite ? $r('sys.symbol.star_fill') : $r('sys.symbol.star'),
@@ -722,11 +729,14 @@ export struct WatchPage {
                   }.width('100%').enabled(!this.social.writing)
                   this.links()
                   if (this.uid && !this.social.ready && !this.social.checking) {
-                    Text('互动状态加载失败，点按重试')
-                      .width('100%').fontSize(13).fontColor(this.ui.accent).onClick(() => this.social.check())
+                    RetryAction({ message: '互动状态加载失败', run: () => this.social.check() })
                   }
                   if (this.status && this.showDanmaku) {
-                    Text(this.status).fontSize(12).fontColor($r('app.color.secondary')).onClick(() => this.barrage.reset())
+                    if (this.barrage.failed) {
+                      RetryAction({ message: this.status, label: '重试弹幕', run: () => { this.status = ''; this.barrage.reset(); } })
+                    } else {
+                      Text(this.status).fontSize(12).fontColor($r('app.color.secondary'))
+                    }
                   }
                   if (this.video.parts.length > 1) {
                     Row() {

@@ -85,6 +85,7 @@ export class Channel {
 export class Captions {
   onChapters: (points: Point[], failed: boolean) => void = () => {};
   tracks: Track[] = [];
+  discovering: boolean = false;
   message: string = '';
   primary: Channel = new Channel();
   secondary: Channel = new Channel();
@@ -103,6 +104,7 @@ export class Captions {
   reset(aid: number = 0, cid: number = 0, bvid: string = ''): void {
     this.generation++;
     this.requested = false;
+    this.discovering = false;
     this.tracks = [];
     this.message = '';
     this.primary = new Channel();
@@ -117,8 +119,9 @@ export class Captions {
   }
 
   async discover(retry: boolean = false): Promise<void> {
-    if (!this.cid || (this.requested && !retry)) { return; }
+    if (!this.cid || this.discovering || (this.requested && !retry)) { return; }
     this.requested = true;
+    this.discovering = true;
     const version = ++this.generation;
     this.message = '正在获取字幕…';
     try {
@@ -148,6 +151,8 @@ export class Captions {
         this.message = '在线字幕获取失败';
         this.onChapters([], true);
       }
+    } finally {
+      if (version === this.generation) { this.discovering = false; }
     }
   }
 

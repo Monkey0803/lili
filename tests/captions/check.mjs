@@ -39,10 +39,14 @@ assert.equal(player.offset, 0);
 assert.equal(player.first + player.second, '');
 const old = player.discover();
 player.reset(43, 52);
+assert.equal(player.discovering, false);
+const catalog = player.discover();
 requests.shift().resolve({need_login_subtitle:true});
 await old;
-assert.equal(player.message, '');
-const catalog = player.discover();
+assert.equal(player.message, '正在获取字幕…');
+assert.equal(player.discovering, true);
+await player.discover(true);
+assert.equal(requests.length, 1);
 const req = requests.shift();
 assert.equal(req.path, 'player/v2?aid=43&cid=52');
 const listing = {subtitle:{subtitles:[
@@ -51,6 +55,7 @@ const listing = {subtitle:{subtitles:[
 ]}};
 req.resolve(listing);
 await catalog;
+assert.equal(player.discovering, false);
 const first = player.select(player.tracks[0], false);
 const second = player.select(player.tracks[1], true);
 files[1].resolve(JSON.stringify({body:en}));

@@ -13,6 +13,7 @@ export class Barrage {
   private last: number = -1;
   private width: number = 0;
   private logged: boolean = false;
+  failed: boolean = false;
   status: (message: string) => void = () => {};
 
   private layoutKey: string = '';
@@ -43,6 +44,8 @@ export class Barrage {
   }
 
   private async fetch(cid: number, index: number): Promise<void> {
+    this.failed = false;
+    this.status('');
     this.loaded = index;
     const token = ++this.version;
     this.lines = [];
@@ -55,7 +58,10 @@ export class Barrage {
       console.info('Lili Rust decoded=' + lines.length + ' placed=' + this.cues.length + ' segment=' + index);
       this.status(lines.length ? '' : '本段暂无弹幕');
     } catch (_) {
-      if (token === this.version) { this.status('弹幕加载失败，点击重试'); }
+      if (token === this.version) {
+        this.failed = true;
+        this.status('弹幕加载失败');
+      }
     }
   }
 

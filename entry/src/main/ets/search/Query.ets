@@ -19,6 +19,9 @@ export class Query {
     this.limit = limit;
     this.region = region;
   }
+  hasFilters(): boolean {
+    return this.order !== 0 || this.limit !== 0 || this.region !== 0;
+  }
   orders(): string[] {
     if (this.kind === 0) { return VIDEO_ORDER; }
     if (this.kind === 1) { return USER_ORDER; }

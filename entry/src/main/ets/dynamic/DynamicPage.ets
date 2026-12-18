@@ -1,3 +1,4 @@
+import { RetryAction } from '../ui/Appearance';
 import { NavigationPage } from '../ui/NavigationPage';
 import { HuiTheme, HuiButton, AppButtonVariant, huiConfirmDialog, HuiEmptyState, HuiChoiceChip } from '@yostar/harmony-ui';
 import { Toast } from '@monkey0803/toast-kit';
@@ -71,7 +72,7 @@ export struct DynamicPage {
           Text(this.model.profile.card.sign).fontColor($r('app.color.secondary')).fontSize(13).maxLines(3).textOverflow({ overflow: TextOverflow.Ellipsis })
         }
       } else if (this.model.profileError) {
-        Text('资料加载失败 · 重试').fontColor(this.ui.accent).fontSize(14).onClick(() => this.model.author())
+        RetryAction({ message: '资料加载失败', run: () => this.model.author() })
       }
     }.padding(16).alignItems(HorizontalAlign.Start).backgroundColor($r('app.color.surface')).width('100%').borderRadius(16)
   }
@@ -178,9 +179,10 @@ export struct DynamicPage {
             Row() {
               if (this.model.loading) {
                 LoadingProgress().color(this.ui.accent).width(34).height(34)
-              } else if (this.model.error || this.model.next) {
-                Text(this.model.error ? this.model.error + ' · 重试' : '加载更多').fontSize(14).height(48).fontColor(this.ui.accent)
-                  .onClick(() => this.model.load(!!this.model.next))
+              } else if (this.model.error) {
+                RetryAction({ message: this.model.error, run: () => this.model.load(!!this.model.next) })
+              } else if (this.model.next) {
+                Text('加载更多').fontSize(14).height(48).fontColor(this.ui.accent).onClick(() => this.model.load(true))
               } else if (!this.model.current) {
                 HuiEmptyState({ message: this.model.rows.length ? '已到末尾' : '暂无内容' }).height(44)
               }
