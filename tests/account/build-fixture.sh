@@ -8,7 +8,13 @@ case "$mode" in
   offline|--renew|--read-only) ;;
   *) echo "Usage: $0 [--renew|--read-only]" >&2; exit 2 ;;
 esac
-work=$(mktemp -d)
+parent=$(mktemp -d)
+work="$parent/lili"
+for module in HAR/harmony-ui ScaffoldApp/toast-kit; do
+  test -f "../$module/oh-package.json5" || { echo "Missing ../$module" >&2; exit 1; }
+  mkdir -p "$parent/$(dirname "$module")"
+  rsync -a --exclude build --exclude oh_modules --exclude .git --exclude .hvigor "../$module/" "$parent/$module/"
+done
 mkdir -p "$work/entry"
 cp -R AppScope hvigor hvigorfile.ts oh-package.json5 build-profile.json5 "$work/"
 cp -R entry/{build-profile.json5,hvigorfile.ts,oh-package.json5,src} "$work/entry/"

@@ -1,11 +1,11 @@
+import { HuiSurface, HuiMaterial, HuiTheme, HuiSlider } from '@yostar/harmony-ui';
+import { ColorChoice, panelMotion, IconAction } from '../ui/Appearance';
 import { fileIo, picker } from '@kit.CoreFileKit';
 import { Captions, CaptionStyle, parseLocal, RATIOS, TINTS, Track } from './Captions';
 
-const PINK: string = '#E93669';
-const INK: string = '#191D2A';
-
 @Component
 export struct CaptionSheet {
+  @Consume ui: HuiTheme;
   @ObjectLink captions: Captions;
   @ObjectLink look: CaptionStyle;
   @Prop defaultsOnly: boolean = false;
@@ -64,15 +64,15 @@ export struct CaptionSheet {
 
   @Builder
   choice(title: string, selected: () => boolean, action: () => void) {
-    Text(title).fontSize(14).fontColor(selected() ? PINK : INK).height(32)
-      .backgroundColor(selected() ? '#FFEAF0' : '#F1F3F8').borderRadius(10)
+    Text(title).fontSize(14).fontColor(selected() ? this.ui.accent : $r('app.color.ink')).height(32)
+      .backgroundColor(selected() ? this.ui.tint : $r('app.color.subtle')).borderRadius(10)
       .padding({ left: 9, right: 9 }).margin({ right: 6, bottom: 6 }).onClick(action)
   }
 
   @Builder
   languages(second: boolean) {
     Row({ space: 8 }) {
-      Text(second ? '副字幕' : '主字幕').fontSize(14).fontColor(INK)
+      Text(second ? '副字幕' : '主字幕').fontSize(14).fontColor($r('app.color.ink'))
       Scroll() {
         Row() {
           this.choice('关闭', () => !(second ? this.captions.secondary.id : this.captions.primary.id),
@@ -91,11 +91,11 @@ export struct CaptionSheet {
   @Builder
   adjust(name: string, value: () => number, max: number, min: number, unit: string, change: (n: number) => void) {
     Row() {
-      Text(name).width(64).fontColor(INK).fontSize(14)
-      Slider({ value: value(), min: min, max: max, step: min ? 1 : 5 }).layoutWeight(1)
-        .selectedColor(PINK).blockSize({ width: 16, height: 16 })
-        .onChange((n: number) => { change(Math.round(n)); this.apply(); })
-      Text(value() + unit).width(44).textAlign(TextAlign.End).fontColor(PINK).fontSize(13)
+      Text(name).width(64).fontColor($r('app.color.ink')).fontSize(14)
+      HuiSlider({ theme: this.ui, value: value(), min: min, max: max, step: min ? 1 : 5,
+        config: { selectedColor: this.ui.accent, immersive: this.ui.immersive },
+        onChange: (n: number) => { change(Math.round(n)); this.apply(); } }).layoutWeight(1)
+      Text(value() + unit).width(44).textAlign(TextAlign.End).fontColor(this.ui.accent).fontSize(13)
     }.height(34).width('100%')
   }
 
@@ -104,12 +104,12 @@ export struct CaptionSheet {
       Row().width('100%').height('100%').backgroundColor('#18000000').onClick(() => { this.panel = ''; })
       Column() {
         Row() {
-          Text(this.defaultsOnly ? '字幕样式' : '字幕与画面').fontSize(18).fontWeight(FontWeight.Bold).fontColor(INK)
+          Text(this.defaultsOnly ? '字幕样式' : '字幕与画面').fontSize(18).fontWeight(FontWeight.Bold).fontColor($r('app.color.ink'))
           Blank()
           if (!this.defaultsOnly) {
-            Text('导入字幕').fontColor(PINK).height(42).fontSize(14).enabled(!this.picking).onClick(() => this.pick())
+            Text('导入字幕').fontColor(this.ui.accent).height(42).fontSize(14).enabled(!this.picking).onClick(() => this.pick())
           }
-          Text('完成').fontColor(INK).margin({ left: 18 }).fontSize(15).height(42).onClick(() => { this.panel = ''; })
+          IconAction({ label: '完成', symbol: $r('sys.symbol.checkmark'), run: () => { this.panel = ''; } })
         }.width('100%')
         Scroll() {
           Column({ space: 6 }) {
@@ -122,42 +122,42 @@ export struct CaptionSheet {
                 .justifyContent(FlexAlign.End).padding({ bottom: 110 * this.look.bottom / 100 })
             } else {
               if (this.captions.message) {
-                Text(this.captions.message + ' · 刷新').fontColor('#687188').fontSize(13).height(25)
+                Text(this.captions.message + ' · 刷新').fontColor($r('app.color.secondary')).fontSize(13).height(25)
                   .onClick(() => this.captions.discover(true))
               }
-              if (this.warning) { Text(this.warning).fontSize(13).fontColor(PINK) }
+              if (this.warning) { Text(this.warning).fontSize(13).fontColor(this.ui.accent) }
               if (this.captions.tracks.length) {
                 this.languages(false)
                 this.languages(true)
                 if (this.captions.primary.loading || this.captions.secondary.loading) {
-                  Text('正在加载字幕…').fontSize(13).fontColor('#687188')
+                  Text('正在加载字幕…').fontSize(13).fontColor($r('app.color.secondary'))
                 } else if (this.captions.primary.error || this.captions.secondary.error) {
-                  Text('字幕加载失败，点击轨道重试').fontColor(PINK).fontSize(13)
+                  Text('字幕加载失败，点击轨道重试').fontColor(this.ui.accent).fontSize(13)
                 }
               }
               Row({ space: 8 }) {
-                Text('时间偏移').fontColor(INK).fontSize(14)
+                Text('时间偏移').fontColor($r('app.color.ink')).fontSize(14)
                 Blank()
                 this.choice('−', () => false, () => { this.captions.offset = Math.max(-10000, this.captions.offset - 100); })
                 Text((this.captions.offset > 0 ? '+' : '') + (this.captions.offset / 1000).toFixed(1) + ' s')
-                  .fontColor(PINK).fontSize(14)
+                  .fontColor(this.ui.accent).fontSize(14)
                 this.choice('＋', () => false, () => { this.captions.offset = Math.min(10000, this.captions.offset + 100); })
                 this.choice('归零', () => false, () => { this.captions.offset = 0; })
               }.width('100%')
               Row() {
-                Text('提前').fontSize(12).fontColor('#687188')
-                Slider({ value: this.captions.offset, min: -10000, max: 10000, step: 100 })
-                  .layoutWeight(1).selectedColor(PINK).blockSize({ width: 16, height: 16 })
-                  .onChange((n: number) => { this.captions.offset = Math.round(n / 100) * 100; })
-                Text('延后').fontSize(12).fontColor('#687188')
+                Text('提前').fontSize(12).fontColor($r('app.color.secondary'))
+                HuiSlider({ theme: this.ui, value: this.captions.offset, min: -10000, max: 10000, step: 100,
+                  config: { selectedColor: this.ui.accent, immersive: this.ui.immersive },
+                  onChange: (n: number) => { this.captions.offset = Math.round(n / 100) * 100; } }).layoutWeight(1)
+                Text('延后').fontSize(12).fontColor($r('app.color.secondary'))
               }.height(26).width('100%')
             }
             Row({ space: 9 }) {
-              Text('颜色').width(55).fontColor(INK).fontSize(14)
-              ForEach(TINTS, (tint: string) => {
-                Text(this.look.color === tint ? '✓' : '').fontColor(INK).width(26).height(26)
-                  .backgroundColor(tint).borderRadius(13).textAlign(TextAlign.Center)
-                  .border({ width: 1, color: '#CDD2DE' }).onClick(() => { this.look.color = tint; this.apply(); })
+              Text('颜色').width(55).fontColor($r('app.color.ink')).fontSize(14)
+              ForEach(TINTS, (tint: string, index: number) => {
+                ColorChoice({ value: tint, chosen: this.look.color === tint,
+                  name: ['白色', '黄色', '青色', '绿色'][index],
+                  run: () => { this.look.color = tint; this.apply(); } })
               })
               Blank()
               this.choice('粗体', () => this.look.bold, () => { this.look.bold = !this.look.bold; this.apply(); })
@@ -166,9 +166,9 @@ export struct CaptionSheet {
             this.adjust('底色浓度', () => this.look.shade, 100, 0, '%', (n: number) => { this.look.shade = n; })
             this.adjust('底部距离', () => this.look.bottom, 50, 0, '%', (n: number) => { this.look.bottom = n; })
             Row() {
-              Text(this.defaultsOnly ? '默认样式' : '画面比例').fontWeight(FontWeight.Medium).fontSize(15).fontColor(INK)
+              Text(this.defaultsOnly ? '默认样式' : '画面比例').fontWeight(FontWeight.Medium).fontSize(15).fontColor($r('app.color.ink'))
               Blank()
-              Text('重置样式').fontSize(13).fontColor(PINK).height(26).onClick(() => {
+              Text('重置样式').fontSize(13).fontColor(this.ui.accent).height(26).onClick(() => {
                 const defaults = new CaptionStyle();
                 this.look.color = defaults.color;
                 this.look.bold = defaults.bold;
@@ -186,15 +186,17 @@ export struct CaptionSheet {
               }.width('100%')
               ForEach(this.captions.tracks, (t: Track) => {
                 if (t.local) {
-                  Text('移除  ' + t.label + '  ×').fontSize(13).fontColor(PINK).height(32).onClick(() => this.remove(t))
+                  IconAction({ label: '移除 ' + t.label, symbol: $r('sys.symbol.trash'), run: () => this.remove(t) })
                 }
               }, (t: Track) => t.id)
             }
           }.width('100%').alignItems(HorizontalAlign.Start).padding({ bottom: 12 })
         }.layoutWeight(1).align(Alignment.Top)
       }.width(this.fullscreen ? 350 : '100%').height(this.fullscreen ? '100%' : 510)
-        .constraintSize({ maxHeight: this.fullscreen ? '100%' : '66%' }).backgroundColor(Color.White)
+        .constraintSize({ maxHeight: this.fullscreen ? '100%' : '66%' }).backgroundColor($r('app.color.surface'))
         .padding({ left: 16, right: 16, top: 6 }).borderRadius(18)
+        .attributeModifier(new HuiSurface(HuiMaterial.glass(this.ui.immersive)))
+        .transition(panelMotion(this.fullscreen))
     }.width('100%').height('100%')
   }
 }

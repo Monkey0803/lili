@@ -1,0 +1,48 @@
+{
+  "color": [
+    {
+      "name": "start",
+      "value": "#101114"
+    },
+    {
+      "name": "rose",
+      "value": "#FF85A7"
+    },
+    {
+      "name": "rose_fill",
+      "value": "#BF1F50"
+    },
+    {
+      "name": "rose_tint",
+      "value": "#492333"
+    },
+    {
+      "name": "blue",
+      "value": "#89B3FF"
+    },
+    {
+      "name": "blue_fill",
+      "value": "#1854C7"
+    },
+    {
+      "name": "blue_tint",
+      "value": "#1B3355"
+    },
+    {
+      "name": "ink",
+      "value": "#F3F4FA"
+    },
+    {
+      "name": "secondary",
+      "value": "#B7BFCE"
+    },
+    {
+      "name": "surface",
+      "value": "#1D1F25"
+    },
+    {
+      "name": "subtle",
+      "value": "#2B2E36"
+    }
+  ]
+}

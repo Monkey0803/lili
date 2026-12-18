@@ -1,3 +1,6 @@
+import { HuiTheme, HuiSearch } from '@yostar/harmony-ui';
+import { IconAction, appearance, materialEnabled } from '../ui/Appearance';
+import { Toast } from '@monkey0803/toast-kit';
 import { Updates } from '../series/Updates';
 import { Season, toVideo } from '../series/Series';
 import { pgc } from '../data/Transport';
@@ -26,11 +29,11 @@ import { WatchPage } from '../player/WatchPage';
 
 interface PreviousVideo { video: VideoInfo; cid: number; ms: number }
 
-const PINK: string = '#E93669';
-const INK: string = '#191D2A';
 @Entry
 @Component
 struct Index {
+  @Provide ui: HuiTheme = appearance(false, false);
+  @Provide blue: boolean = false;
   @State accounts: Accounts = new Accounts();
   @State walls: Timeline[] = [];
   @State inbox: Inbox = new Inbox();
@@ -70,7 +73,11 @@ struct Index {
 
   aboutToAppear(): void {
     const context = this.getUIContext().getHostContext();
-    if (context) { this.recent.init(context); }
+    if (context) {
+      this.recent.init(context);
+      this.blue = this.recent.blueTheme();
+    }
+    this.ui = appearance(this.blue, materialEnabled());
     this.accounts.removed = (uid: string) => this.recent.clear(uid);
     this.accounts.changed = () => {
       this.updates.bind(this.accounts.current, this.recent);
@@ -95,6 +102,8 @@ struct Index {
     clearTimeout(this.restoreTimer);
   }
   onPageShow(): void {
+    const glass = materialEnabled();
+    if (this.ui.immersive !== glass) { this.ui = appearance(this.blue, glass); }
     this.active = true;
     this.updates.check();
     if (this.initialized) { this.accounts.resume(); }
@@ -227,8 +236,7 @@ struct Index {
       const host = this.getUIContext().getHostContext() as common.UIAbilityContext;
       await host.openLink(hit.link);
     } catch (_) {
-      try { this.getUIContext().getPromptAction().showToast({ message: '未找到可打开该页面的应用' }); }
-      catch (_) { console.warn('Lili link unavailable'); }
+      Toast.showIn(this.getUIContext(), '未找到可打开该页面的应用');
     }
   }
 
@@ -236,13 +244,13 @@ struct Index {
   hitCard(hit: Hit) {
     Row({ space: 12 }) {
       Image(hit.image).width(hit.link || hit.season ? 104 : 68).height(68).borderRadius(hit.link || hit.season ? 9 : 34)
-        .objectFit(ImageFit.Cover).backgroundColor('#EFF1F6')
+        .objectFit(ImageFit.Cover).backgroundColor($r('app.color.subtle'))
       Column({ space: 7 }) {
-        Text(hit.title).fontSize(16).fontWeight(FontWeight.Medium).fontColor(INK)
+        Text(hit.title).fontSize(16).fontWeight(FontWeight.Medium).fontColor($r('app.color.ink'))
           .maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
-        Text(hit.subtitle).fontSize(13).fontColor('#687188').maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+        Text(hit.subtitle).fontSize(13).fontColor($r('app.color.secondary')).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
       }.alignItems(HorizontalAlign.Start).layoutWeight(1)
-      Text(hit.link ? '↗' : '›').fontSize(18).fontColor(PINK)
+      SymbolGlyph(hit.link ? $r('sys.symbol.link') : $r('sys.symbol.chevron_right')).fontSize(16).fontColor([this.ui.accent])
     }.width('100%').padding({ top: 4, bottom: 4 }).onClick(() => this.openHit(hit))
   }
 
@@ -275,9 +283,7 @@ struct Index {
       this.selected = info;
     } catch (err) {
       if (id === this.selection) {
-        try {
-          this.getUIContext().getPromptAction().showToast({ message: (err as Error).message || '详情加载失败' });
-        } catch (_) { console.warn('Lili detail failed'); }
+        Toast.showIn(this.getUIContext(), '视频详情加载失败，请重试');
       }
     } finally { if (id === this.selection) { this.loadingId = ''; } }
   }
@@ -287,24 +293,25 @@ struct Index {
     Column({ space: 7 }) {
       Stack({ alignContent: Alignment.BottomEnd }) {
         Image(v.pic + '@640w_360h_1c.webp').width('100%').aspectRatio(16 / 9)
-          .objectFit(ImageFit.Cover).backgroundColor('#E9EBF1')
+          .objectFit(ImageFit.Cover).backgroundColor($r('app.color.subtle'))
         Text(v.duration).fontSize(11).fontColor(Color.White).fontWeight(FontWeight.Medium)
           .backgroundColor('#AA11131C').padding({ left: 5, right: 5, top: 2, bottom: 2 }).borderRadius(5).margin(6)
         if (this.feed.section === FeedTab.Ranking) {
           Row() {
             Text(String(index + 1)).fontSize(14).fontWeight(FontWeight.Bold).fontColor(Color.White)
-              .backgroundColor(index < 3 ? PINK : '#C52C3144').borderRadius(7).padding({ left: 8, right: 8, top: 3, bottom: 3 })
+              .backgroundColor(index < 3 ? this.ui.fill : '#C52C3144').borderRadius(7).padding({ left: 8, right: 8, top: 3, bottom: 3 })
           }.position({ x: 6, y: 6 })
         }
         if (this.loadingId === v.bvid) {
           LoadingProgress().color(Color.White).width(30).height(30).align(Alignment.Center)
         }
       }.borderRadius(12).clip(true)
-      Text(v.title).fontColor(INK).fontWeight(FontWeight.Medium).fontSize(14).lineHeight(20)
+      Text(v.title).fontColor($r('app.color.ink')).fontWeight(FontWeight.Medium).fontSize(14).lineHeight(20)
         .maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis }).width('100%').height(40).align(Alignment.TopStart)
       Row({ space: 4 }) {
-        Text(v.author).fontSize(11).fontColor('#697185').maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).layoutWeight(1)
-        Text('▷ ' + count(v.views)).fontSize(11).fontColor('#697185')
+        Text(v.author).fontSize(11).fontColor($r('app.color.secondary')).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).layoutWeight(1)
+        SymbolGlyph($r('sys.symbol.play_fill')).fontSize(10).fontColor([$r('app.color.secondary')])
+        Text(count(v.views)).fontSize(11).fontColor($r('app.color.secondary'))
       }.width('100%')
     }.alignItems(HorizontalAlign.Start).onClick(() => this.open(v.bvid))
   }
@@ -313,14 +320,13 @@ struct Index {
   navigation() {
     if (this.feed.section === FeedTab.Search) {
       Row() {
-        Text('搜索结果').fontSize(21).fontWeight(FontWeight.Bold).fontColor(INK)
+        Text('搜索结果').fontSize(21).fontWeight(FontWeight.Bold).fontColor($r('app.color.ink'))
         Blank()
         if (this.feed.filters.order || this.feed.filters.limit || this.feed.filters.region) {
-          Text('重置').height(42).fontSize(14).fontColor(PINK).margin({ right: 14 })
+          Text('重置').height(42).fontSize(14).fontColor(this.ui.accent).margin({ right: 14 })
             .onClick(() => this.switchTo(FeedTab.Search, this.feed.channel, this.feed.query, new Query(this.feed.filters.kind)))
         }
-        Button('返回' + this.tabs[this.previous]).fontColor(PINK).backgroundColor('#FFF0F4').fontSize(13).height(32)
-          .onClick(() => this.switchTo(this.previous))
+        IconAction({ label: '返回' + this.tabs[this.previous], symbol: $r('sys.symbol.chevron_left'), run: () => this.switchTo(this.previous) })
       }.width('100%').height(44)
       SearchFilters({ feed: this.feed,
         apply: (q: Query) => this.switchTo(FeedTab.Search, this.feed.channel, this.feed.query, q) })
@@ -330,46 +336,47 @@ struct Index {
           Column({ space: 5 }) {
             Text(name).fontSize(this.feed.section === index ? 20 : 16)
               .fontWeight(this.feed.section === index ? FontWeight.Bold : FontWeight.Medium)
-              .fontColor(this.feed.section === index ? INK : '#71788B').height(26)
-            Row().width(20).height(3).borderRadius(2).backgroundColor(this.feed.section === index ? PINK : Color.Transparent)
+              .fontColor(this.feed.section === index ? $r('app.color.ink') : $r('app.color.secondary')).height(26)
+            Row().width(20).height(3).borderRadius(2).backgroundColor(this.feed.section === index ? this.ui.accent : Color.Transparent)
           }.height(44).justifyContent(FlexAlign.Center).layoutWeight(1)
             .onClick(() => {
               if (this.feed.section === index) { this.refresh(); }
               else { this.switchTo(index); }
             })
         })
-        Text(this.updates.pending.length ? '番剧 •' : '番剧').fontSize(16).height(44).fontColor(this.updates.pending.length ? PINK : '#71788B').textAlign(TextAlign.Center)
+        Text(this.updates.pending.length ? '番剧 •' : '番剧').fontSize(16).height(44).fontColor(this.updates.pending.length ? this.ui.accent : $r('app.color.secondary')).textAlign(TextAlign.Center)
           .layoutWeight(1).onClick(() => this.openSeries())
-        Text('动态').fontSize(16).height(44).fontColor('#71788B').textAlign(TextAlign.Center)
+        Text('动态').fontSize(16).height(44).fontColor($r('app.color.secondary')).textAlign(TextAlign.Center)
           .layoutWeight(1).onClick(() => this.timeline())
       }.width('100%')
     }
     if (this.feed.section === FeedTab.Channel) {
       Row({ space: 8 }) {
         if (this.expanded) {
-          Text('全部频道').fontWeight(FontWeight.Medium).fontSize(15).fontColor(INK).layoutWeight(1)
+          Text('全部频道').fontWeight(FontWeight.Medium).fontSize(15).fontColor($r('app.color.ink')).layoutWeight(1)
         } else {
           List({ space: 8, initialIndex: this.feed.channel, scroller: this.channels }) {
             ForEach(CHANNELS, (item: Channel, index: number) => {
               ListItem() {
                 Text(item.name).fontSize(14).fontWeight(FontWeight.Medium).height(32)
                   .padding({ left: 14, right: 14 }).borderRadius(16)
-                  .fontColor(this.feed.channel === index ? PINK : '#545D71')
-                  .backgroundColor(this.feed.channel === index ? '#FFE7EE' : '#EFF1F6')
+                  .fontColor(this.feed.channel === index ? this.ui.accent : $r('app.color.ink'))
+                  .backgroundColor(this.feed.channel === index ? this.ui.tint : $r('app.color.subtle'))
                   .onClick(() => this.switchTo(FeedTab.Channel, index))
               }
             })
           }.layoutWeight(1).height(40).listDirection(Axis.Horizontal).scrollBar(BarState.Off)
         }
-        Text(this.expanded ? '收起' : '全部').height(40).fontColor(PINK).fontSize(14)
-          .onClick(() => { this.expanded = !this.expanded; })
+        IconAction({ label: this.expanded ? '收起频道' : '全部频道',
+          symbol: this.expanded ? $r('sys.symbol.chevron_up') : $r('sys.symbol.chevron_down'),
+          run: () => { this.expanded = !this.expanded; } })
       }.width('100%')
       if (this.expanded) {
         GridRow({ columns: 5, gutter: 6 }) {
           ForEach(CHANNELS, (item: Channel, index: number) => {
             GridCol() {
               Text(item.name).width('100%').height(34).textAlign(TextAlign.Center).fontSize(14)
-                .fontColor(this.feed.channel === index ? PINK : INK).backgroundColor('#EFF1F6').borderRadius(9)
+                .fontColor(this.feed.channel === index ? this.ui.accent : $r('app.color.ink')).backgroundColor($r('app.color.subtle')).borderRadius(9)
                 .onClick(() => this.switchTo(FeedTab.Channel, index))
             }
           })
@@ -380,10 +387,10 @@ struct Index {
       Row() {
         Text(this.feed.fallback ? '推荐暂不可用，正在展示热门视频' :
           (this.feed.section === FeedTab.Ranking ? '全站榜' : CHANNELS[this.feed.channel].name + '分区榜'))
-          .fontSize(13).fontColor('#697185')
+          .fontSize(13).fontColor($r('app.color.secondary'))
         Blank()
         if (this.feed.size > 0) {
-          Text('共 ' + this.feed.size + ' 条').fontColor('#697185').fontSize(12)
+          Text('共 ' + this.feed.size + ' 条').fontColor($r('app.color.secondary')).fontSize(12)
         }
       }.width('100%').height(28)
     }
@@ -419,14 +426,13 @@ struct Index {
     }.width('100%').layoutWeight(1).margin({ top: 10 }).onRefreshing(() => this.feed.load(Load.Refresh))
     if (this.feed.error) {
       Row({ space: 10 }) {
-        Text(this.feed.error).fontColor('#697185').fontSize(13)
-        Button('重试').height(32).fontSize(13).fontColor(PINK).backgroundColor('#FFF0F4').onClick(() => this.feed.retry())
+        Text(this.feed.error).fontColor($r('app.color.secondary')).fontSize(13)
+        IconAction({ label: '重试', symbol: $r('sys.symbol.arrow_clockwise'), run: () => this.feed.retry() })
       }.height(46)
     } else if (this.feed.busy && !this.feed.refreshing && this.feed.size > 0) {
-      LoadingProgress().height(28).width(28).color(PINK)
+      LoadingProgress().height(28).width(28).color(this.ui.accent)
     } else if (this.atEnd && !this.feed.more && this.feed.size > 0) {
-      Text('已到末尾 · 点击回到顶部').height(36).fontColor('#697185').fontSize(12)
-        .onClick(() => this.scroller.scrollEdge(Edge.Top))
+      IconAction({ label: '回到顶部', symbol: $r('sys.symbol.arrow_up'), run: (): void => { this.scroller.scrollEdge(Edge.Top); } })
     }
   }
 
@@ -436,10 +442,10 @@ struct Index {
         Row({ space: 10 }) {
           Stack() {
             if (this.accounts.current) {
-              Image(this.avatar()).width(36).height(36).borderRadius(18).backgroundColor('#FFE9F0')
+              Image(this.avatar()).width(36).height(36).borderRadius(18).backgroundColor(this.ui.tint)
             } else {
               Text(this.accounts.profiles.length ? '账号' : '登录').fontSize(13).fontWeight(FontWeight.Medium)
-                .fontColor(PINK).backgroundColor('#FFE9F0').width(38).height(38).borderRadius(19).textAlign(TextAlign.Center)
+                .fontColor(this.ui.accent).backgroundColor(this.ui.tint).width(38).height(38).borderRadius(19).textAlign(TextAlign.Center)
             }
           }.accessibilityText('账号管理').onClick(() => {
             this.selection++;
@@ -447,26 +453,25 @@ struct Index {
             this.cancelSearch();
             this.showAccounts = true;
           })
-          Text('Lili').fontSize(26).fontStyle(FontStyle.Italic).fontWeight(FontWeight.Bolder).fontColor(PINK)
+          Text('Lili').fontSize(26).fontStyle(FontStyle.Italic).fontWeight(FontWeight.Bolder).fontColor(this.ui.accent)
             .onClick(() => this.switchTo(FeedTab.Recommend))
-          Search({ value: this.draft, placeholder: '搜索视频、用户' }).layoutWeight(1).height(40)
-            .backgroundColor('#EFF1F6').maxLength(100)
-            .onClick(() => this.discover(this.draft))
-            .onChange((s: string) => {
+          HuiSearch({ theme: this.ui, limit: 100, text: this.draft, placeholder: '搜索视频、用户',
+            useImmersiveMaterial: this.ui.immersive, onSearchFocus: () => this.discover(this.draft),
+            onChange: (s: string) => {
               if (s !== this.draft) { this.draft = s; this.discover(s); }
-            })
-            .onSubmit((s: string) => this.search(s))
-          Text('搜索').fontSize(15).fontColor(PINK).fontWeight(FontWeight.Medium)
-            .onClick(() => this.search(this.draft))
+            }, onSubmit: (s: string) => this.search(s) }).layoutWeight(1)
           if (this.discovery.visible) {
-            Text('取消').fontSize(15).height(40).fontColor(INK).onClick(() => this.cancelSearch())
+            if (this.draft.trim()) {
+              IconAction({ label: '搜索', symbol: $r('sys.symbol.magnifyingglass'), run: () => this.search(this.draft) })
+            }
+            IconAction({ label: '取消', symbol: $r('sys.symbol.xmark'), run: () => this.cancelSearch() })
           } else {
-            Text('我的').fontSize(15).height(40).fontWeight(FontWeight.Medium).fontColor(INK).onClick(() => {
+            IconAction({ label: '我的', symbol: $r('sys.symbol.person'), run: () => {
               this.getUIContext().getFocusController().clearFocus();
               this.selection++;
               this.loadingId = '';
               this.mine = true;
-            })
+            } })
           }
         }.width('100%').padding({ top: 8, bottom: 8 })
         Stack() {
@@ -483,9 +488,9 @@ struct Index {
         .visibility(this.series || this.selected || this.showAccounts || this.mine || this.walls.length ? Visibility.Hidden : Visibility.Visible)
       if (!this.discovery.visible && !this.walls.length && !this.mine && !this.showAccounts && !this.selected && !this.feed.size && !this.feed.error && !this.feed.refreshing) {
         if (!this.initialized || this.feed.busy) {
-          LoadingProgress().width(38).height(38).color(PINK).hitTestBehavior(HitTestMode.None)
+          LoadingProgress().width(38).height(38).color(this.ui.accent).hitTestBehavior(HitTestMode.None)
         } else {
-          Text(this.feed.query ? '没有找到相关结果' : '暂无视频，下拉刷新').fontSize(14).fontColor('#697185')
+          Text(this.feed.query ? '没有找到相关结果' : '暂无视频，下拉刷新').fontSize(14).fontColor($r('app.color.secondary'))
             .hitTestBehavior(HitTestMode.None)
         }
       }
@@ -549,7 +554,7 @@ struct Index {
       if (this.accounts.expired && !this.showAccounts) {
         Row({ space: 8 }) {
           Text('登录已失效').fontColor(Color.White).fontSize(15).layoutWeight(1)
-          Button('重新登录').backgroundColor(PINK).height(36).fontSize(14).onClick(() => this.openLogin())
+          Button('重新登录').backgroundColor(this.ui.fill).height(36).fontSize(14).onClick(() => this.openLogin())
           Text('稍后').fontColor(Color.White).height(40).onClick(() => { this.accounts.expired = false; })
         }.padding(12).width('94%').borderRadius(16).backgroundColor('#30313D')
           .position({ x: '3%', y: 12 })
@@ -560,6 +565,6 @@ struct Index {
         }.width('100%').height('100%').justifyContent(FlexAlign.Center).backgroundColor('#44191D2A')
           .hitTestBehavior(HitTestMode.Block)
       }
-    }.width('100%').height('100%').backgroundColor('#FCFCFE')
+    }.width('100%').height('100%').backgroundColor($r('app.color.start'))
   }
 }

@@ -36,6 +36,7 @@ Lili 使用 ArkUI 构建原生界面，通过系统播放器播放视频，支�
 | 播放控制 | 切换画质、编码和倍速，使用画中画、后台播放和定时关闭 |
 | 弹幕与字幕 | 调整弹幕样式、屏蔽关键词，组合两条在线或本地字幕，导入 SRT 和 WebVTT |
 | 社区互动 | 浏览动态和 UP 主主页，查看消息，发送弹幕、图文评论和楼中楼回复 |
+| 外观 | 在「我的 → 设置 → 主题色」切换品牌粉和鸿蒙蓝。所有账号与游客共用当前设备的主题，深浅色跟随系统 |
 | 个人空间 | 扫码或短信登录，切换账号，管理历史、稍后再看、收藏夹和关注分组 |
 
 登录后可点赞、投币和收藏。投币需要单独确认。部分互动只用测试数据验证过，具体范围见[功能说明与验证记录](docs/verification.md)。
@@ -47,6 +48,18 @@ Lili 使用 ArkUI 构建原生界面，通过系统播放器播放视频，支�
 以下步骤适用于 macOS。安装 DevEco Studio、HarmonyOS SDK 和 Rust stable（此前验证使用 1.99.1），确保 Cargo 和 ohpm 可以访问软件源。工程目标为 API 26，最低兼容 API 23，当前仅构建 `arm64-v8a`。
 
 [环境脚本](scripts/env.sh)默认使用 `/Applications/DevEco-Studio.app/Contents` 和 `~/.cargo/bin`。如果安装位置不同，请先设置 `DEVECO_HOME` 指向 DevEco Studio 的 `Contents` 目录。
+
+### 本地 UI 依赖
+
+构建前准备两个源码 HAR。三个目录应放在同一个父目录下，保留以下相对路径。当前验证使用两个模块的 1.0.0 版。
+
+```text
+lili/
+HAR/harmony-ui/
+ScaffoldApp/toast-kit/
+```
+
+harmony-ui 已验证的提交为 `5eff88c`。多个宿主共用 HAR 输出目录时请依次构建。账号离线测试脚本通过 rsync 复制模块源码到临时目录，不会覆盖共享模块。
 
 ### 2. 构建 HAP
 

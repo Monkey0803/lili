@@ -3,6 +3,7 @@
     "name": "entry",
     "type": "entry",
     "mainElement": "EntryAbility",
+    "metadata": [{ "name": "ohos.arkui.UIMaterial.state", "value": "enable" }],
     "deviceTypes": [
       "phone",
       "tablet"

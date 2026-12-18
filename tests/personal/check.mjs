@@ -173,3 +173,24 @@ assert.equal(restored.option('A', 'rate', [1, 1.5], 1), 1);
 assert.equal(restored.setting('A', 'showSub', false), false);
 assert.equal(restored.setting('A', 'watchLog', true), true);
 console.log('PASS playback defaults, account isolation, history privacy and removal');
+
+// Appearance is shared by guests and signed-in users, independent of playback history.
+assert.equal(db.blueTheme(), false);
+values.set('appearance.theme', 'invalid');
+assert.equal(db.blueTheme(), false);
+await db.saveTheme(true);
+const afterRestart = new app.Recent();
+afterRestart.init({});
+assert.equal(afterRestart.blueTheme(), true);
+for (const uid of ['', 'a', 'b']) {
+  afterRestart.clear(uid);
+  assert.equal(afterRestart.blueTheme(), true);
+}
+await afterRestart.saveTheme(false);
+assert.equal(db.blueTheme(), false);
+await assert.rejects(new app.Recent().saveTheme(true), /外观设置不可用/);
+const flush = prefs.flush;
+prefs.flush = async () => { throw new Error('write failed'); };
+await assert.rejects(db.saveTheme(true), /write failed/);
+prefs.flush = flush;
+console.log('PASS global theme defaults, restart, invalid value, account cleanup and write failure');

@@ -1,3 +1,6 @@
+import { HuiTheme } from '@yostar/harmony-ui';
+import { IconAction, SwitchControl } from '../ui/Appearance';
+import { Toast } from '@monkey0803/toast-kit';
 import { Group, listGroups, memberships, assign, nameGroup, nameFolder, deleteContainer, moveVideo, removeVideo, clearList } from './Management';
 import { folders, Folder } from '../social/Api';
 import { SETTINGS } from './SettingsPage';
@@ -6,12 +9,9 @@ import { Identity } from '../account/Passport';
 import { Recent } from './Recent';
 import { HISTORY, LATER, FAVORITES, FOLLOWING, PROFILE, EntryItem, library, merge, caption } from './Library';
 
-const INK: string = '#191D2A';
-const GRAY: string = '#687188';
-const PINK: string = '#E93669';
-
 @Component
 export struct PersonalPage {
+  @Consume ui: HuiTheme;
   @ObjectLink accounts: Accounts;
   @Link @Watch('reset') section: string;
   @Link @Watch('reset') folder: string;
@@ -106,7 +106,7 @@ export struct PersonalPage {
       if (refresh) { this.removing = ''; this.load(); }
     } catch (e) {
       if (this.valid(id, uid)) {
-        this.getUIContext().getPromptAction().showToast({ message: (e as Error).message || '操作失败，请刷新核对' });
+        Toast.showIn(this.getUIContext(), '操作失败，请刷新核对');
       }
     } finally { if (this.valid(id, uid)) { this.removing = ''; } }
   }
@@ -172,7 +172,7 @@ export struct PersonalPage {
       }
       this.editing = true;
     } catch (e) {
-      if (this.valid(id, uid)) { this.getUIContext().getPromptAction().showToast({ message: (e as Error).message }); }
+      if (this.valid(id, uid)) { Toast.showIn(this.getUIContext(), '操作失败，请重试'); }
     } finally { if (this.valid(id, uid)) { this.removing = ''; } }
   }
 
@@ -204,16 +204,16 @@ export struct PersonalPage {
   editor() {
     Column({ space: 12 }) {
       Row() {
-        Text(this.kind).fontSize(18).fontWeight(FontWeight.Bold).fontColor(INK)
+        Text(this.kind).fontSize(18).fontWeight(FontWeight.Bold).fontColor($r('app.color.ink'))
         Blank()
-        Text('取消').fontColor(GRAY).height(40).onClick(() => { this.editing = false; })
+        IconAction({ label: '取消', symbol: $r('sys.symbol.xmark'), run: () => { this.editing = false; } })
       }.width('100%')
       if (this.kind === '移动到') {
-        if (!this.destinations.length) { Text('请先创建其他收藏夹').fontColor(GRAY) }
+        if (!this.destinations.length) { Text('请先创建其他收藏夹').fontColor($r('app.color.secondary')) }
         List() {
           ForEach(this.destinations, (f: Folder) => {
             ListItem() {
-              Text(f.title).height(46).width('100%').fontColor(INK).onClick(() => {
+              Text(f.title).height(46).width('100%').fontColor($r('app.color.ink')).onClick(() => {
                 const item = this.target;
                 if (item) { this.apply(() => moveVideo(item, this.folder, f.id)); }
               })
@@ -222,13 +222,17 @@ export struct PersonalPage {
         }.height(Math.min(this.destinations.length * 46, 260)).width('100%')
       } else {
         if (this.kind === '设置分组') {
-          Text((this.target?.title ?? '') + ' · 可多选，取消全部将移到默认分组').fontSize(13).fontColor(GRAY)
+          Text((this.target?.title ?? '') + ' · 可多选，取消全部将移到默认分组').fontSize(13).fontColor($r('app.color.secondary'))
           List() {
             ForEach(this.groups, (g: Group) => {
               if (g.tagid > 0) {
                 ListItem() {
-                  Text((this.selected.includes(g.tagid) ? '✓  ' : '○  ') + g.name)
-                    .height(46).width('100%').fontColor(this.selected.includes(g.tagid) ? PINK : INK)
+                  Row({ space: 10 }) {
+                    Text(g.name).layoutWeight(1).fontColor($r('app.color.ink'))
+                    if (this.selected.includes(g.tagid)) {
+                      SymbolGlyph($r('sys.symbol.checkmark')).fontSize(18).fontColor([this.ui.accent])
+                    }
+                  }.height(46).width('100%').accessibilitySelected(this.selected.includes(g.tagid))
                     .onClick(() => {
                       this.selected = this.selected.includes(g.tagid) ?
                         this.selected.filter((n: number) => n !== g.tagid) : this.selected.concat([g.tagid]);
@@ -244,15 +248,15 @@ export struct PersonalPage {
             Row() {
               Text('私密收藏夹').fontSize(15)
               Blank()
-              Toggle({ type: ToggleType.Switch, isOn: this.hiddenFolder }).selectedColor(PINK)
-                .onChange((value: boolean) => { this.hiddenFolder = value; })
+              SwitchControl({ label: '私密收藏夹', checked: this.hiddenFolder,
+                change: (value: boolean) => { this.hiddenFolder = value; } })
             }.width('100%')
           }
         }
-        Button('保存').backgroundColor(PINK).width('100%').enabled(this.kind === '设置分组' || !!this.name.trim())
+        Button('保存').backgroundColor(this.ui.fill).width('100%').enabled(this.kind === '设置分组' || !!this.name.trim())
           .onClick(() => this.save())
         if (this.kind === '编辑收藏夹' || this.kind === '编辑分组') {
-          Text(this.section === FAVORITES ? '删除收藏夹' : '删除分组').fontColor(PINK).height(38)
+          Text(this.section === FAVORITES ? '删除收藏夹' : '删除分组').fontColor(this.ui.accent).height(38)
             .onClick(() => this.deleteCurrent())
         }
       }
@@ -261,7 +265,7 @@ export struct PersonalPage {
 
   @Builder
   tool(label: string, run: () => void) {
-    Text(label).fontSize(14).height(36).fontColor(PINK).onClick(run)
+    Text(label).fontSize(14).height(36).fontColor(this.ui.accent).onClick(run)
   }
 
   @Builder
@@ -275,21 +279,21 @@ export struct PersonalPage {
           this.tool('移除已观看', () => this.clear(false, true))
           this.tool('清空稍后再看', () => this.clear(false))
         } else if (this.section === FAVORITES) {
-          this.tool('＋ 新建收藏夹', () => this.prepare('新建收藏夹'))
+          IconAction({ label: '新建收藏夹', symbol: $r('sys.symbol.plus'), run: () => this.prepare('新建收藏夹') })
         } else if (this.section === FOLLOWING) {
-          this.tool('＋ 新建分组', () => this.prepare('新建分组'))
-          if (this.group > 0) { this.tool('编辑分组', () => this.prepare('编辑分组')) }
+          IconAction({ label: '新建分组', symbol: $r('sys.symbol.plus'), run: () => this.prepare('新建分组') })
+          if (this.group > 0) { IconAction({ label: '编辑分组', symbol: $r('sys.symbol.pencil_line'), run: () => this.prepare('编辑分组') }) }
         }
         Blank()
-        Text(this.removing || this.rows.length + ' 项').fontSize(13).fontColor(GRAY)
+        Text(this.removing || this.rows.length + ' 项').fontSize(13).fontColor($r('app.color.secondary'))
       }.width('100%')
       if (this.section === FOLLOWING) {
         Scroll() {
           Row({ space: 10 }) {
             ForEach(this.groups, (g: Group) => {
-              Text(g.name).fontSize(14).fontColor(this.group === g.tagid ? Color.White : INK)
+              Text(g.name).fontSize(14).fontColor(this.group === g.tagid ? Color.White : $r('app.color.ink'))
                 .height(32).padding({ left: 13, right: 13 }).borderRadius(16)
-                .backgroundColor(this.group === g.tagid ? PINK : Color.White).onClick(() => {
+                .backgroundColor(this.group === g.tagid ? this.ui.fill : $r('app.color.surface')).onClick(() => {
                   this.group = g.tagid;
                   this.rows = [];
                   this.list.scrollEdge(Edge.Top);
@@ -309,21 +313,24 @@ export struct PersonalPage {
         Image(this.user()?.avatar).width(58).height(58).borderRadius(29)
       } else {
         Text(this.accounts.current ? '我' : '客').width(58).height(58).borderRadius(29)
-          .backgroundColor('#FFE7EE').fontColor(PINK).fontSize(22).textAlign(TextAlign.Center)
+          .backgroundColor(this.ui.tint).fontColor(this.ui.accent).fontSize(22).textAlign(TextAlign.Center)
       }
       Column({ space: 6 }) {
-        Text(this.user()?.name ?? '游客').fontSize(19).fontWeight(FontWeight.Bold).fontColor(INK).maxLines(1)
-        Text(this.accounts.current ? 'UID ' + this.accounts.current : '登录后查看云端内容').fontSize(13).fontColor(GRAY)
+        Text(this.user()?.name ?? '游客').fontSize(19).fontWeight(FontWeight.Bold).fontColor($r('app.color.ink')).maxLines(1)
+        Text(this.accounts.current ? 'UID ' + this.accounts.current : '登录后查看云端内容').fontSize(13).fontColor($r('app.color.secondary'))
       }.layoutWeight(1).alignItems(HorizontalAlign.Start)
       Button(this.accounts.current ? '账号管理' : '登录').fontSize(14).height(36)
-        .backgroundColor(PINK).onClick(this.manage)
-    }.padding(16).width('100%').backgroundColor('#FFF0F5').borderRadius(18)
+        .backgroundColor(this.ui.fill).onClick(this.manage)
+    }.padding(16).width('100%').backgroundColor(this.ui.tint).borderRadius(18)
   }
   @Builder
   line(title: string, note: string, action: () => void) {
     Row() {
-      Text(title).layoutWeight(1).maxLines(1).fontColor(INK).fontSize(16).textOverflow({ overflow: TextOverflow.Ellipsis })
-      Text(note).fontSize(14).fontColor(GRAY)
+      Text(title).layoutWeight(1).maxLines(1).fontColor($r('app.color.ink')).fontSize(16).textOverflow({ overflow: TextOverflow.Ellipsis })
+      Text(note).fontSize(14).fontColor($r('app.color.secondary'))
+      if (this.section !== PROFILE) {
+        SymbolGlyph($r('sys.symbol.chevron_right')).fontSize(14).fontColor([$r('app.color.secondary')]).margin({ left: 8 })
+      }
     }.height(56).width('100%').padding({ left: 16, right: 16 }).onClick(action)
   }
   @Builder
@@ -333,25 +340,25 @@ export struct PersonalPage {
     } else if (this.section === FAVORITES && !this.folder) {
       Row() {
         Column() {
-          this.line(item.title, item.note + '  ›', () => { this.folderName = item.title; this.folder = item.id; })
+          this.line(item.title, item.note, () => { this.folderName = item.title; this.folder = item.id; })
         }.layoutWeight(1)
-        if (item.editable) { this.tool('编辑', () => this.prepare('编辑收藏夹', item)) }
+        if (item.editable) { IconAction({ label: '编辑', symbol: $r('sys.symbol.pencil_line'), run: () => this.prepare('编辑收藏夹', item) }) }
       }.width('100%').padding({ right: 12 })
     } else {
       Row({ space: 10 }) {
         Image(item.cover).width(this.section === FOLLOWING ? 46 : 108).height(this.section === FOLLOWING ? 46 : 64)
-          .backgroundColor('#ECEFF6').borderRadius(this.section === FOLLOWING ? 23 : 8).objectFit(ImageFit.Cover)
+          .backgroundColor($r('app.color.subtle')).borderRadius(this.section === FOLLOWING ? 23 : 8).objectFit(ImageFit.Cover)
         Column({ space: 6 }) {
-          Text(item.title).fontSize(15).fontColor(INK).maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
-          Text(caption(item)).fontSize(12).fontColor(GRAY).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+          Text(item.title).fontSize(15).fontColor($r('app.color.ink')).maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
+          Text(caption(item)).fontSize(12).fontColor($r('app.color.secondary')).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
         }.layoutWeight(1).alignItems(HorizontalAlign.Start)
         if (this.section === FOLLOWING) {
           if (this.groups.some((g: Group) => g.tagid > 0)) {
             this.tool('分组', () => this.prepare('设置分组', item))
-          } else { Text('主页  ›').fontSize(13).fontColor(PINK) }
+          } else { Text('主页').fontSize(13).fontColor(this.ui.accent) }
         } else {
           if (this.section === FAVORITES) { this.tool('移动', () => this.prepare('移动到', item)) }
-          this.tool('移除', () => this.remove(item))
+          IconAction({ label: '移除', symbol: $r('sys.symbol.trash'), run: () => this.remove(item) })
         }
       }.width('100%').padding(10).onClick(() => {
         if (this.section === FOLLOWING) { this.author(item.id, item.title); }
@@ -362,52 +369,54 @@ export struct PersonalPage {
   build() {
     Column({ space: 14 }) {
       Row() {
-        Text('‹  返回').fontColor(PINK).fontSize(16).height(44).width(64).onClick(this.back)
+        IconAction({ label: '返回', symbol: $r('sys.symbol.chevron_left'), run: this.back })
         Text(this.folder ? this.folderName : this.section || '个人中心').fontSize(18).fontWeight(FontWeight.Bold)
-          .fontColor(INK).layoutWeight(1).textAlign(TextAlign.Center).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
-        Text(this.section ? '刷新' : '').width(64).height(44).fontColor(PINK).fontSize(15).textAlign(TextAlign.End)
-          .onClick(() => { if (this.section && !this.busy && !this.removing) { this.load(); } })
+          .fontColor($r('app.color.ink')).layoutWeight(1).textAlign(TextAlign.Center).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+        if (this.section) {
+          IconAction({ label: '刷新', symbol: $r('sys.symbol.arrow_clockwise'),
+            disabled: this.busy || !!this.removing, run: () => this.load() })
+        } else { Blank().width(48) }
       }.width('100%')
       if (!this.section || this.section === PROFILE) { this.identity() }
       if (!this.section) {
         Column() {
           ForEach(this.options, (name: string, index: number) => {
-            if (index) { Divider().color('#EFF1F6').width('90%') }
-            this.line(name, name === HISTORY && !this.accounts.current ? '本机  ›' : '›', () => {
+            if (index) { Divider().color($r('app.color.subtle')).width('90%') }
+            this.line(name, name === HISTORY && !this.accounts.current ? '本机' : '', () => {
               if (this.accounts.current || name === HISTORY) { this.section = name; }
               else { this.manage(); }
             })
           })
-          Divider().color('#EFF1F6').width('90%')
-          this.line('消息中心', '通知与私信  ›', this.messages)
-          Divider().color('#EFF1F6').width('90%')
-          this.line(SETTINGS, '播放偏好与隐私  ›', () => { this.section = SETTINGS; })
-        }.backgroundColor(Color.White).borderRadius(16)
+          Divider().color($r('app.color.subtle')).width('90%')
+          this.line('消息中心', '通知与私信', this.messages)
+          Divider().color($r('app.color.subtle')).width('90%')
+          this.line(SETTINGS, '外观、播放与隐私', () => { this.section = SETTINGS; })
+        }.backgroundColor($r('app.color.surface')).borderRadius(16)
       } else {
         if (this.section === HISTORY) {
           Text(this.accounts.current ? '云端历史与本机最近 30 条记录' : '仅保留本机最近 30 条游客记录')
-            .fontSize(13).fontColor(GRAY).width('100%')
+            .fontSize(13).fontColor($r('app.color.secondary')).width('100%')
         }
         if (this.section !== PROFILE) { this.tools() }
         List({ scroller: this.list }) {
           ForEach(this.rows, (item: EntryItem) => {
-            ListItem() { this.entry(item) }.backgroundColor(Color.White).borderRadius(12)
+            ListItem() { this.entry(item) }.backgroundColor($r('app.color.surface')).borderRadius(12)
           }, (item: EntryItem) => JSON.stringify(item))
           ListItem() {
             Row() {
               if (this.busy) {
-                LoadingProgress().width(32).height(32).color(PINK)
+                LoadingProgress().width(32).height(32).color(this.ui.accent)
               } else if (this.error || this.next) {
-                Text(this.error ? this.error + ' · 重试' : '加载更多').height(48).fontColor(PINK).fontSize(14)
+                Text(this.error ? this.error + ' · 重试' : '加载更多').height(48).fontColor(this.ui.accent).fontSize(14)
                   .onClick(() => this.load(!!this.next))
               } else if (!this.rows.length) {
-                Text('暂无内容').fontSize(15).fontColor(GRAY).margin({ top: 60 })
+                Text('暂无内容').fontSize(15).fontColor($r('app.color.secondary')).margin({ top: 60 })
               }
             }.width('100%').justifyContent(FlexAlign.Center)
           }
-        }.enabled(!this.removing && !this.busy).layoutWeight(1).width('100%').divider({ strokeWidth: 5, color: '#F6F7FB' })
+        }.enabled(!this.removing && !this.busy).layoutWeight(1).width('100%').divider({ strokeWidth: 5, color: $r('app.color.start') })
       }
-    }.padding({ left: 16, right: 16 }).height('100%').width('100%').backgroundColor('#F6F7FB')
+    }.padding({ left: 16, right: 16 }).height('100%').width('100%').backgroundColor($r('app.color.start'))
       .bindSheet($$this.editing, this.editor(), { height: SheetSize.FIT_CONTENT, showClose: false })
   }
 }

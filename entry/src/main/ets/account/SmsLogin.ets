@@ -1,3 +1,4 @@
+import { HuiTheme } from '@yostar/harmony-ui';
 import { webview } from '@kit.ArkWeb';
 import { Accounts } from './Accounts';
 import { AGENT } from '../data/Transport';
@@ -9,6 +10,7 @@ const API = 'https://api.bilibili.com/';
 
 @Component
 export struct SmsLogin {
+  @Consume ui: HuiTheme;
   @ObjectLink accounts: Accounts;
   @State private mobile: boolean = false;
 
@@ -20,7 +22,7 @@ export struct SmsLogin {
         PassportView({ accounts: this.accounts, mobile: false }).layoutWeight(1)
       }
       Button(this.mobile ? '使用网页版登录（支持续期检查）' : '改用移动版（到期需重新登录）')
-        .height(44).fontSize(13).fontColor('#646D80').backgroundColor(Color.Transparent)
+        .height(44).fontSize(13).fontColor($r('app.color.secondary')).backgroundColor(Color.Transparent)
         .enabled(!this.accounts.busy).onClick(() => { this.mobile = !this.mobile; })
     }.width('100%')
   }
@@ -28,6 +30,7 @@ export struct SmsLogin {
 
 @Component
 struct PassportView {
+  @Consume ui: HuiTheme;
   @ObjectLink accounts: Accounts;
   mobile: boolean = false;
   @State private error: boolean = false;
@@ -149,10 +152,10 @@ struct PassportView {
   build() {
     Column({ space: 8 }) {
       Text(this.accounts.busy ? '正在验证账号…' : '哔哩哔哩官方登录 · passport.bilibili.com')
-        .fontSize(13).fontColor('#646D80').width('100%')
+        .fontSize(13).fontColor($r('app.color.secondary')).width('100%')
       if (this.error) {
         Text('登录页面加载失败，请检查网络后重试').fontSize(14).margin({ top: 40 })
-        Button('重新加载').backgroundColor('#E93669').onClick(() => {
+        Button('重新加载').backgroundColor(this.ui.fill).onClick(() => {
           this.error = false;
           this.loading = true;
         })
@@ -181,18 +184,18 @@ struct PassportView {
             .onHttpErrorReceive((event) => { if (event.request.isMainFrame()) { this.loadFailed(); } })
           if (this.received) {
             Column({ space: 14 }) {
-              LoadingProgress().width(36).height(36).color('#E93669')
-              Text('已收到登录会话，请勿重复提交验证码').fontSize(16).fontColor('#191D2A')
+              LoadingProgress().width(36).height(36).color(this.ui.accent)
+              Text('已收到登录会话，请勿重复提交验证码').fontSize(16).fontColor($r('app.color.ink'))
               if (!this.accounts.busy) {
                 Text(this.continuing ? '若仍未完成，可先登录，之后扫码开启自动续期。' :
                   '正在等待官方页面跳转。若未自动跳转，可继续验证。')
-                  .fontSize(14).fontColor('#646D80').textAlign(TextAlign.Center)
+                  .fontSize(14).fontColor($r('app.color.secondary')).textAlign(TextAlign.Center)
                 Button(this.continuing ? '先登录，暂不开启续期' : '继续验证登录')
-                  .backgroundColor('#E93669').onClick(() => this.continueLogin())
+                  .backgroundColor(this.ui.fill).onClick(() => this.continueLogin())
               }
-            }.padding(16).width('100%').height('100%').backgroundColor(Color.White)
+            }.padding(16).width('100%').height('100%').backgroundColor($r('app.color.surface'))
               .justifyContent(FlexAlign.Center)
-          } else if (this.loading) { LoadingProgress().width(40).height(40).color('#E93669') }
+          } else if (this.loading) { LoadingProgress().width(40).height(40).color(this.ui.accent) }
         }.layoutWeight(1).width('100%')
       }
     }.width('100%').padding({ bottom: 12 })

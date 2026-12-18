@@ -1,3 +1,6 @@
+import { KeyboardAvoidMode } from '@kit.ArkUI';
+import { IconAction } from '../ui/Appearance';
+import { HuiTheme } from '@yostar/harmony-ui';
 import { fileIo, picker } from '@kit.CoreFileKit';
 import { image } from '@kit.ImageKit';
 import { Community } from './Community';
@@ -29,6 +32,7 @@ export async function encodePhoto(uri: string): Promise<ArrayBuffer> {
 
 @Component
 export struct CommentEditor {
+  @Consume ui: HuiTheme;
   @ObjectLink model: Community;
   @State icons: boolean = false;
   @State picking: boolean = false;
@@ -36,7 +40,17 @@ export struct CommentEditor {
   private controller: TextAreaController = new TextAreaController();
   private caret: number = -1;
 
-  aboutToDisappear(): void { this.closed = true; }
+  private previousMode: KeyboardAvoidMode = KeyboardAvoidMode.OFFSET;
+
+  aboutToAppear(): void {
+    this.previousMode = this.getUIContext().getKeyboardAvoidMode();
+    this.getUIContext().setKeyboardAvoidMode(KeyboardAvoidMode.RESIZE);
+  }
+
+  aboutToDisappear(): void {
+    this.closed = true;
+    this.getUIContext().setKeyboardAvoidMode(this.previousMode);
+  }
 
   private async pick(): Promise<void> {
     const host = this.getUIContext().getHostContext();
@@ -65,7 +79,7 @@ export struct CommentEditor {
   build() {
     Column({ space: 6 }) {
       TextArea({ text: this.model.draft, placeholder: '写下你的想法', controller: this.controller })
-        .height(80).fontSize(15).backgroundColor('#F3F5FA').maxLength(1000)
+        .height(80).fontSize(15).backgroundColor($r('app.color.subtle')).maxLength(1000)
         .onTextSelectionChange((start: number, end: number) => { this.caret = end; })
         .onChange((text: string) => { this.model.draft = text; })
       if (this.model.attachments.length) {
@@ -73,7 +87,7 @@ export struct CommentEditor {
           ForEach(this.model.attachments, (uri: string) => {
             Stack({ alignContent: Alignment.TopEnd }) {
               Image(uri).width(56).height(56).borderRadius(8)
-              Text('×').fontSize(17).textAlign(TextAlign.Center).fontColor(Color.White)
+              SymbolGlyph($r('sys.symbol.xmark')).fontSize(16).fontColor([Color.White]).accessibilityText('移除图片')
                 .height(24).width(24).borderRadius(12).backgroundColor('#AA000000')
                 .onClick(() => { this.model.attachments = this.model.attachments.filter((v: string) => v !== uri); })
             }
@@ -81,19 +95,23 @@ export struct CommentEditor {
         }.width('100%')
       }
       Row({ space: 20 }) {
-        Text('表情').fontSize(15).height(36).fontColor(this.icons ? '#DF3162' : '#465675')
-          .onClick(() => { this.icons = !this.icons; })
-        Text('图片 ' + this.model.attachments.length + '/' + LIMIT).height(36).fontSize(15)
-          .fontColor(this.model.attachments.length < LIMIT ? '#465675' : '#989EAB').onClick(() => this.pick())
+        IconAction({ label: this.icons ? '收起表情' : '表情',
+          symbol: this.icons ? $r('sys.symbol.face_smiling_fill') : $r('sys.symbol.face_smiling'),
+          run: () => { this.icons = !this.icons; } })
+        IconAction({ label: '添加图片', symbol: $r('sys.symbol.picture'),
+          disabled: this.model.attachments.length >= LIMIT, run: () => this.pick() })
+        if (this.model.attachments.length) {
+          Text(this.model.attachments.length + '/' + LIMIT).fontSize(13).fontColor($r('app.color.secondary'))
+        }
         Blank()
-        Text(this.model.draft.length + '/1000').fontColor('#637087').fontSize(12)
+        Text(this.model.draft.length + '/1000').fontColor($r('app.color.secondary')).fontSize(12)
       }.width('100%')
       if (this.icons) {
         Scroll() {
           Row({ space: 10 }) {
             ForEach(ICONS, (token: string) => {
               Text(token).height(38).padding({ left: 8, right: 8 }).fontSize(15)
-                .backgroundColor('#F3F5FA').borderRadius(10).onClick(() => this.insert(token))
+                .backgroundColor($r('app.color.subtle')).borderRadius(10).onClick(() => this.insert(token))
             })
           }
         }.scrollable(ScrollDirection.Horizontal).scrollBar(BarState.Off).width('100%')

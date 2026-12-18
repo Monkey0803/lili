@@ -1,3 +1,5 @@
+import { HuiTheme } from '@yostar/harmony-ui';
+import { IconAction } from '../ui/Appearance';
 import { Updates } from './Updates';
 import { Recent } from '../personal/Recent';
 import { EntryItem } from '../personal/Library';
@@ -5,12 +7,9 @@ import { pgc } from '../data/Transport';
 import { timeLabel, count, Part, VideoInfo } from '../data/Bili';
 import { CATEGORIES, ORDERS, Poster, Season, posters, follow, toVideo } from './Series';
 
-const PINK: string = '#E93669';
-const INK: string = '#191D2A';
-const MUTED: string = '#697185';
-
 @Component
 export struct SeriesPage {
+  @Consume ui: HuiTheme;
   @ObjectLink updates: Updates;
   recent: Recent = new Recent();
   @Prop @Watch('returned') watching: boolean = false;
@@ -159,7 +158,7 @@ export struct SeriesPage {
         ForEach(labels, (label: string, i: number) => {
           Text(label).fontSize(categories ? 16 : 14).height(38)
             .fontWeight((categories ? this.kind : this.order) === i ? FontWeight.Bold : FontWeight.Regular)
-            .fontColor((categories ? this.kind : this.order) === i ? PINK : MUTED)
+            .fontColor((categories ? this.kind : this.order) === i ? this.ui.accent : $r('app.color.secondary'))
             .onClick(() => this.reset(categories ? i : this.kind, categories ? this.order : i))
         })
       }
@@ -172,20 +171,20 @@ export struct SeriesPage {
       Scroll() {
         Row({ space: 12 }) {
           ForEach(this.updates.pending, (p: Poster) => {
-            Text('追番更新  ·  ' + p.title + '  ' + (p.new_ep?.index_show || p.new_ep?.title || '') + '  ›')
-              .fontSize(14).fontColor(PINK).backgroundColor('#FFEAF0').padding(10).borderRadius(10)
+            Text('追番更新  ·  ' + p.title + '  ' + (p.new_ep?.index_show || p.new_ep?.title || ''))
+              .fontSize(14).fontColor(this.ui.accent).backgroundColor(this.ui.tint).padding(10).borderRadius(10)
               .onClick(() => { this.seasonId = p.season_id; })
           }, (p: Poster) => p.season_id + ':' + p.new_ep?.id)
         }
       }.width('100%').align(Alignment.Start).scrollable(ScrollDirection.Horizontal).scrollBar(BarState.Off)
     }
     if (this.updates.error) {
-      Text(this.updates.error).fontColor(PINK).fontSize(13).height(34).onClick(() => this.updates.check(true))
+      Text(this.updates.error).fontColor(this.ui.accent).fontSize(13).height(34).onClick(() => this.updates.check(true))
     }
     this.filters(CATEGORIES, true)
     if (this.kind < 6) { this.filters(ORDERS, false) }
     if (this.kind >= 6 && !this.uid) {
-      Button('登录查看' + CATEGORIES[this.kind]).backgroundColor(PINK).margin(30).onClick(this.login)
+      Button('登录查看' + CATEGORIES[this.kind]).backgroundColor(this.ui.fill).margin(30).onClick(this.login)
     } else {
       Grid(this.grid) {
         ForEach(this.items, (p: Poster) => {
@@ -193,21 +192,21 @@ export struct SeriesPage {
             Column({ space: 5 }) {
               Stack({ alignContent: Alignment.TopEnd }) {
                 Image(p.cover.replace('http:', 'https:') + '@320w_426h_1c.webp')
-                  .width('100%').aspectRatio(0.75).borderRadius(10).backgroundColor('#EFF1F6')
+                  .width('100%').aspectRatio(0.75).borderRadius(10).backgroundColor($r('app.color.subtle'))
                 if (p.badge) {
-                  Text(p.badge).fontSize(11).fontColor(Color.White).backgroundColor(PINK)
+                  Text(p.badge).fontSize(11).fontColor(Color.White).backgroundColor(this.ui.fill)
                     .padding(4).borderRadius(6).margin(4)
                 }
               }
-              Text(p.title).fontSize(14).fontWeight(FontWeight.Medium).fontColor(INK)
+              Text(p.title).fontSize(14).fontWeight(FontWeight.Medium).fontColor($r('app.color.ink'))
                 .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
-              Text(p.index_show || p.new_ep?.index_show || p.order || '').fontSize(12).fontColor(MUTED).maxLines(1)
+              Text(p.index_show || p.new_ep?.index_show || p.order || '').fontSize(12).fontColor($r('app.color.secondary')).maxLines(1)
             }.alignItems(HorizontalAlign.Start).onClick(() => { this.seasonId = p.season_id; })
           }
         }, (p: Poster) => String(p.season_id))
       }.columnsTemplate('1fr 1fr 1fr').columnsGap(10).rowsGap(18).layoutWeight(1).margin({ top: 8 })
         .onReachEnd(() => { if (!this.error) { this.next(); } })
-      if (!this.busy && !this.error && !this.items.length) { Text('暂无内容').fontColor(MUTED).margin(18) }
+      if (!this.busy && !this.error && !this.items.length) { Text('暂无内容').fontColor($r('app.color.secondary')).margin(18) }
     }
   }
 
@@ -217,35 +216,35 @@ export struct SeriesPage {
       ListItem() {
         Column({ space: 12 }) {
           Row({ space: 14 }) {
-            Image(v.pic).width(102).height(138).borderRadius(10).backgroundColor('#EFF1F6')
+            Image(v.pic).width(102).height(138).borderRadius(10).backgroundColor($r('app.color.subtle'))
             Column({ space: 9 }) {
-              Text(v.title).fontSize(19).fontWeight(FontWeight.Bold).fontColor(INK)
-              Text((s.styles ?? []).join(' · ')).fontSize(13).fontColor(MUTED).maxLines(2)
-              Text(count(v.views) + ' 播放').fontSize(13).fontColor(MUTED)
-              Button(this.writing ? '处理中…' : (this.followed ? '已' : '＋ ') +
+              Text(v.title).fontSize(19).fontWeight(FontWeight.Bold).fontColor($r('app.color.ink'))
+              Text((s.styles ?? []).join(' · ')).fontSize(13).fontColor($r('app.color.secondary')).maxLines(2)
+              Text(count(v.views) + ' 播放').fontSize(13).fontColor($r('app.color.secondary'))
+              Button(this.writing ? '处理中…' : (this.followed ? '已' : '') +
                 (s.type === 1 || s.type === 4 ? '追番' : '追剧'))
-                .height(34).fontSize(14).backgroundColor(this.followed ? '#EFF1F6' : PINK)
-                .fontColor(this.followed ? MUTED : Color.White).enabled(!this.writing).onClick(() => this.toggle())
+                .height(34).fontSize(14).backgroundColor(this.followed ? $r('app.color.subtle') : this.ui.fill)
+                .fontColor(this.followed ? $r('app.color.secondary') : Color.White).enabled(!this.writing).onClick(() => this.toggle())
             }.layoutWeight(1).alignItems(HorizontalAlign.Start)
           }.width('100%')
-          if (this.notice) { Text(this.notice + ' · 刷新').fontColor(PINK).onClick(() => this.changed()) }
+          if (this.notice) { Text(this.notice + ' · 刷新').fontColor(this.ui.accent).onClick(() => this.changed()) }
           if (this.recent.setting(this.uid, 'resume', true) && this.history.length && this.history[0].progress > 0 &&
             v.parts.some((part: Part) => part.cid === this.history[0].cid)) {
             Text('继续播放  ·  ' + timeLabel(this.history[0].progress) + '  ' + this.history[0].note)
-              .fontSize(14).fontColor(PINK).height(38).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+              .fontSize(14).fontColor(this.ui.accent).height(38).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
               .onClick(() => this.play(v, this.history[0].cid))
           }
-          Text(v.description).fontColor(MUTED).fontSize(14).lineHeight(21)
-          Text(v.parts.length ? '选集 · ' + v.parts.length : '暂无可播放剧集').fontWeight(FontWeight.Bold).fontColor(INK)
+          Text(v.description).fontColor($r('app.color.secondary')).fontSize(14).lineHeight(21)
+          Text(v.parts.length ? '选集 · ' + v.parts.length : '暂无可播放剧集').fontWeight(FontWeight.Bold).fontColor($r('app.color.ink'))
         }.alignItems(HorizontalAlign.Start).padding({ top: 8, bottom: 4 })
       }
       ForEach(v.parts, (part: Part) => {
         ListItem() {
           Row({ space: 10 }) {
-            Text('▷').fontColor(PINK)
-            Text(part.part).fontSize(15).fontColor(INK).layoutWeight(1)
-            Text(this.progress(part)).fontColor(PINK).fontSize(12)
-          }.width('100%').padding(14).borderRadius(10).backgroundColor('#F1F3F8')
+            SymbolGlyph($r('sys.symbol.play_fill')).fontSize(16).fontColor([this.ui.accent])
+            Text(part.part).fontSize(15).fontColor($r('app.color.ink')).layoutWeight(1)
+            Text(this.progress(part)).fontColor(this.ui.accent).fontSize(12)
+          }.width('100%').padding(14).borderRadius(10).backgroundColor($r('app.color.subtle'))
             .onClick(() => this.play(v, part.cid))
         }
       }, (p: Part) => String(p.epId) + this.progress(p))
@@ -255,23 +254,22 @@ export struct SeriesPage {
   build() {
     Column() {
       Row() {
-        Text('‹  返回').height(46).fontColor(PINK).onClick(this.back)
+        IconAction({ label: '返回', symbol: $r('sys.symbol.chevron_left'), run: this.back })
         Blank()
-        Text(this.seasonId ? '剧集详情' : '番剧影视索引').fontSize(18).fontWeight(FontWeight.Bold).fontColor(INK)
+        Text(this.seasonId ? '剧集详情' : '番剧影视索引').fontSize(18).fontWeight(FontWeight.Bold).fontColor($r('app.color.ink'))
         Blank()
-        Text('刷新').height(46).fontColor(PINK).enabled(!this.writing && !this.busy)
-          .onClick(() => { if (this.seasonId) { this.changed(); } else { this.updates.check(true); this.reset(this.kind, this.order); } })
+        IconAction({ label: '刷新', symbol: $r('sys.symbol.arrow_clockwise'), run: () => { if (this.seasonId) { this.changed(); } else { this.updates.check(true); this.reset(this.kind, this.order); } } })
       }.width('100%')
       if (!this.seasonId || this.page > 0) {
         Column() { this.indexGrid() }.width('100%').layoutWeight(1)
           .visibility(this.seasonId ? Visibility.None : Visibility.Visible)
       }
       if (this.seasonId && this.season && this.video) { this.details(this.season, this.video) }
-      if (this.busy) { LoadingProgress().width(34).height(34).color(PINK) }
+      if (this.busy) { LoadingProgress().width(34).height(34).color(this.ui.accent) }
       if (this.error) {
-        Text(this.error + ' · 点击重试').fontColor(PINK).padding(12)
+        Text(this.error + ' · 点击重试').fontColor(this.ui.accent).padding(12)
           .onClick(() => { if (this.seasonId) { this.loadDetail(); } else { this.next(); } })
       }
-    }.width('100%').height('100%').padding({ left: 16, right: 16 }).backgroundColor('#FCFCFE')
+    }.width('100%').height('100%').padding({ left: 16, right: 16 }).backgroundColor($r('app.color.start'))
   }
 }

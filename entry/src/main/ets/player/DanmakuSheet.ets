@@ -1,11 +1,11 @@
+import { HuiSurface, HuiMaterial, HuiTheme, HuiSlider } from '@yostar/harmony-ui';
+import { ColorChoice, panelMotion, IconAction, SwitchControl } from '../ui/Appearance';
 import { COLORS, Composer, DanmakuStyle } from './Danmaku';
 import { timeLabel } from '../data/Bili';
 
-const PINK: string = '#E93669';
-const INK: string = '#191D2A';
-
 @Component
 export struct DanmakuSheet {
+  @Consume ui: HuiTheme;
   @ObjectLink model: DanmakuStyle;
   @ObjectLink composer: Composer;
   @Prop fullscreen: boolean;
@@ -39,42 +39,46 @@ export struct DanmakuSheet {
   @Builder
   adjust(name: string, value: () => number, min: number, max: number, step: number, unit: string, update: (n: number) => void) {
     Row() {
-      Text(name).fontSize(14).fontColor(INK).width(64)
-      Slider({ value: value(), min: min, max: max, step: step }).layoutWeight(1).selectedColor(PINK)
-        .blockSize({ width: 16, height: 16 }).onChange((n: number) => { update(Math.round(n)); this.apply(); })
-      Text(value() + unit).width(48).fontSize(13).fontColor(PINK).textAlign(TextAlign.End)
+      Text(name).fontSize(14).fontColor($r('app.color.ink')).width(64)
+      HuiSlider({ theme: this.ui, value: value(), min: min, max: max, step: step,
+        config: { selectedColor: this.ui.accent, immersive: this.ui.immersive },
+        onChange: (n: number) => { update(Math.round(n)); this.apply(); } }).layoutWeight(1)
+      Text(value() + unit).width(48).fontSize(13).fontColor(this.ui.accent).textAlign(TextAlign.End)
     }.width('100%').height(42)
   }
 
   @Builder
   settings() {
     Row() {
-      Text('只显示白色弹幕').fontSize(14).fontColor(INK)
+      Text('只显示白色弹幕').fontSize(14).fontColor($r('app.color.ink'))
       Blank()
-      Toggle({ type: ToggleType.Switch, isOn: this.model.white }).selectedColor(PINK)
-        .onChange((v: boolean) => { this.model.white = v; this.apply(); })
+      SwitchControl({ label: '只显示白色弹幕', checked: this.model.white,
+        change: (v: boolean) => { this.model.white = v; this.apply(); } })
     }.height(40).width('100%')
     this.adjust('字号', () => this.model.size, 12, 28, 2, ' vp', (n: number) => { this.model.size = n; })
     this.adjust('透明度', () => 100 - this.model.opacity, 0, 90, 5, '%', (n: number) => { this.model.opacity = 100 - n; })
     this.adjust('显示区域', () => this.model.area, 20, 100, 10, '%', (n: number) => { this.model.area = n; })
     this.adjust('滚动速度', () => this.model.speed, 50, 200, 10, '%', (n: number) => { this.model.speed = n; })
-    Divider().color('#ECEEF4')
+    Divider().color($r('app.color.subtle'))
     Row() {
-      Text('关键词屏蔽').fontWeight(FontWeight.Medium).fontColor(INK).fontSize(15)
+      Text('关键词屏蔽').fontWeight(FontWeight.Medium).fontColor($r('app.color.ink')).fontSize(15)
       Blank()
-      Text('重置显示').fontColor(PINK).height(36).fontSize(13).onClick(this.reset)
+      Text('重置显示').fontColor(this.ui.accent).height(36).fontSize(13).onClick(this.reset)
     }.width('100%')
     Row({ space: 8 }) {
       TextInput({ text: this.keyword, placeholder: '输入关键词，忽略英文大小写' }).height(38)
         .fontSize(14).layoutWeight(1).maxLength(30)
         .onChange((s: string) => { this.keyword = s; this.warning = ''; }).onSubmit(() => this.add())
-      Button('添加').height(36).fontSize(14).backgroundColor(PINK).enabled(!!this.keyword.trim()).onClick(() => this.add())
+      IconAction({ label: '添加屏蔽词', symbol: $r('sys.symbol.plus'), disabled: !this.keyword.trim(), run: () => this.add() })
     }.width('100%')
-    if (this.warning) { Text(this.warning).fontColor(PINK).fontSize(13) }
+    if (this.warning) { Text(this.warning).fontColor(this.ui.accent).fontSize(13) }
     Flex({ wrap: FlexWrap.Wrap }) {
       ForEach(this.model.blocked, (word: string) => {
-        Text(word + '  ×').fontSize(14).fontColor('#5C6375').padding(9).borderRadius(12)
-          .backgroundColor('#EFF1F6').margin({ right: 6, top: 6 }).onClick(() => {
+        Row({ space: 6 }) {
+          Text(word).fontSize(14).fontColor($r('app.color.secondary'))
+          SymbolGlyph($r('sys.symbol.xmark')).fontSize(13).fontColor([$r('app.color.secondary')])
+        }.accessibilityText('移除屏蔽词 ' + word).padding(9).borderRadius(12)
+          .backgroundColor($r('app.color.subtle')).margin({ right: 6, top: 6 }).onClick(() => {
             this.model.blocked = this.model.blocked.filter((s: string) => s !== word);
             this.warning = '';
             this.apply();
@@ -92,30 +96,30 @@ export struct DanmakuSheet {
       .fontWeight(FontWeight.Bold).backgroundColor('#202431').height(48).width('100%').borderRadius(10)
       .maxLines(1).padding({ left: 12, right: 12 }).textOverflow({ overflow: TextOverflow.Ellipsis })
     Row() {
-      ForEach(COLORS, (color: string) => {
-        Text(this.model.color === color ? '✓' : '').fontColor('#202431').textAlign(TextAlign.Center)
-          .width(29).height(29).borderRadius(15).backgroundColor(color)
-          .border({ width: 1, color: '#CCD1DE' }).onClick(() => { this.model.color = color; this.apply(); })
+      ForEach(COLORS, (color: string, index: number) => {
+        ColorChoice({ value: color, chosen: this.model.color === color,
+          name: ['白色', '红色', '橙色', '黄色', '绿色', '蓝色', '紫色', '粉色'][index],
+          run: () => { this.model.color = color; this.apply(); } })
       })
     }.width('100%').justifyContent(FlexAlign.SpaceBetween).height(42).enabled(!this.composer.busy)
     Row({ space: 14 }) {
-      Text('标准').fontColor(this.model.small ? INK : PINK).height(40)
+      Text('标准').fontColor(this.model.small ? $r('app.color.ink') : this.ui.accent).height(40)
         .onClick(() => { this.model.small = false; this.apply(); })
-      Text('小字').fontColor(this.model.small ? PINK : INK).height(40)
+      Text('小字').fontColor(this.model.small ? this.ui.accent : $r('app.color.ink')).height(40)
         .onClick(() => { this.model.small = true; this.apply(); })
       Blank()
-      Text(timeLabel(this.composer.at / 1000)).fontColor('#697185').fontSize(13)
+      Text(timeLabel(this.composer.at / 1000)).fontColor($r('app.color.secondary')).fontSize(13)
       if (this.uid) {
-        Button(this.composer.busy ? '发送中' : '发送').backgroundColor(PINK).height(36).fontSize(14)
-          .enabled(!!this.composer.draft.trim()).onClick(() => this.send())
+        IconAction({ label: '发送', symbol: $r('sys.symbol.paperplane_fill'), busy: this.composer.busy,
+              disabled: !this.composer.draft.trim(), run: () => this.send() })
       } else {
-        Button('去登录').backgroundColor(PINK).height(36).fontSize(14)
+        Button('去登录').backgroundColor(this.ui.fill).height(36).fontSize(14)
           .onClick(() => { this.panel = ''; this.login(); })
       }
     }.width('100%').enabled(!this.composer.busy)
     if (!this.uid || this.composer.error) {
       Text(this.composer.error || '登录后可发送，前往登录将退出播放并清除草稿。')
-        .fontColor('#697185').fontSize(13).width('100%')
+        .fontColor($r('app.color.secondary')).fontSize(13).width('100%')
     }
   }
 
@@ -124,9 +128,9 @@ export struct DanmakuSheet {
       Row().width('100%').height('100%').backgroundColor('#22000000').onClick(() => { this.panel = ''; })
       Column() {
         Row() {
-          Text(this.panel).fontColor(INK).fontWeight(FontWeight.Bold).fontSize(18)
+          Text(this.panel).fontColor($r('app.color.ink')).fontWeight(FontWeight.Bold).fontSize(18)
           Blank()
-          Text('完成').height(42).fontColor(PINK).fontSize(15).onClick(() => { this.panel = ''; })
+          IconAction({ label: '完成', symbol: $r('sys.symbol.checkmark'), run: () => { this.panel = ''; } })
         }.width('100%')
         Scroll() {
           Column({ space: 6 }) {
@@ -136,7 +140,9 @@ export struct DanmakuSheet {
         }.layoutWeight(1).width('100%').align(Alignment.Top)
       }.width(this.fullscreen ? 330 : '100%').height(this.fullscreen ? '100%' : this.panel === '发弹幕' ? 318 : 480)
         .constraintSize({ maxHeight: this.fullscreen ? '100%' : '70%' })
-        .padding({ left: 16, right: 16, top: 6 }).borderRadius(18).backgroundColor(Color.White)
+        .padding({ left: 16, right: 16, top: 6 }).borderRadius(18).backgroundColor($r('app.color.surface'))
+        .attributeModifier(new HuiSurface(HuiMaterial.glass(this.ui.immersive)))
+        .transition(panelMotion(this.fullscreen))
     }.width('100%').height('100%')
   }
 }

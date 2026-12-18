@@ -26,6 +26,8 @@
     ]
   },
   "modules": [
+    { "name": "harmony_ui", "srcPath": "../HAR/harmony-ui" },
+    { "name": "toast_kit", "srcPath": "../ScaffoldApp/toast-kit" },
     {
       "name": "entry",
       "srcPath": "./entry",
