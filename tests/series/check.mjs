@@ -53,7 +53,7 @@ console.log('PASS series index, follows, episode routing, preview and missing me
 const { inRange, nextEpisode, Updates } = runInNewContext(stripTypeScriptTypes(
   read('series/Progress') + '\n' + read('series/Updates').replace('@Observed', '') +
   '\n({ inRange, nextEpisode, Updates })'
-), { Recent: class {}, posters: (...args) => fetchPage(...args) });
+), { Recent: class {}, follow: (...args) => sendFollow(...args), posters: (...args) => fetchPage(...args) });
 const credits = { start: 89, end: 179 };
 assert.ok(inRange(credits, 89000, 200000));
 assert.ok(!inRange(credits, 179000, 200000));
@@ -101,3 +101,31 @@ await check;
 assert.equal(updates.pending.length, 0);
 assert.equal(markers.get('a').get(12), 6);
 console.log('PASS skip markers, autoplay boundaries, reminders, pagination, read state and stale responses');
+
+fetchPage = async () => ({ list: [], total: 0 });
+updates.bind('a', recent);
+const show = toVideo({ season_id: 92, title: '番剧', cover: 'cover', type: 4, new_ep: { id: 21 }, user_status: { follow: 0 } });
+assert.equal(show.followLabel, '追番');
+const detailCopy = { ...show };
+let finishWrite;
+let sendFollow = () => new Promise(resolve => { finishWrite = resolve; });
+const pendingWrite = updates.toggleFollow('a', show);
+assert.equal(await updates.toggleFollow('a', detailCopy), false);
+finishWrite();
+assert.equal(await pendingWrite, true);
+assert.equal(updates.following(detailCopy), true);
+sendFollow = async () => { throw Error('network'); };
+await assert.rejects(updates.toggleFollow('a', show), /network/);
+assert.equal(updates.following(show), true);
+assert.equal(updates.writing.length, 0);
+sendFollow = async (id, add) => { assert.equal(id, 92); assert.equal(add, false); };
+assert.ok(await updates.toggleFollow('a', detailCopy));
+assert.equal(updates.following(show), false);
+sendFollow = () => new Promise(resolve => { finishWrite = resolve; });
+const staleWrite = updates.toggleFollow('a', show);
+updates.bind('b', recent);
+finishWrite();
+assert.equal(await staleWrite, false);
+assert.equal(updates.following(show), false);
+assert.equal(await updates.toggleFollow('', show), false);
+console.log('PASS shared follow state, duplicate submission, failure and account switch');

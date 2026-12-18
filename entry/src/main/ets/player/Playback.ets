@@ -26,6 +26,8 @@ export class Playback {
   preview: boolean = false;
   format: string = '';
   rate: number = 1;
+  private selectedRate: number = 1;
+  boosting: boolean = false;
   volume: number = 1;
   quality: number = 0;
   choices: number[] = [];
@@ -73,6 +75,8 @@ export class Playback {
   }
 
   private release(): void {
+    this.boosting = false;
+    this.rate = this.selectedRate;
     ++this.version;
     clearTimeout(this.retryTimer);
     clearTimeout(this.backupTimer);
@@ -156,6 +160,7 @@ export class Playback {
 
   defaults(quality: number, rate: number): void {
     this.target = quality;
+    this.selectedRate = rate;
     this.rate = rate;
   }
 
@@ -166,10 +171,28 @@ export class Playback {
   }
 
   setRate(rate: number): void {
+    if (this.requestRate(rate)) {
+      this.selectedRate = rate;
+      this.boosting = false;
+    }
+  }
+
+  boost(active: boolean): void {
+    if (active === this.boosting || (active && !this.playing)) { return; }
+    if (this.requestRate(active ? 2 : this.selectedRate)) { this.boosting = active; }
+  }
+
+  private requestRate(rate: number): boolean {
     const index = RATES.indexOf(rate);
-    if (!this.ready || !this.engine || index < 0) { return; }
-    try { this.engine.setSpeed(SPEEDS[index]); }
-    catch (_) { this.notify('倍速设置失败'); }
+    if (!this.ready || !this.engine || index < 0) { return false; }
+    try {
+      this.engine.setSpeed(SPEEDS[index]);
+      this.rate = rate;
+      return true;
+    } catch (_) {
+      this.notify('倍速设置失败');
+      return false;
+    }
   }
 
   setVolume(value: number): void {
@@ -252,7 +275,8 @@ export class Playback {
       player.on('speedDone', (speed: number) => {
         if (this.version !== token) { return; }
         const index = SPEEDS.indexOf(speed);
-        if (index >= 0) { this.rate = RATES[index]; }
+        // A delayed temporary speed acknowledgement must not override the restored rate.
+        if (RATES[index] !== this.rate) { return; }
         this.changed(false);
         console.info('Lili speedDone=' + speed + ' rate=' + this.rate);
       });
@@ -338,6 +362,7 @@ export class Playback {
       this.playing = true;
       if (!this.foreground || this.sleeping) { await player.pause(); }
     } else if (state === 'paused' || state === 'completed') {
+      this.boost(false);
       this.playing = false;
       if (state === 'paused') { this.paused(); }
       if (state === 'completed') { this.wanted = false; this.position = this.duration; this.completed(); }

@@ -1,12 +1,13 @@
+import { FollowButton } from './FollowButton';
 import { RetryAction } from '../ui/Appearance';
 import { NavigationPage } from '../ui/NavigationPage';
-import { HuiTheme, HuiButton, AppButtonVariant, HuiEmptyState } from '@yostar/harmony-ui';
+import { HuiTheme, HuiButton, HuiEmptyState } from '@yostar/harmony-ui';
 import { Updates } from './Updates';
 import { Recent } from '../personal/Recent';
 import { EntryItem } from '../personal/Library';
 import { pgc } from '../data/Transport';
 import { timeLabel, count, Part, VideoInfo } from '../data/Bili';
-import { CATEGORIES, isFollowList, Poster, Season, posters, follow, toVideo } from './Series';
+import { CATEGORIES, isFollowList, Poster, Season, posters, toVideo } from './Series';
 
 @Component
 export struct SeriesPage {
@@ -48,8 +49,6 @@ export struct SeriesPage {
   @State video?: VideoInfo = undefined;
   @State season?: Season = undefined;
   @State busy: boolean = false;
-  @State writing: boolean = false;
-  @State followed: boolean = false;
   @State more: boolean = true;
   @State error: string = '';
   @State notice: string = '';
@@ -75,7 +74,6 @@ export struct SeriesPage {
     this.version++;
     this.readHistory();
     this.busy = false;
-    this.writing = false;
     this.error = '';
     this.notice = '';
     this.season = undefined;
@@ -132,34 +130,13 @@ export struct SeriesPage {
       if (token !== this.version) { return; }
       this.video = toVideo(season);
       this.season = season;
-      this.followed = !!season.user_status?.follow;
       const update = this.updates.pending.find((p: Poster) => p.season_id === season.season_id);
-      const latest = update?.new_ep?.id || (this.followed ? season.new_ep?.id : 0);
+      const latest = update?.new_ep?.id || (this.updates.following(this.video) ? season.new_ep?.id : 0);
       if (latest) { this.updates.seen(season.season_id, latest); }
     } catch (e) {
       if (token === this.version) { this.error = (e as Error).message; }
     } finally {
       if (token === this.version) { this.busy = false; }
-    }
-  }
-
-  private async toggle(): Promise<void> {
-    if (!this.uid) { this.login(); return; }
-    if (this.writing) { return; }
-    const token = this.version;
-    this.writing = true;
-    this.notice = '';
-    try {
-      await follow(this.seasonId, !this.followed);
-      if (token !== this.version) { return; }
-      this.followed = !this.followed;
-      this.updates.seen(this.seasonId, this.followed ? this.season?.new_ep?.id : 0);
-      this.updates.check(true);
-      this.invalidate();
-    } catch (e) {
-      if (token === this.version) { this.notice = (e as Error).message; }
-    } finally {
-      if (token === this.version) { this.writing = false; }
     }
   }
 
@@ -222,10 +199,8 @@ export struct SeriesPage {
               Text(v.title).fontSize(19).fontWeight(FontWeight.Bold).fontColor($r('app.color.ink'))
               Text((s.styles ?? []).join(' · ')).fontSize(13).fontColor($r('app.color.secondary')).maxLines(2)
               Text(count(v.views) + ' 播放').fontSize(13).fontColor($r('app.color.secondary'))
-              HuiButton({ theme: this.ui, compact: true,
-                label: this.writing ? '处理中…' : (this.followed ? '已' : '') + (s.type === 1 || s.type === 4 ? '追番' : '追剧'),
-                variant: this.followed ? AppButtonVariant.SECONDARY : AppButtonVariant.PRIMARY,
-                disabled: this.writing, immersive: this.ui.immersive, onTap: () => this.toggle() })
+              FollowButton({ video: v, updates: this.updates, uid: this.uid, login: this.login,
+                invalidate: this.invalidate, failed: (message: string) => { this.notice = message; } })
             }.layoutWeight(1).alignItems(HorizontalAlign.Start)
           }.width('100%')
           if (this.notice) {

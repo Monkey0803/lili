@@ -234,7 +234,11 @@ struct Index {
       if (name !== 'player' || !this.currentPage().blocksDismiss?.()) { this.panel = ''; }
       return true;
     }
-    if (this.fullscreen) { this.fullscreen = false; return true; }
+    if (this.fullscreen) {
+      if (name === 'player' && this.currentPage().unlockPlayer?.()) { return true; }
+      this.fullscreen = false;
+      return true;
+    }
     if (this.loadingId) { this.selection++; this.loadingId = ''; return true; }
     if (name === 'sms') {
       if (this.accounts.busy) { return true; }
@@ -825,7 +829,8 @@ struct Index {
           this.inboxPage(page.inbox!, page.scroller)
         } else if (name === 'player') {
           if (this.playerId === page.id && page.video) {
-            WatchPage({ page: page, insets: this.edges, fullscreen: $fullscreen, panel: $panel, video: page.video, active: this.active,
+            WatchPage({ updates: this.updates, invalidate: () => { this.revision++; },
+              page: page, insets: this.edges, fullscreen: $fullscreen, panel: $panel, video: page.video, active: this.active,
               navigate: (id: string, cid: number, fromCid: number, ms: number) => {
                 page.cid = fromCid; page.ms = ms;
                 this.open(id, cid);

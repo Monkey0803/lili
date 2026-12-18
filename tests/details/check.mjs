@@ -43,3 +43,15 @@ stale.dispose();
 await pending;
 assert.equal(stale.rows.length, 0);
 console.log('Video details checks passed');
+
+let calls = 0;
+request = async () => {
+  calls++;
+  return { result: JSON.stringify({ code: 0, data: [] }) };
+};
+const empty = new Suggestions();
+await Promise.all([empty.load('BV1'), empty.load('BV1')]);
+await empty.load('BV1');
+assert.equal(calls, 1);
+assert.equal(empty.loaded, true);
+assert.equal(empty.rows.length, 0);

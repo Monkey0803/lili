@@ -58,5 +58,8 @@ export function toVideo(season: Season): VideoInfo {
   const video = new VideoInfo({ title: season.title, bvid: parts[0]?.bvid || '', pic: season.cover,
     duration: 0, pages: parts, play: season.stat?.views, desc: season.evaluate });
   video.seasonId = season.season_id;
+  video.followLabel = season.type === 1 || season.type === 4 ? '追番' : '追剧';
+  video.followed = !!season.user_status?.follow;
+  video.latestEpisode = season.new_ep?.id ?? 0;
   return video;
 }

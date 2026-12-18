@@ -1,5 +1,6 @@
 import { Recent } from '../personal/Recent';
-import { Poster, posters } from './Series';
+import { VideoInfo } from '../data/Bili';
+import { Poster, posters, follow } from './Series';
 
 @Observed
 export class Updates {
@@ -11,7 +12,39 @@ export class Updates {
   private recent: Recent = new Recent();
   private last: number = 0;
 
+  writing: number[] = [];
+  private accountVersion: number = 0;
+  private overrides: Map<number, boolean> = new Map<number, boolean>();
+
+  following(video: VideoInfo): boolean {
+    return this.overrides.get(video.seasonId) ?? video.followed;
+  }
+
+  async toggleFollow(uid: string, video: VideoInfo): Promise<boolean> {
+    const id = video.seasonId;
+    if (!id || !uid || uid !== this.uid || this.writing.includes(id)) { return false; }
+    const epoch = this.accountVersion;
+    const add = !this.following(video);
+    this.writing = this.writing.concat(id);
+    try {
+      await follow(id, add);
+      if (epoch !== this.accountVersion) { return false; }
+      this.overrides = new Map(this.overrides).set(id, add);
+      this.seen(id, add ? video.latestEpisode : 0);
+      this.check(true);
+      return true;
+    } catch (error) {
+      if (epoch !== this.accountVersion) { return false; }
+      throw new Error((error as Error).message);
+    } finally {
+      if (epoch === this.accountVersion) { this.writing = this.writing.filter((v: number) => v !== id); }
+    }
+  }
+
   bind(uid: string, recent: Recent): void {
+    this.accountVersion++;
+    this.writing = [];
+    this.overrides = new Map<number, boolean>();
     this.version++;
     this.recent = recent;
     this.uid = uid;

@@ -150,7 +150,7 @@ const { Playback: TestPlayer } = runInNewContext(stripTypeScriptTypes(
   clearTimeout: id => timers.delete(id), clearInterval: id => timers.delete(id),
   CODECS: ['auto', 'AVC'], AGENT: '', REFERER: '', qualityLabel: String,
   media: {
-    PlaybackSpeed: {}, SeekMode: { SEEK_CLOSEST: 3 }, VideoScaleType: {},
+    PlaybackSpeed: { SPEED_FORWARD_1_00_X: 1, SPEED_FORWARD_1_50_X: 6, SPEED_FORWARD_2_00_X: 4 }, SeekMode: { SEEK_CLOSEST: 3 }, VideoScaleType: {},
     createMediaSourceWithUrl: url => url,
     createAVPlayer: async () => {
       const handlers = {};
@@ -279,3 +279,35 @@ assert.deepEqual(shortClip.events.at(-2), ['seek', 0]);
 test.stop();
 assert.equal(timers.size, 0);
 console.log('PASS stop during backup, recovery and expired resume position');
+
+const speedEngine = await begin();
+const speedCalls = [];
+speedEngine.setSpeed = value => speedCalls.push(value);
+speedEngine.handlers.stateChange('initialized');
+await flush();
+speedEngine.handlers.stateChange('prepared');
+await flush();
+test.boost(true);
+assert.equal(test.boosting, false);
+speedEngine.handlers.stateChange('playing');
+await flush();
+test.setRate(1.5);
+test.boost(true);
+test.boost(true);
+assert.equal(test.rate, 2);
+test.boost(false);
+speedEngine.handlers.speedDone(4);
+assert.equal(test.rate, 1.5);
+assert.deepEqual(speedCalls, [6, 4, 6]);
+test.boost(true);
+speedEngine.handlers.stateChange('paused');
+await flush();
+assert.equal(test.rate, 1.5);
+assert.equal(test.boosting, false);
+speedEngine.handlers.stateChange('playing');
+await flush();
+test.boost(true);
+test.stop();
+assert.equal(test.rate, 1.5);
+assert.equal(test.boosting, false);
+console.log('PASS temporary speed, late callbacks, pause and release');

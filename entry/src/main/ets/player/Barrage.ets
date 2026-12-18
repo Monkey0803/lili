@@ -11,6 +11,8 @@ export class Barrage {
   private style: DanmakuStyle = new DanmakuStyle();
   private cues: Cue[] = [];
   private last: number = -1;
+  private top: number = 0;
+  private bottom: number = 0;
   private width: number = 0;
   private logged: boolean = false;
   failed: boolean = false;
@@ -65,7 +67,8 @@ export class Barrage {
     }
   }
 
-  render(cid: number, ms: number, playing: boolean, enabled: boolean, rate: number): void {
+  render(cid: number, ms: number, playing: boolean, enabled: boolean, rate: number,
+    top: number = 0, bottom: number = 0): void {
     const ctx = this.canvas;
     const width = ctx.width;
     if (!width) { return; }
@@ -75,7 +78,9 @@ export class Barrage {
       this.height = ctx.height;
       this.layout();
     }
-    if (t === this.last) { return; }
+    if (t === this.last && top === this.top && bottom === this.bottom) { return; }
+    this.top = top;
+    this.bottom = bottom;
     this.last = t;
     ctx.clearRect(0, 0, width, ctx.height);
     if (!enabled) { return; }
@@ -91,6 +96,8 @@ export class Barrage {
       const x = width - (t - cue.at) * this.style.speed / 1000;
       if (x < -cue.width) { continue; }
       const y = this.style.size + 3 + (this.style.size + 8) * cue.lane;
+      // Keep lane positions stable while the transport controls fade in and out.
+      if (y - this.style.size < top || y + 3 > ctx.height - bottom) { continue; }
       ctx.strokeText(cue.text, x, y);
       ctx.fillStyle = this.style.white ? '#FFFFFF' : cue.color;
       ctx.fillText(cue.text, x, y);

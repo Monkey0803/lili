@@ -5,6 +5,7 @@ import { VideoInfo } from '../data/Bili';
 // Each push owns its scroll position and page state, even for repeated routes.
 export class NavigationPage {
   readonly scroller: Scroller = new Scroller();
+  unlockPlayer?: () => boolean;
   blocksDismiss: () => boolean = () => false;
   refresh: () => void = () => {};
   section: string = '';

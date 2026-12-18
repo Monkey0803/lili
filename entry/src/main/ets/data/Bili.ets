@@ -71,6 +71,9 @@ export class VideoInfo {
   collection: CollectionItem[];
   collectionTitle: string;
   seasonId: number = 0;
+  followLabel: string = '';
+  followed: boolean = false;
+  latestEpisode: number = 0;
   aid: number;
   creator: number;
   coinLimit: number;

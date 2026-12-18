@@ -1,8 +1,11 @@
-import { choiceMenu } from '../ui/Menu';
+import { PlaybackControls } from './PlaybackControls';
+import { Updates } from '../series/Updates';
+import { FollowButton } from '../series/FollowButton';
+import { EpisodeStrip } from './EpisodeStrip';
 import { NavigationPage } from '../ui/NavigationPage';
 import { emptyEdges } from '../ui/SafeArea';
-import { HuiEdges, HuiMenu, HuiSheet, HuiSheetHeader, HuiTheme, HuiSlider, HuiSurface, HuiMaterial, HuiButton, AppButtonVariant, HuiChoiceChip } from '@yostar/harmony-ui';
-import { CountAction, IconAction, RetryAction } from '../ui/Appearance';
+import { HuiEdges, HuiSheet, HuiSheetHeader, HuiTheme, HuiSurface, HuiMaterial, HuiButton, AppButtonVariant, HuiChoiceChip } from '@yostar/harmony-ui';
+import { CountAction, IconAction, RetryAction, SwitchControl } from '../ui/Appearance';
 import { Toast } from '@monkey0803/toast-kit';
 import { common } from '@kit.AbilityKit';
 import { CaptionSheet } from './CaptionSheet';
@@ -41,7 +44,9 @@ export struct WatchPage {
   resumeCid: number = 0;
   navigate: (id: string, cid: number, fromCid: number, ms: number) => void = () => {};
   @State suggestions: Suggestions = new Suggestions();
-  @State relatedTab: boolean = false;
+  @State expanded: boolean = false;
+  @ObjectLink updates: Updates;
+  invalidate: () => void = () => {};
   @State points: Point[] = [];
   @State chapterError: boolean = false;
   @State queued: boolean = false;
@@ -55,7 +60,7 @@ export struct WatchPage {
   page: NavigationPage = new NavigationPage();
   @Link @Watch('panelChanged') panel: string;
   panelChanged(): void {
-    if (this.fullscreen && !this.panel) { this.reveal(); }
+    if (this.panel) { this.cancelGesture(); } else { this.reveal(); }
   }
   savePosition: (cid: number, ms: number) => void = () => {};
   @State player: Playback = new Playback();
@@ -84,7 +89,8 @@ export struct WatchPage {
   private timer: number = -1;
   private progressTimer: number = -1;
   private hintTimer: number = -1;
-  private rateMenuOpen: boolean = false;
+  @State locked: boolean = false;
+  private wasPlaying: boolean = false;
   private hideTimer: number = -1;
   @State widthVp: number = 360;
   @State heightVp: number = 202;
@@ -112,6 +118,11 @@ export struct WatchPage {
     if (index >= 0) { this.part = index; }
     else if (this.resumeCid && this.resumeCid !== this.video.cid) { this.resume = 0; }
     this.page.blocksDismiss = () => this.panelLocked();
+    this.page.unlockPlayer = () => {
+      if (!this.locked) { return false; }
+      this.setLock(false);
+      return true;
+    };
     this.social.sheet = (name: string) => { this.panel = name; };
     this.social.toast = (message: string) => {
       Toast.showIn(this.getUIContext(), message);
@@ -144,9 +155,15 @@ export struct WatchPage {
       this.backgroundPlay = false;
       this.feedback('后台播放不可用');
     };
-    this.player.changed = (force: boolean) => this.system.sync(force);
+    this.player.changed = (force: boolean) => {
+      if (this.wasPlaying !== this.player.playing) {
+        this.wasPlaying = this.player.playing;
+        if (this.controls || !this.wasPlaying) { this.reveal(); }
+      }
+      this.system.sync(force);
+    };
     const host = this.getUIContext().getHostContext() as common.UIAbilityContext;
-    this.system.miniChanged = (active: boolean) => { this.mini = active; };
+    this.system.miniChanged = (active: boolean) => { this.cancelGesture(); this.mini = active; };
     this.system.attach(host, this.video.parts.length > 1, this.video.pic);
     this.sleepTimer = setInterval(() => {
       if (this.plan.expired()) { this.finishTimer(); }
@@ -171,13 +188,15 @@ export struct WatchPage {
           this.captions.tick(this.drag >= 0 ? this.drag : this.player.position);
         }
         this.barrage.render(this.currentCid(), this.player.position, this.player.playing,
-          this.showDanmaku && !this.mini && this.player.ready, this.player.rate);
+          this.showDanmaku && !this.mini && this.player.ready, this.player.rate,
+          this.controls && !this.locked ? (this.fullscreen ? this.insets.top + 46 : 38) : 0,
+          this.controls && !this.locked ? this.controlsHeight : 0);
       }
     }, 32);
   }
 
   aboutToDisappear(): void {
-    this.rateMenuOpen = false;
+    this.page.unlockPlayer = undefined;
     this.page.blocksDismiss = () => false;
     if (this.player.ready) { this.savePosition(this.currentCid(), this.player.position); }
     this.record();
@@ -195,11 +214,12 @@ export struct WatchPage {
     this.barrage.reset();
     clearInterval(this.sleepTimer);
     this.system.dispose();
+    this.player.changed = () => {};
     this.player.stop();
   }
 
   visibilityChanged(): void {
-    if (!this.active) { this.record(); }
+    if (!this.active) { this.cancelGesture(); this.record(); }
     this.system.visibility(this.active);
   }
 
@@ -249,6 +269,8 @@ export struct WatchPage {
     finally { this.queueBusy = false; }
   }
   modeChanged(): void {
+    this.locked = false;
+    this.cancelGesture();
     this.displayWindow.setFull(this.fullscreen);
     this.reveal();
   }
@@ -273,12 +295,20 @@ export struct WatchPage {
     this.recent.saveCaptionStyle(this.uid, JSON.stringify(this.look));
   }
 
+  private selectPart(index: number): void {
+    if (index === this.part || index < 0 || index >= this.video.parts.length) { return; }
+    this.record();
+    this.part = index;
+    this.start();
+  }
+
   private start(): void {
+    this.cancelGesture();
+    this.reveal();
     this.composer.reset();
     clearTimeout(this.hintTimer);
     this.hint = '';
     this.status = '';
-    this.drag = -1;
     this.barrage.reset();
     const episode = this.video.parts[this.part];
     this.points = [];
@@ -298,14 +328,26 @@ export struct WatchPage {
     this.resume = 0;
   }
 
+  private cancelGesture(): void {
+    this.player.boost(false);
+    this.drag = -1;
+    this.panKind = '';
+  }
+
+  private setLock(value: boolean): void {
+    this.cancelGesture();
+    this.locked = value;
+    this.reveal();
+  }
+
   private reveal(): void {
     this.controls = true;
     clearTimeout(this.hideTimer);
-    if (this.fullscreen && !this.rateMenuOpen) {
-      this.hideTimer = setTimeout(() => {
-        if (this.player.playing && this.drag < 0 && !this.panel) { this.controls = false; }
-      }, 4000);
-    }
+    this.hideTimer = setTimeout(() => {
+      if ((this.player.playing || this.locked) && this.drag < 0 && !this.panel && !this.panKind) {
+        this.controls = false;
+      }
+    }, 4000);
   }
 
   private feedback(message: string): void {
@@ -315,7 +357,7 @@ export struct WatchPage {
   }
 
   private updatePan(event: GestureEvent): void {
-    if (!this.player.ready) { return; }
+    if (this.locked || !this.player.ready || this.panel || this.mini) { return; }
     if (!this.panKind) {
       if (Math.abs(event.offsetX) > Math.abs(event.offsetY)) {
         this.panKind = '进度';
@@ -341,6 +383,7 @@ export struct WatchPage {
   }
 
   private finishPan(): void {
+    if (this.locked || this.panel || !this.panKind) { return; }
     if (this.drag >= 0) { this.player.seek(this.drag); }
     console.info('Lili gesture ' + this.hint);
     this.drag = -1;
@@ -348,78 +391,33 @@ export struct WatchPage {
     this.reveal();
   }
 
-  @Builder
-  rateMenu() {
-    HuiMenu(choiceMenu(RATES.map((rate: number) => rate + '×'), RATES.indexOf(this.player.rate),
-      (index: number) => {
-        if (this.player.ready) { this.player.setRate(RATES[index]); }
-      }).inWindow(this.getUIContext()), this.ui)
+  private compose(): void {
+    if (!this.player.ready) { this.feedback('请等待视频加载'); return; }
+    this.composer.target(this.video.parts[this.part]?.aid || this.video.aid, this.currentCid(), this.player.position);
+    this.panel = '发弹幕';
   }
 
   @Builder
-  action(label: () => string, callback: () => void) {
-    Text(label()).fontColor(Color.White).fontSize(13).fontWeight(FontWeight.Medium)
-      .accessibilityRole(AccessibilityRoleType.BUTTON).height(40).padding({ left: 5, right: 5 }).onClick(() => { this.reveal(); callback(); })
-  }
-
-  @Builder
-  timeBar() {
-    Row({ space: 5 }) {
-      IconAction({ label: this.player.playing ? '暂停' : '播放', overVideo: true,
-        symbol: this.player.playing ? $r('sys.symbol.pause_fill') : $r('sys.symbol.play_fill'),
-        run: () => { this.reveal(); this.player.toggle(); } })
-      HuiSlider({ theme: this.ui, value: this.drag >= 0 ? this.drag : this.player.position, min: 0, max: Math.max(1, this.player.duration),
-        config: { selectedColor: this.ui.accent, trackColor: '#858A99', blockColor: Color.White, immersive: this.ui.immersive },
-        onChange: (value: number, mode: SliderChangeMode) => {
-          if (mode === SliderChangeMode.End || mode === SliderChangeMode.Click) {
-            this.drag = -1;
-            this.player.seek(value);
-            this.reveal();
-          } else { this.drag = value; }
-        } }).layoutWeight(1)
-      Text(timeLabel((this.drag >= 0 ? this.drag : this.player.position) / 1000) + ' / ' +
-        timeLabel(this.player.duration / 1000)).fontSize(11).fontColor(Color.White)
-      IconAction({ label: this.fullscreen ? '退出全屏' : '全屏', overVideo: true,
-        symbol: this.fullscreen ? $r('sys.symbol.arrow_down_right_and_arrow_up_left') : $r('sys.symbol.arrow_up_left_and_arrow_down_right'),
-        run: () => { this.reveal(); this.fullscreen = !this.fullscreen; } })
-    }.padding({ left: 10, right: 10 }).width('100%')
-  }
-
-  @Builder
-  options() {
-    Row() {
-      IconAction({ label: this.showDanmaku ? '关闭弹幕' : '开启弹幕', overVideo: true, selected: this.showDanmaku,
+  danmakuBar() {
+    Row({ space: 6 }) {
+      IconAction({ label: this.showDanmaku ? '关闭弹幕' : '开启弹幕', overVideo: this.fullscreen,
+        selected: this.showDanmaku, glass: false, compact: true,
         symbol: this.showDanmaku ? $r('sys.symbol.barrage_on') : $r('sys.symbol.barrage_off'),
-        run: () => { this.reveal(); this.showDanmaku = !this.showDanmaku; } })
-      this.action(() => '发弹幕', () => {
-        if (!this.player.ready) { this.feedback('请等待视频加载'); return; }
-        this.composer.target(this.video.parts[this.part]?.aid || this.video.aid, this.currentCid(), this.player.position);
-        this.panel = '发弹幕';
-      })
-      IconAction({ label: '弹幕设置', symbol: $r('sys.symbol.barrage_setting'), overVideo: true,
-        run: () => { this.reveal(); this.panel = '弹幕设置'; } })
-      Blank()
-      this.action(() => qualityLabel(this.player.quality), () => { if (this.player.ready) { this.panel = '画质'; } })
-      Text(this.player.rate + '×').fontColor(Color.White).fontSize(13).fontWeight(FontWeight.Medium)
-        .height(40).padding({ left: 5, right: 5 }).enabled(this.player.ready)
-        .accessibilityText('倍速 ' + this.player.rate + '×').accessibilityRole(AccessibilityRoleType.BUTTON)
-        .bindMenu(this.rateMenu(), {
-          onWillAppear: () => { this.rateMenuOpen = true; clearTimeout(this.hideTimer); },
-          onDidDisappear: () => {
-            if (this.rateMenuOpen) { this.rateMenuOpen = false; this.reveal(); }
-          }
-        })
-      if (this.video.parts.length > 1) {
-        this.action(() => (this.video.parts[this.part]?.epId ? '选集 ' : '选集 P') + (this.part + 1), () => { this.panel = '选集'; })
-      }
-    }.padding({ left: 10, right: 10 }).width('100%')
+        run: () => { this.showDanmaku = !this.showDanmaku; } })
+      Text('发个弹幕吧…').fontSize(13).height(32).padding({ left: 14, right: 14 })
+        .fontColor(this.fullscreen ? Color.White : $r('app.color.secondary'))
+        .backgroundColor(this.fullscreen ? '#36FFFFFF' : $r('app.color.subtle')).borderRadius(16)
+        .layoutWeight(1).maxLines(1).accessibilityRole(AccessibilityRoleType.BUTTON).onClick(() => this.compose())
+      IconAction({ label: '弹幕设置', symbol: $r('sys.symbol.barrage_setting'), glass: false, compact: true,
+        overVideo: this.fullscreen, run: () => { this.panel = '弹幕设置'; } })
+    }.height(44).padding({ left: 10, right: 10 })
   }
 
   private captionPadding(): Padding {
     const preferred = this.heightVp * this.look.bottom / 100;
-    if (!this.fullscreen) { return { bottom: preferred }; }
+    if (!this.fullscreen) { return { bottom: this.controls ? Math.max(preferred, this.controlsHeight) : preferred }; }
     return { left: this.insets.left, right: this.insets.right,
-      bottom: Math.max(preferred, this.insets.bottom, this.controls ? this.controlsHeight : 0) };
+      bottom: Math.max(preferred, this.insets.bottom, this.controls && !this.locked ? this.controlsHeight : 0) };
   }
 
   @Builder
@@ -441,14 +439,18 @@ export struct WatchPage {
         .gesture(GestureGroup(GestureMode.Exclusive,
           PanGesture({ distance: 8 }).onActionStart(() => { this.panKind = ''; })
             .onActionUpdate((event: GestureEvent) => this.updatePan(event))
-            .onActionEnd(() => this.finishPan()).onActionCancel(() => { this.drag = -1; this.panKind = ''; }),
+            .onActionEnd(() => this.finishPan()).onActionCancel(() => { this.cancelGesture(); this.reveal(); }),
+          LongPressGesture({ duration: 450 }).onAction(() => {
+            if (this.fullscreen && !this.locked && !this.panel && !this.mini && this.active) { this.player.boost(true); }
+          }).onActionEnd(() => this.player.boost(false)).onActionCancel(() => this.player.boost(false)),
           TapGesture({ count: 2 }).onAction(() => {
+            if (this.locked || this.panel || this.mini) { this.reveal(); return; }
             this.player.toggle();
             this.reveal();
             this.feedback(this.player.playing ? '暂停' : '播放');
           }),
           TapGesture().onAction(() => {
-            if (this.fullscreen && this.controls) { this.controls = false; } else { this.reveal(); }
+            if (this.controls) { this.controls = false; } else { this.reveal(); }
           })
         ))
       if (!this.mini && this.player.ready && (this.captions.first || this.captions.second)) {
@@ -465,7 +467,7 @@ export struct WatchPage {
       if (this.mini) {
         HuiButton({ theme: this.ui, label: '画中画播放中 · 返回播放器',
           onTap: () => this.system.closeMini() })
-      } else if (this.player.error) {
+      } else if (this.player.error && !this.locked) {
         HuiButton({ theme: this.ui, label: this.player.error,
           onTap: () => this.player.manualRetry() })
       } else if (this.player.reconnecting) {
@@ -474,40 +476,36 @@ export struct WatchPage {
       } else if (!this.player.ready) {
         LoadingProgress().width(40).height(40).color(Color.White)
       }
-      if (!this.player.playing && this.player.ready && !this.mini && this.controls) {
-        IconAction({ label: '播放', symbol: $r('sys.symbol.play_fill'), overVideo: true, run: () => this.player.setPlaying(true) })
+      if (!this.locked && !this.player.playing && this.player.ready && !this.mini && this.controls) {
+        IconAction({ label: '播放', symbol: $r('sys.symbol.play_fill'), overVideo: true, run: () => { this.reveal(); this.player.setPlaying(true); } })
           .backgroundColor('#A0191D2A').borderRadius(22)
           .attributeModifier(new HuiSurface(HuiMaterial.glassInteractive(this.ui.immersive, this.ui)))
       }
-      if (this.hint) {
+      if (this.player.boosting) {
+        Text('2× 加速中').fontColor(Color.White).fontSize(14).backgroundColor('#AD13151C')
+          .padding(10).borderRadius(18).hitTestBehavior(HitTestMode.None)
+      } else if (this.hint) {
         Text(this.hint).fontColor(Color.White).fontSize(15).backgroundColor('#C020202A')
           .padding(12).borderRadius(10).hitTestBehavior(HitTestMode.None)
       }
       if (this.fullscreen && this.controls && !this.mini) {
-        Column() {
-          Row({ space: 14 }) {
-            IconAction({ label: '返回', symbol: $r('sys.symbol.chevron_left'), overVideo: true, run: () => { this.fullscreen = false; } })
-            Text(this.video.parts.length > 1 ? (this.video.parts[this.part].epId ? '' : 'P' + (this.part + 1) + '  ') + this.video.parts[this.part].part : this.video.title)
-              .fontSize(15).fontColor(Color.White).maxLines(1).layoutWeight(1).textOverflow({ overflow: TextOverflow.Ellipsis })
-            this.action(() => '字幕与画面', () => { this.panel = '字幕与画面'; })
-            IconAction({ label: '播放设置', symbol: $r('sys.symbol.gearshape'), overVideo: true, run: () => { this.panel = '播放设置'; } })
-          }.backgroundColor('#95000000').attributeModifier(new HuiSurface(HuiMaterial.glass(this.ui.immersive)))
-            .padding({ top: this.insets.top, left: Math.max(28, this.insets.left),
-              right: Math.max(28, this.insets.right) }).width('100%')
+        Row() {
+          Text(this.locked ? '解锁' : '锁定').fontSize(13).fontColor(Color.White).height(44).width(48)
+            .textAlign(TextAlign.Center).backgroundColor('#8512151E').borderRadius(22)
+            .accessibilityRole(AccessibilityRoleType.BUTTON).onClick(() => this.setLock(!this.locked))
           Blank().hitTestBehavior(HitTestMode.None)
-          Column() {
-            this.timeBar()
-            this.options()
-          }.backgroundColor('#B512121A').attributeModifier(new HuiSurface(HuiMaterial.glass(this.ui.immersive)))
-            .padding({ left: Math.max(20, this.insets.left), right: Math.max(20, this.insets.right),
-              bottom: Math.max(6, this.insets.bottom) })
-            .onAreaChange((_old: Area, area: Area) => {
-              const height = Number(area.height);
-              if (height > 0) { this.controlsHeight = height; }
-            })
-        }.height('100%').width('100%').hitTestBehavior(HitTestMode.Transparent)
+        }.width('100%').padding({ left: this.insets.left + 12 }).hitTestBehavior(HitTestMode.Transparent)
+      }
+      if (this.controls && !this.locked && !this.mini) {
+        PlaybackControls({ player: this.player, fullscreen: $fullscreen, panel: $panel, controlsHeight: $controlsHeight,
+          insets: this.insets, drag: $drag, total: this.video.parts.length, part: this.part,
+          title: this.video.parts.length > 1 ? (this.video.seasonId ? '' : 'P' + (this.part + 1) + '  ') +
+            this.video.parts[this.part].part : this.video.title,
+          reveal: () => this.reveal(), next: () => this.selectPart(this.part + 1),
+          barrageActions: () => { this.danmakuBar() } })
       }
     }.width('100%').height(this.fullscreen ? '100%' : undefined).aspectRatio(this.fullscreen ? undefined : 16 / 9)
+      .constraintSize({ maxHeight: this.fullscreen ? '100%' : '55%' })
       .backgroundColor(Color.Black).clip(true).onAreaChange((_old: Area, area: Area) => {
         this.widthVp = Math.max(1, Number(area.width));
         this.heightVp = Math.max(1, Number(area.height));
@@ -604,7 +602,11 @@ export struct WatchPage {
         this.panel === '选集' ? '选集 · ' + this.video.parts.length : this.panel,
         close: () => { this.panel = ''; this.reveal(); } })
       List({ initialIndex: this.initialRow() }) {
-        if (this.panel === '视频章节') {
+        if (this.panel === '倍速') {
+          ForEach(RATES, (rate: number) => {
+            ListItem() { this.choice(rate + '×', this.player.rate === rate, () => this.player.setRate(rate)) }
+          })
+        } else if (this.panel === '视频章节') {
           ForEach(this.points, (p: Point) => {
             ListItem() {
               this.choice(timeLabel(p.from) + '   ' + p.content,
@@ -632,7 +634,7 @@ export struct WatchPage {
           ForEach(this.video.parts, (item: Part, index: number) => {
             ListItem() {
               this.choice((item.epId ? '' : 'P' + item.page + '   ') + item.part + '   ·   ' + timeLabel(item.duration), index === this.part, () => {
-                if (this.part !== index) { this.record(); this.part = index; this.start(); }
+                this.selectPart(index);
               })
             }
           }, (item: Part) => String(item.epId || item.cid))
@@ -677,6 +679,141 @@ export struct WatchPage {
     }
   }
 
+  @Builder
+  seriesInfo() {
+    Scroll() {
+      Column({ space: 10 }) {
+        Row({ space: 12 }) {
+          Text(this.video.title).fontSize(20).fontWeight(FontWeight.Bold).fontColor($r('app.color.ink'))
+            .layoutWeight(1).maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
+          FollowButton({ video: this.video, updates: this.updates, uid: this.uid, login: this.login,
+            invalidate: this.invalidate, failed: (message: string) => { if (message) { this.feedback(message); } } })
+        }.width('100%')
+        Text(this.video.parts[this.part].part).fontColor(this.ui.accent).maxLines(2).fontSize(14)
+        EpisodeStrip({ parts: this.video.parts, current: this.part, select: (index: number) => this.selectPart(index),
+          all: () => { this.panel = '选集'; } })
+        Row() {
+          Text('播放模式').fontSize(15).fontColor($r('app.color.ink'))
+          Blank()
+          Text(MODES[this.plan.mode] + '  ›').fontColor(this.ui.accent).fontSize(14)
+        }.width('100%').height(42).onClick(() => { this.panel = '播放设置'; })
+        Row() {
+          Text('跳过片头片尾').fontSize(15).fontColor($r('app.color.ink'))
+          Blank()
+          SwitchControl({ label: '跳过片头片尾', checked: this.skip, change: (value: boolean) => {
+            this.skip = value;
+            this.recent.setSetting(this.uid, 'skip', value);
+          } })
+        }.width('100%').height(42)
+        if (this.skip && !this.video.parts[this.part].skip?.op?.end && !this.video.parts[this.part].skip?.ed?.end) {
+          Text('本集暂无片头片尾标记').fontSize(12).fontColor($r('app.color.secondary'))
+        }
+        if (this.video.description) {
+          Divider().color($r('app.color.subtle'))
+          Row() {
+            Text('剧集简介').fontWeight(FontWeight.Bold).fontSize(16).fontColor($r('app.color.ink'))
+            Blank()
+            this.expandIcon()
+          }.height(40).width('100%').onClick(() => { this.expanded = !this.expanded; })
+          Text(this.video.description).fontSize(14).fontColor($r('app.color.secondary')).lineHeight(22)
+            .maxLines(this.expanded ? 1000 : 2).textOverflow({ overflow: TextOverflow.Ellipsis })
+        }
+        this.links()
+      }.width('100%').alignItems(HorizontalAlign.Start).padding(16)
+    }.layoutWeight(1).align(Alignment.Top)
+  }
+
+  @Builder
+  expandIcon() {
+    SymbolGlyph(this.expanded ? $r('sys.symbol.chevron_up') : $r('sys.symbol.chevron_down'))
+      .fontSize(16).fontColor([$r('app.color.secondary')]).accessibilityText(this.expanded ? '收起' : '展开')
+  }
+
+  @Builder
+  intro() {
+    Column({ space: 10 }) {
+      Row({ space: 10 }) {
+        Image(this.video.avatar).width(36).height(36).borderRadius(18)
+          .onClick(() => this.author(String(this.video.creator), this.video.author))
+        Text(this.video.author).height(42).onClick(() => this.author(String(this.video.creator), this.video.author)).fontSize(15).fontColor(this.ui.accent).fontWeight(FontWeight.Medium)
+          .layoutWeight(1).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+        if (this.uid !== String(this.video.creator)) {
+          HuiButton({ theme: this.ui, label: this.social.followed ? '已关注' : '关注',
+            compact: true, variant: this.social.followed ? AppButtonVariant.SECONDARY : AppButtonVariant.PRIMARY,
+            disabled: this.social.writing, immersive: this.ui.immersive, onTap: () => this.social.follow() })
+        }
+      }
+      Row({ space: 10 }) {
+        Text(this.video.title).layoutWeight(1).fontSize(18).fontWeight(FontWeight.Bold).lineHeight(26)
+          .fontColor($r('app.color.ink')).maxLines(this.expanded ? 100 : 2).textOverflow({ overflow: TextOverflow.Ellipsis })
+        this.expandIcon()
+      }.width('100%').onClick(() => { this.expanded = !this.expanded; })
+      Text(count(this.video.views) + ' 播放    ' + count(this.video.comments) + ' 弹幕')
+        .fontSize(13).fontColor($r('app.color.secondary'))
+      if (this.expanded && this.video.description) {
+        Text(this.video.description).fontColor($r('app.color.secondary')).fontSize(14).lineHeight(22)
+      }
+      Row({ space: 8 }) {
+        CountAction({ label: this.social.liked ? '取消点赞' : '点赞', count: count(this.social.likes),
+          symbol: this.social.liked ? $r('sys.symbol.hand_thumbsup_fill') : $r('sys.symbol.hand_thumbsup'),
+          active: this.social.liked, run: () => this.social.toggleLike() }).layoutWeight(1)
+        CountAction({ label: this.social.donated ? '已投币' : '投币', count: count(this.social.coins),
+          symbol: $r('sys.symbol.coins'), marked: this.social.donated > 0, active: this.social.donated > 0,
+          run: () => this.social.openCoin() }).layoutWeight(1)
+        CountAction({ label: this.social.favorite ? '管理收藏' : '收藏', count: count(this.social.favorites),
+          symbol: this.social.favorite ? $r('sys.symbol.star_fill') : $r('sys.symbol.star'),
+          active: this.social.favorite, run: () => this.social.openFolders() }).layoutWeight(1)
+      }.width('100%').enabled(!this.social.writing)
+      this.links()
+      if (this.uid && !this.social.ready && !this.social.checking) {
+        RetryAction({ message: '互动状态加载失败', run: () => this.social.check() })
+      }
+      if (this.status && this.showDanmaku) {
+        if (this.barrage.failed) {
+          RetryAction({ message: this.status, label: '重试弹幕', run: () => { this.status = ''; this.barrage.reset(); } })
+        } else {
+          Text(this.status).fontSize(12).fontColor($r('app.color.secondary'))
+        }
+      }
+      if (this.video.parts.length > 1) {
+        Row() {
+          Text('P' + (this.part + 1) + '  ' + this.video.parts[this.part].part).layoutWeight(1)
+            .fontSize(14).fontColor(this.ui.accent).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+          Text('共 ' + this.video.parts.length + ' 集').fontColor($r('app.color.secondary')).fontSize(13)
+        }.width('100%').backgroundColor(this.ui.tint).borderRadius(12).padding(12)
+          .onClick(() => { this.panel = '选集'; })
+      }
+    }.width('100%').alignItems(HorizontalAlign.Start).padding({ top: 12 })
+  }
+
+  @Builder
+  tab(label: string, comments: boolean) {
+    Column({ space: 5 }) {
+      Text(label).fontSize(16).fontWeight(FontWeight.Medium)
+        .fontColor(this.social.showComments === comments ? this.ui.accent : $r('app.color.secondary'))
+      Row().width(24).height(3).borderRadius(2)
+        .backgroundColor(this.social.showComments === comments ? this.ui.accent : Color.Transparent)
+    }.height(44).justifyContent(FlexAlign.Center).accessibilityRole(AccessibilityRoleType.BUTTON)
+      .onClick(() => {
+        if (comments) { this.social.enterComments(); }
+        else { this.social.showComments = false; }
+      })
+  }
+
+  @Builder
+  videoInfo() {
+    Row({ space: 28 }) {
+      this.tab('简介', false)
+      this.tab('评论  ' + count(this.social.total), true)
+    }.width('100%').padding({ left: 18 })
+    Divider().color($r('app.color.subtle'))
+    Stack() {
+      Recommendations({ data: this.suggestions, bvid: this.video.bvid, open: (id: string) => this.visit(id),
+        intro: () => { this.intro() } }).visibility(this.social.showComments ? Visibility.None : Visibility.Visible)
+      Discussion({ model: this.social }).visibility(this.social.showComments ? Visibility.Visible : Visibility.None)
+    }.width('100%').layoutWeight(1)
+  }
+
   build() {
     Stack() {
       Column() {
@@ -687,101 +824,13 @@ export struct WatchPage {
         this.screen()
         if (!this.fullscreen) {
           Column() {
-            this.timeBar()
-            this.options()
-          }.backgroundColor('#151620').attributeModifier(new HuiSurface(HuiMaterial.batchBar(this.ui.immersive, this.ui)))
-          if (this.video.parts[this.part]?.epId) {
-            Scroll() {
-              Column({ space: 12 }) {
-                Text(this.video.title).fontSize(19).fontWeight(FontWeight.Bold).fontColor($r('app.color.ink'))
-                Text(this.video.parts[this.part].part + ' · 选集').fontColor(this.ui.accent).maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis }).height(44)
-                  .onClick(() => { this.panel = '选集'; })
-                Row({ space: 10 }) {
-                  HuiButton({ theme: this.ui, label: MODES[this.plan.mode],
-                    compact: true, variant: AppButtonVariant.ACCENT_SOFT, onTap: () => { this.panel = '播放设置'; } })
-                  HuiButton({ theme: this.ui, label: this.skip ? '跳过片头片尾 · 开' : '跳过片头片尾 · 关',
-                    compact: true, variant: this.skip ? AppButtonVariant.ACCENT_SOFT : AppButtonVariant.SECONDARY, onTap: () => {
-                      this.skip = !this.skip;
-                      this.recent.setSetting(this.uid, 'skip', this.skip);
-                    } })
-                }
-                if (this.skip && !this.video.parts[this.part].skip?.op?.end && !this.video.parts[this.part].skip?.ed?.end) {
-                  Text('本集暂无片头片尾标记').fontSize(12).fontColor($r('app.color.secondary'))
-                }
-                this.links()
-                Text(this.video.description).fontSize(14).fontColor($r('app.color.ink')).lineHeight(22)
-              }.width('100%').alignItems(HorizontalAlign.Start).padding(16)
-            }.layoutWeight(1).align(Alignment.Top)
-          } else {
-            Row({ space: 24 }) {
-              Text('简介').fontSize(16).fontWeight(FontWeight.Bold).height(44)
-                .fontColor(this.social.showComments || this.relatedTab ? $r('app.color.secondary') : this.ui.accent).onClick(() => { this.relatedTab = false; this.social.showComments = false; })
-              Text('评论  ' + count(this.social.total)).fontSize(16).height(44).fontWeight(FontWeight.Bold)
-                .fontColor(this.social.showComments ? this.ui.accent : $r('app.color.secondary')).onClick(() => { this.relatedTab = false; this.social.enterComments(); })
-              Text('相关推荐').fontSize(16).fontWeight(FontWeight.Bold).height(44)
-                .fontColor(this.relatedTab ? this.ui.accent : $r('app.color.secondary')).onClick(() => {
-                  this.social.showComments = false;
-                  this.relatedTab = true;
-                })
-            }.width('100%').padding({ left: 16 })
-            Divider().color($r('app.color.subtle'))
-            if (this.relatedTab) {
-              Recommendations({ data: this.suggestions, bvid: this.video.bvid,
-                open: (id: string) => this.visit(id) }).layoutWeight(1)
-            } else if (this.social.showComments) {
-              Discussion({ model: this.social }).layoutWeight(1)
+            this.danmakuBar()
+            if (this.video.seasonId) {
+              this.seriesInfo()
             } else {
-              Scroll() {
-                Column({ space: 12 }) {
-                  Text(this.video.title).fontSize(19).fontWeight(FontWeight.Bold).lineHeight(28).fontColor($r('app.color.ink'))
-                  Text(count(this.video.views) + ' 播放    ' + count(this.video.comments) + ' 弹幕')
-                    .fontSize(13).fontColor($r('app.color.secondary'))
-                  Row({ space: 8 }) {
-                    CountAction({ label: this.social.liked ? '取消点赞' : '点赞', count: count(this.social.likes),
-                      symbol: this.social.liked ? $r('sys.symbol.hand_thumbsup_fill') : $r('sys.symbol.hand_thumbsup'),
-                      active: this.social.liked, run: () => this.social.toggleLike() }).layoutWeight(1)
-                    CountAction({ label: this.social.donated ? '已投币' : '投币', count: count(this.social.coins),
-                      symbol: $r('sys.symbol.coins'), marked: this.social.donated > 0, active: this.social.donated > 0,
-                      run: () => this.social.openCoin() }).layoutWeight(1)
-                    CountAction({ label: this.social.favorite ? '管理收藏' : '收藏', count: count(this.social.favorites),
-                      symbol: this.social.favorite ? $r('sys.symbol.star_fill') : $r('sys.symbol.star'),
-                      active: this.social.favorite, run: () => this.social.openFolders() }).layoutWeight(1)
-                  }.width('100%').enabled(!this.social.writing)
-                  this.links()
-                  if (this.uid && !this.social.ready && !this.social.checking) {
-                    RetryAction({ message: '互动状态加载失败', run: () => this.social.check() })
-                  }
-                  if (this.status && this.showDanmaku) {
-                    if (this.barrage.failed) {
-                      RetryAction({ message: this.status, label: '重试弹幕', run: () => { this.status = ''; this.barrage.reset(); } })
-                    } else {
-                      Text(this.status).fontSize(12).fontColor($r('app.color.secondary'))
-                    }
-                  }
-                  if (this.video.parts.length > 1) {
-                    Row() {
-                      Text('P' + (this.part + 1) + '  ' + this.video.parts[this.part].part).layoutWeight(1)
-                        .fontSize(14).fontColor(this.ui.accent).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
-                      Text('共 ' + this.video.parts.length + ' 集').fontColor($r('app.color.secondary')).fontSize(13)
-                    }.width('100%').backgroundColor(this.ui.tint).borderRadius(12).padding(12)
-                      .onClick(() => { this.panel = '选集'; })
-                  }
-                  Row({ space: 10 }) {
-                    Image(this.video.avatar).width(36).height(36).borderRadius(18)
-                      .onClick(() => this.author(String(this.video.creator), this.video.author))
-                    Text(this.video.author).height(42).onClick(() => this.author(String(this.video.creator), this.video.author)).fontSize(15).fontColor(this.ui.accent).fontWeight(FontWeight.Medium)
-                      .layoutWeight(1).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
-                    if (this.uid !== String(this.video.creator)) {
-                      HuiButton({ theme: this.ui, label: this.social.followed ? '已关注' : '关注',
-                        compact: true, variant: this.social.followed ? AppButtonVariant.SECONDARY : AppButtonVariant.PRIMARY,
-                        disabled: this.social.writing, immersive: this.ui.immersive, onTap: () => this.social.follow() })
-                    }
-                  }
-                  Text(this.video.description).fontColor($r('app.color.ink')).fontSize(14).lineHeight(22)
-                }.width('100%').padding(16).alignItems(HorizontalAlign.Start)
-              }.layoutWeight(1).align(Alignment.Top)
+              this.videoInfo()
             }
-          }
+          }.width('100%').constraintSize({ maxWidth: this.widthVp }).layoutWeight(1)
         }
       }.width('100%').height('100%').backgroundColor(this.fullscreen ? Color.Black : $r('app.color.start'))
       if (this.panel === '评论图片') {
@@ -792,7 +841,7 @@ export struct WatchPage {
         initialSize: this.panelHeight(), showClose: false, locked: this.panelLocked(),
         onDismiss: () => { this.panel = ''; } }) {
         Column() {
-          if (this.panel === '视频合集' || this.panel === '视频章节' || this.panel === '画质' || this.panel === '选集') {
+          if (this.panel === '倍速' || this.panel === '视频合集' || this.panel === '视频章节' || this.panel === '画质' || this.panel === '选集') {
             this.picker()
           } else if (this.panel === '字幕与画面') {
             CaptionSheet({ captions: this.captions, look: this.look,
