@@ -1,4 +1,4 @@
-import { HuiTheme, HuiButton } from '@yostar/harmony-ui';
+import { HuiTheme, HuiButton, HuiTextInput, HuiEmptyState, HuiCard, HuiSettingRow } from '@yostar/harmony-ui';
 import { IconAction } from '../ui/Appearance';
 import { KeyboardAvoidMode } from '@kit.ArkUI';
 import { Inbox } from './Inbox';
@@ -44,23 +44,22 @@ export struct MessagePage {
   }
   @Builder
   menu() {
-    Column() {
+    HuiCard({ theme: this.ui }) {
       ForEach(this.model.counts, (value: number, index: number) => {
         if (index) { Divider().color($r('app.color.subtle')).width('90%') }
-        Row({ space: 12 }) {
-          SymbolGlyph(this.symbols[index]).fontSize(22).fontColor([this.ui.accent])
-          Text(CATEGORIES[index]).fontColor($r('app.color.ink')).fontSize(16).layoutWeight(1)
+        HuiSettingRow({ title: CATEGORIES[index], icon: this.symbols[index], accent: this.ui.accent,
+          clickable: true, onAction: () => {
+            if (!this.model.uid) { this.login(); }
+            else { this.model.enter(index); }
+          } }) {
           this.badge(value)
-          SymbolGlyph($r('sys.symbol.chevron_right')).fontSize(14).fontColor([$r('app.color.secondary')])
-        }.width('100%').height(68).padding({ left: 14, right: 16 }).onClick(() => {
-          if (!this.model.uid) { this.login(); }
-          else { this.model.enter(index); }
-        })
+          SymbolGlyph($r('sys.symbol.chevron_right')).fontSize(14).fontColor([$r('app.color.secondary')]).margin({ left: 12 })
+        }
       }, (value: number, index: number) => String(index) + '-' + value)
-    }.width('100%').backgroundColor($r('app.color.surface')).borderRadius(16)
+    }
     if (!this.model.uid) {
       Text('登录后查看通知和私信').fontColor($r('app.color.secondary')).fontSize(14).margin({ top: 20 })
-      HuiButton({ theme: this.ui, label: '登录', onTap: this.login })
+      HuiButton({ theme: this.ui, label: '登录', immersive: this.ui.immersive, onTap: this.login })
     }
   }
 
@@ -120,7 +119,7 @@ export struct MessagePage {
         Text(this.model.error ? this.model.error + ' · 重试' : this.model.peer ? '查看更早消息' : '加载更多')
           .fontColor(this.ui.accent).fontSize(14).height(42).onClick(() => this.model.load(this.model.error ? this.model.failedMore : !!this.model.next))
       } else if (!this.model.rows.length) {
-        Text('暂无消息').fontColor($r('app.color.secondary')).fontSize(14).height(60)
+        HuiEmptyState({ message: '暂无消息' }).height(60)
       }
     }.width('100%').justifyContent(FlexAlign.Center)
   }
@@ -152,10 +151,10 @@ export struct MessagePage {
         if (this.model.peer) {
           if (this.model.sentError) { Text(this.model.sentError).fontSize(13).fontColor(this.ui.accent) }
           Row({ space: 10 }) {
-            TextInput({ text: this.model.draft, placeholder: '发私信给 ' + this.model.name })
-              .layoutWeight(1).height(44).fontSize(15).backgroundColor($r('app.color.surface')).maxLength(500)
-              .onEditChange((editing: boolean) => { if (editing) { this.model.scroll(true); } })
-              .enabled(!this.model.sending).onChange((text: string) => { this.model.draft = text; })
+            HuiTextInput({ theme: this.ui, text: this.model.draft, placeholder: '发私信给 ' + this.model.name,
+              limit: 500, useImmersiveMaterial: true, disabled: this.model.sending,
+              onEditChange: (editing: boolean) => { if (editing) { this.model.scroll(true); } },
+              onChange: (text: string) => { this.model.draft = text; } }).layoutWeight(1)
             IconAction({ label: '发送', symbol: $r('sys.symbol.paperplane_fill'), busy: this.model.sending,
               disabled: !!this.model.sentError || this.model.busy || !this.model.draft.trim(), run: () => { this.getUIContext().getFocusController().clearFocus(); this.model.send(); } })
           }.width('100%').margin({ bottom: 10 })

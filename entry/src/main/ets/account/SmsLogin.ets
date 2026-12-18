@@ -1,4 +1,4 @@
-import { HuiTheme } from '@yostar/harmony-ui';
+import { HuiTheme, HuiButton, AppButtonVariant } from '@yostar/harmony-ui';
 import { webview } from '@kit.ArkWeb';
 import { Accounts } from './Accounts';
 import { AGENT } from '../data/Transport';
@@ -21,9 +21,8 @@ export struct SmsLogin {
       } else {
         PassportView({ accounts: this.accounts, mobile: false }).layoutWeight(1)
       }
-      Button(this.mobile ? '使用网页版登录（支持续期检查）' : '改用移动版（到期需重新登录）')
-        .height(44).fontSize(13).fontColor($r('app.color.secondary')).backgroundColor(Color.Transparent)
-        .enabled(!this.accounts.busy).onClick(() => { this.mobile = !this.mobile; })
+      HuiButton({ theme: this.ui, label: this.mobile ? '使用网页版登录（支持续期检查）' : '改用移动版（到期需重新登录）',
+        variant: AppButtonVariant.MUTED_TEXT, disabled: this.accounts.busy, onTap: () => { this.mobile = !this.mobile; } })
     }.width('100%')
   }
 }
@@ -155,10 +154,11 @@ struct PassportView {
         .fontSize(13).fontColor($r('app.color.secondary')).width('100%')
       if (this.error) {
         Text('登录页面加载失败，请检查网络后重试').fontSize(14).margin({ top: 40 })
-        Button('重新加载').backgroundColor(this.ui.fill).onClick(() => {
+        HuiButton({ theme: this.ui, label: '重新加载',
+          immersive: this.ui.immersive, onTap: () => {
           this.error = false;
           this.loading = true;
-        })
+        } })
       } else {
         Stack() {
           Web({ src: this.mobile ? MOBILE : LOGIN, controller: this.controller, incognitoMode: true })
@@ -190,8 +190,8 @@ struct PassportView {
                 Text(this.continuing ? '若仍未完成，可先登录，之后扫码开启自动续期。' :
                   '正在等待官方页面跳转。若未自动跳转，可继续验证。')
                   .fontSize(14).fontColor($r('app.color.secondary')).textAlign(TextAlign.Center)
-                Button(this.continuing ? '先登录，暂不开启续期' : '继续验证登录')
-                  .backgroundColor(this.ui.fill).onClick(() => this.continueLogin())
+                HuiButton({ theme: this.ui, label: this.continuing ? '先登录，暂不开启续期' : '继续验证登录',
+                  immersive: this.ui.immersive, onTap: () => this.continueLogin() })
               }
             }.padding(16).width('100%').height('100%').backgroundColor($r('app.color.surface'))
               .justifyContent(FlexAlign.Center)

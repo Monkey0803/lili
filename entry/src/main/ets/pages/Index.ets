@@ -1,10 +1,10 @@
 import { window } from '@kit.ArkUI';
 import { HdsNavigation, HdsNavDestination, HdsTabs, HdsTabsController, HdsAnimationMode } from '@kit.UIDesignKit';
-import { huiAvoidAreas, huiInsetsPx } from '@yostar/harmony-ui';
 import { bottomItem, FloatingTabs } from '../ui/NavigationStyle';
 import { ScrollNavigation } from '../ui/ScrollNavigation';
-import { HuiTheme, HuiSearch } from '@yostar/harmony-ui';
-import { IconAction, appearance, materialEnabled } from '../ui/Appearance';
+import { huiAvoidAreas, huiInsetsPx, HuiButton, HuiTheme, HuiSearch,
+  HuiMaterialCapability, HuiMaterial, HuiSurface, HuiChoiceChip, HuiEmptyState } from '@yostar/harmony-ui';
+import { IconAction, appearance } from '../ui/Appearance';
 import { Toast } from '@monkey0803/toast-kit';
 import { Updates } from '../series/Updates';
 import { Season, toVideo } from '../series/Series';
@@ -130,7 +130,7 @@ struct Index {
       this.recent.init(context);
       this.blue = this.recent.blueTheme();
     }
-    this.ui = appearance(this.blue, materialEnabled());
+    this.ui = appearance(this.blue, HuiMaterialCapability.refreshMaterialState());
     this.accounts.removed = (uid: string) => this.recent.clear(uid);
     this.accounts.changed = () => {
       this.updates.bind(this.accounts.current, this.recent);
@@ -170,7 +170,7 @@ struct Index {
     clearTimeout(this.restoreTimer);
   }
   onPageShow(): void {
-    const glass = materialEnabled();
+    const glass = HuiMaterialCapability.refreshMaterialState();
     if (this.ui.immersive !== glass) { this.ui = appearance(this.blue, glass); }
     this.active = true;
     this.updates.check();
@@ -407,11 +407,8 @@ struct Index {
           List({ space: 8, initialIndex: this.feed.channel, scroller: this.channels }) {
             ForEach(CHANNELS, (item: Channel, index: number) => {
               ListItem() {
-                Text(item.name).fontSize(14).fontWeight(FontWeight.Medium).height(32)
-                  .padding({ left: 14, right: 14 }).borderRadius(16)
-                  .fontColor(this.feed.channel === index ? this.ui.accent : $r('app.color.ink'))
-                  .backgroundColor(this.feed.channel === index ? this.ui.tint : $r('app.color.subtle'))
-                  .onClick(() => this.switchTo(FeedTab.Channel, index))
+                HuiChoiceChip({ theme: this.ui, compact: true, label: item.name, selected: this.feed.channel === index,
+                  onPick: () => this.switchTo(FeedTab.Channel, index) })
               }
             })
           }.layoutWeight(1).height(40).listDirection(Axis.Horizontal).scrollBar(BarState.Off)
@@ -421,12 +418,11 @@ struct Index {
           run: () => { this.expanded = !this.expanded; } })
       }.width('100%')
       if (this.expanded) {
-        GridRow({ columns: 5, gutter: 6 }) {
+        GridRow({ columns: 4, gutter: 8 }) {
           ForEach(CHANNELS, (item: Channel, index: number) => {
             GridCol() {
-              Text(item.name).width('100%').height(34).textAlign(TextAlign.Center).fontSize(14)
-                .fontColor(this.feed.channel === index ? this.ui.accent : $r('app.color.ink')).backgroundColor($r('app.color.subtle')).borderRadius(9)
-                .onClick(() => this.switchTo(FeedTab.Channel, index))
+              HuiChoiceChip({ theme: this.ui, label: item.name, selected: this.feed.channel === index, block: true,
+                onPick: () => this.switchTo(FeedTab.Channel, index) })
             }
           })
         }.padding({ top: 6, bottom: 8 })
@@ -497,7 +493,7 @@ struct Index {
       if (!this.initialized || $$.model.busy) {
         LoadingProgress().width(38).height(38).color(this.ui.accent).hitTestBehavior(HitTestMode.None)
       } else {
-        Text($$.model.query ? '没有找到相关结果' : '暂无视频，下拉刷新').fontSize(14).fontColor($r('app.color.secondary'))
+        HuiEmptyState({ message: $$.model.query ? '没有找到相关结果' : '暂无视频，下拉刷新' })
           .hitTestBehavior(HitTestMode.None)
       }
     }
@@ -522,6 +518,7 @@ struct Index {
               SymbolGlyph($r('sys.symbol.magnifyingglass')).fontSize(18).fontColor([this.ui.accent])
               Text('搜索视频、用户').fontSize(15).fontColor($r('app.color.secondary'))
             }.layoutWeight(1).height(40).borderRadius(20).padding({ left: 14 }).backgroundColor($r('app.color.subtle'))
+              .attributeModifier(new HuiSurface(HuiMaterial.glassInteractive(this.ui.immersive, this.ui)))
               .accessibilityGroup(true).accessibilityRole(AccessibilityRoleType.BUTTON)
               .onClick(() => { this.discover(''); this.push('search'); })
           }.width('100%').padding({ top: 6, bottom: 6 })
@@ -683,9 +680,11 @@ struct Index {
       if (this.accounts.expired && this.route() !== 'accounts') {
         Row({ space: 8 }) {
           Text('登录已失效').fontColor(Color.White).fontSize(15).layoutWeight(1)
-          Button('重新登录').backgroundColor(this.ui.fill).height(36).fontSize(14).onClick(() => this.openLogin())
+          HuiButton({ theme: this.ui, label: '重新登录',
+            compact: true, onTap: () => this.openLogin() })
           Text('稍后').fontColor(Color.White).height(40).onClick(() => { this.accounts.expired = false; })
         }.padding(12).width('94%').borderRadius(16).backgroundColor('#30313D')
+          .attributeModifier(new HuiSurface(HuiMaterial.overlay(this.ui.immersive, this.ui)))
           .position({ x: '3%', y: 12 })
       }
       if (this.loadingId) {

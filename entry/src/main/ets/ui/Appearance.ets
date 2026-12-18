@@ -1,13 +1,4 @@
-import { uiMaterial } from '@kit.ArkUI';
-import { deviceInfo } from '@kit.BasicServicesKit';
-import { HuiMaterialCapability, HuiTheme, HuiMaterial, HuiSurface, HuiIconButton } from '@yostar/harmony-ui';
-
-// 系统设置可能在应用退到后台时改变。
-export function materialEnabled(): boolean {
-  if (!deviceInfo.apiAvailable('26.0.0') || !HuiMaterialCapability.glassSupported()) { return false; }
-  try { return uiMaterial.getMaterialInfo().state !== uiMaterial.MaterialState.DISABLE; }
-  catch (_) { return false; }
-}
+import { HuiTheme, HuiToggle, HuiIconButton } from '@yostar/harmony-ui';
 
 export function appearance(blue: boolean, glass: boolean): HuiTheme {
   return new HuiTheme(blue ? $r('app.color.blue') : $r('app.color.rose'),
@@ -25,6 +16,7 @@ export struct IconAction {
   @Consume ui: HuiTheme;
   @Prop label: string;
   @Prop symbol: Resource;
+  @Prop glass: boolean = true;
   @Prop overVideo: boolean = false;
   @Prop disabled: boolean = false;
   @Prop busy: boolean = false;
@@ -32,7 +24,7 @@ export struct IconAction {
 
   build() {
     HuiIconButton({ theme: this.ui, label: this.busy ? '发送中' : this.label,
-      disabled: this.disabled || this.busy, glass: false, onTap: this.run }) {
+      disabled: this.disabled || this.busy, glass: this.glass && !this.overVideo && this.ui.immersive, onTap: this.run }) {
       if (this.busy) {
         LoadingProgress().width(20).height(20).color(this.ui.accent)
       } else {
@@ -83,7 +75,6 @@ export struct ColorChoice {
   }
 }
 
-// API 26 上 HuiToggle 会在一次触摸中连续回报新旧值。保留原生开关，复用主题和系统材质。
 @Component
 export struct SwitchControl {
   @Consume ui: HuiTheme;
@@ -92,12 +83,7 @@ export struct SwitchControl {
   change: (value: boolean) => void = () => {};
 
   build() {
-    Toggle({ type: ToggleType.Switch, isOn: this.checked })
-      .selectedColor(this.ui.fill)
-      .attributeModifier(new HuiSurface(HuiMaterial.toggle(this.ui.immersive)))
-      .accessibilityText(this.label)
-      .onChange((value: boolean) => {
-        if (value !== this.checked) { this.change(value); }
-      })
+    HuiToggle({ theme: this.ui, isOn: this.checked, accessibilityLabel: this.label,
+      config: { immersive: this.ui.immersive }, onChange: this.change })
   }
 }

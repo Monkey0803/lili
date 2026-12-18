@@ -1,4 +1,4 @@
-import { HuiSurface, HuiMaterial, HuiTheme, HuiSlider } from '@yostar/harmony-ui';
+import { HuiSurface, HuiMaterial, HuiTheme, HuiSlider, HuiChoiceChip } from '@yostar/harmony-ui';
 import { ColorChoice, panelMotion, IconAction } from '../ui/Appearance';
 import { fileIo, picker } from '@kit.CoreFileKit';
 import { Captions, CaptionStyle, parseLocal, RATIOS, TINTS, Track } from './Captions';
@@ -64,9 +64,8 @@ export struct CaptionSheet {
 
   @Builder
   choice(title: string, selected: () => boolean, action: () => void) {
-    Text(title).fontSize(14).fontColor(selected() ? this.ui.accent : $r('app.color.ink')).height(32)
-      .backgroundColor(selected() ? this.ui.tint : $r('app.color.subtle')).borderRadius(10)
-      .padding({ left: 9, right: 9 }).margin({ right: 6, bottom: 6 }).onClick(action)
+    HuiChoiceChip({ theme: this.ui, compact: true, label: title, selected: selected(), onPick: action })
+      .margin({ right: 6, bottom: 6 })
   }
 
   @Builder
@@ -109,7 +108,7 @@ export struct CaptionSheet {
           if (!this.defaultsOnly) {
             Text('导入字幕').fontColor(this.ui.accent).height(42).fontSize(14).enabled(!this.picking).onClick(() => this.pick())
           }
-          IconAction({ label: '完成', symbol: $r('sys.symbol.checkmark'), run: () => { this.panel = ''; } })
+          IconAction({ glass: false, label: '完成', symbol: $r('sys.symbol.checkmark'), run: () => { this.panel = ''; } })
         }.width('100%')
         Scroll() {
           Column({ space: 6 }) {
@@ -186,7 +185,7 @@ export struct CaptionSheet {
               }.width('100%')
               ForEach(this.captions.tracks, (t: Track) => {
                 if (t.local) {
-                  IconAction({ label: '移除 ' + t.label, symbol: $r('sys.symbol.trash'), run: () => this.remove(t) })
+                  IconAction({ glass: false, label: '移除 ' + t.label, symbol: $r('sys.symbol.trash'), run: () => this.remove(t) })
                 }
               }, (t: Track) => t.id)
             }

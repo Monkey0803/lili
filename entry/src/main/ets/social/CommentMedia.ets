@@ -1,10 +1,11 @@
 import { KeyboardAvoidMode } from '@kit.ArkUI';
 import { IconAction } from '../ui/Appearance';
-import { HuiTheme } from '@yostar/harmony-ui';
+import { HuiTheme, HuiTextArea } from '@yostar/harmony-ui';
 import { fileIo, picker } from '@kit.CoreFileKit';
 import { image } from '@kit.ImageKit';
 import { Community } from './Community';
 
+const COMMENT_LIMIT: number = 1000;
 const LIMIT: number = 3;
 const ICONS: string[] = ['[doge]', '[笑哭]', '[吃瓜]', '[打call]', '[喜欢]', '[星星眼]', '[妙啊]', '[捂脸]', '[委屈]', '[点赞]', '😂', '❤️', '👍', '🎉'];
 
@@ -69,7 +70,7 @@ export struct CommentEditor {
 
   private insert(icon: string): void {
     const text = this.model.draft;
-    if (text.length + icon.length > 1000) { this.model.toast('评论已达长度上限'); return; }
+    if (text.length + icon.length > COMMENT_LIMIT) { this.model.toast('评论已达长度上限'); return; }
     const i = this.caret < 0 ? text.length : Math.min(this.caret, text.length);
     this.model.draft = text.slice(0, i) + icon + text.slice(i);
     this.caret = i + icon.length;
@@ -78,10 +79,9 @@ export struct CommentEditor {
 
   build() {
     Column({ space: 6 }) {
-      TextArea({ text: this.model.draft, placeholder: '写下你的想法', controller: this.controller })
-        .height(80).fontSize(15).backgroundColor($r('app.color.subtle')).maxLength(1000)
-        .onTextSelectionChange((start: number, end: number) => { this.caret = end; })
-        .onChange((text: string) => { this.model.draft = text; })
+      HuiTextArea({ theme: this.ui, text: this.model.draft, placeholder: '写下你的想法', controller: this.controller,
+        limit: COMMENT_LIMIT, useImmersiveMaterial: false, onSelectionChange: (start: number, end: number) => { this.caret = end; },
+        onChange: (text: string) => { this.model.draft = text; } }).height(80)
       if (this.model.attachments.length) {
         Row({ space: 10 }) {
           ForEach(this.model.attachments, (uri: string) => {
@@ -95,16 +95,16 @@ export struct CommentEditor {
         }.width('100%')
       }
       Row({ space: 20 }) {
-        IconAction({ label: this.icons ? '收起表情' : '表情',
+        IconAction({ glass: false, label: this.icons ? '收起表情' : '表情',
           symbol: this.icons ? $r('sys.symbol.face_smiling_fill') : $r('sys.symbol.face_smiling'),
           run: () => { this.icons = !this.icons; } })
-        IconAction({ label: '添加图片', symbol: $r('sys.symbol.picture'),
+        IconAction({ glass: false, label: '添加图片', symbol: $r('sys.symbol.picture'),
           disabled: this.model.attachments.length >= LIMIT, run: () => this.pick() })
         if (this.model.attachments.length) {
           Text(this.model.attachments.length + '/' + LIMIT).fontSize(13).fontColor($r('app.color.secondary'))
         }
         Blank()
-        Text(this.model.draft.length + '/1000').fontColor($r('app.color.secondary')).fontSize(12)
+        Text(this.model.draft.length + '/' + COMMENT_LIMIT).fontColor($r('app.color.secondary')).fontSize(12)
       }.width('100%')
       if (this.icons) {
         Scroll() {

@@ -1,4 +1,5 @@
-import { HuiTheme, HuiSelect, AppSelectOption } from '@yostar/harmony-ui';
+import { SegmentButtonV2Items, SegmentButtonV2ItemOptions } from '@kit.ArkUI';
+import { HuiTheme, HuiSelect, AppSelectOption, huiConfirmDialog, HuiSegmentButton } from '@yostar/harmony-ui';
 import { IconAction } from '../ui/Appearance';
 import { Discovery } from './Discovery';
 import { Feed } from '../data/Feed';
@@ -12,11 +13,9 @@ export struct SearchPanel {
   submit: (word: string) => void = () => {};
 
   private clear(): void {
-    this.getUIContext().showAlertDialog({
-      title: '清空搜索历史？', message: '只会删除当前身份在本机的搜索词。',
-      primaryButton: { value: '取消', action: () => {} },
-      secondaryButton: { value: '清空', action: () => this.model.remove('') }
-    });
+    huiConfirmDialog(this.getUIContext(), this.ui, '清空搜索历史？',
+      '只会删除当前身份在本机的搜索词。',
+      '取消', '清空', () => this.model.remove(''));
   }
 
   @Builder
@@ -82,6 +81,8 @@ export struct SearchPanel {
 @Component
 export struct SearchFilters {
   @Consume ui: HuiTheme;
+  private categories: SegmentButtonV2Items = new SegmentButtonV2Items(
+    TYPES.map((text: string): SegmentButtonV2ItemOptions => { return { text: text }; }));
   @State expanded: boolean = false;
   @ObjectLink feed: Feed;
   apply: (filters: Query) => void = () => {};
@@ -97,11 +98,11 @@ export struct SearchFilters {
   build() {
     Column({ space: 6 }) {
       Row() {
-        ForEach(TYPES, (label: string, index: number) => {
-          Text(label).fontSize(15).height(38).fontWeight(FontWeight.Medium).textAlign(TextAlign.Center)
-            .fontColor(this.feed.filters.kind === index ? this.ui.accent : $r('app.color.ink')).layoutWeight(1)
-            .onClick(() => { if (index !== this.feed.filters.kind) { this.apply(new Query(index)); } })
-        })
+        HuiSegmentButton({ theme: this.ui, items: this.categories, selectedIndex: this.feed.filters.kind,
+          config: { compact: true, immersive: this.ui.immersive, inMaterialScope: true },
+          onSelectedIndexChange: (index: number) => {
+            if (index !== this.feed.filters.kind) { this.apply(new Query(index)); }
+          } }).layoutWeight(1)
         if (this.feed.filters.orders().length) {
           IconAction({ label: this.expanded ? '收起筛选' : '筛选',
             symbol: $r('sys.symbol.slider_horizontal_2'), run: () => { this.expanded = !this.expanded; } })

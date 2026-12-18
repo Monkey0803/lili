@@ -1,4 +1,4 @@
-import { HuiTheme } from '@yostar/harmony-ui';
+import { HuiTheme, HuiButton, AppButtonVariant, HuiEmptyState, HuiChoiceChip } from '@yostar/harmony-ui';
 import { IconAction } from '../ui/Appearance';
 import { Updates } from './Updates';
 import { Recent } from '../personal/Recent';
@@ -160,10 +160,8 @@ export struct SeriesPage {
     Scroll() {
       Row({ space: 14 }) {
         ForEach(labels, (label: string, i: number) => {
-          Text(label).fontSize(categories ? 16 : 14).height(38)
-            .fontWeight((categories ? this.kind : this.order) === i ? FontWeight.Bold : FontWeight.Regular)
-            .fontColor((categories ? this.kind : this.order) === i ? this.ui.accent : $r('app.color.secondary'))
-            .onClick(() => this.reset(categories ? i : this.kind, categories ? this.order : i))
+          HuiChoiceChip({ theme: this.ui, label: label, compact: true, selected: (categories ? this.kind : this.order) === i,
+            onPick: () => this.reset(categories ? i : this.kind, categories ? this.order : i) })
         })
       }
     }.scrollable(ScrollDirection.Horizontal).scrollBar(BarState.Off).width('100%').align(Alignment.Start)
@@ -188,7 +186,8 @@ export struct SeriesPage {
     this.filters(CATEGORIES, true)
     if (this.kind < 6) { this.filters(ORDERS, false) }
     if (this.kind >= 6 && !this.uid) {
-      Button('登录查看' + CATEGORIES[this.kind]).backgroundColor(this.ui.fill).margin(30).onClick(this.login)
+      HuiButton({ theme: this.ui, label: '登录查看' + CATEGORIES[this.kind],
+        immersive: this.ui.immersive, onTap: this.login }).margin(30)
     } else {
       Grid(this.grid) {
         ForEach(this.items, (p: Poster) => {
@@ -214,7 +213,7 @@ export struct SeriesPage {
           if (state !== ScrollState.Idle) { this.scroll(delta, this.grid.currentOffset()?.yOffset ?? 0); }
         })
         .onReachEnd(() => { if (!this.error) { this.next(); } })
-      if (!this.busy && !this.error && !this.items.length) { Text('暂无内容').fontColor($r('app.color.secondary')).margin(18) }
+      if (!this.busy && !this.error && !this.items.length) { HuiEmptyState({ message: '暂无内容' }).margin(18) }
     }
   }
 
@@ -229,10 +228,10 @@ export struct SeriesPage {
               Text(v.title).fontSize(19).fontWeight(FontWeight.Bold).fontColor($r('app.color.ink'))
               Text((s.styles ?? []).join(' · ')).fontSize(13).fontColor($r('app.color.secondary')).maxLines(2)
               Text(count(v.views) + ' 播放').fontSize(13).fontColor($r('app.color.secondary'))
-              Button(this.writing ? '处理中…' : (this.followed ? '已' : '') +
-                (s.type === 1 || s.type === 4 ? '追番' : '追剧'))
-                .height(34).fontSize(14).backgroundColor(this.followed ? $r('app.color.subtle') : this.ui.fill)
-                .fontColor(this.followed ? $r('app.color.secondary') : Color.White).enabled(!this.writing).onClick(() => this.toggle())
+              HuiButton({ theme: this.ui, compact: true,
+                label: this.writing ? '处理中…' : (this.followed ? '已' : '') + (s.type === 1 || s.type === 4 ? '追番' : '追剧'),
+                variant: this.followed ? AppButtonVariant.SECONDARY : AppButtonVariant.PRIMARY,
+                disabled: this.writing, immersive: this.ui.immersive, onTap: () => this.toggle() })
             }.layoutWeight(1).alignItems(HorizontalAlign.Start)
           }.width('100%')
           if (this.notice) { Text(this.notice + ' · 刷新').fontColor(this.ui.accent).onClick(() => this.changed()) }

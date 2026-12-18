@@ -1,4 +1,4 @@
-import { HuiSurface, HuiMaterial, HuiTheme, HuiSlider } from '@yostar/harmony-ui';
+import { HuiSurface, HuiMaterial, HuiTheme, HuiSlider, HuiButton, HuiTextInput } from '@yostar/harmony-ui';
 import { ColorChoice, panelMotion, IconAction, SwitchControl } from '../ui/Appearance';
 import { COLORS, Composer, DanmakuStyle } from './Danmaku';
 import { timeLabel } from '../data/Bili';
@@ -66,10 +66,9 @@ export struct DanmakuSheet {
       Text('重置显示').fontColor(this.ui.accent).height(36).fontSize(13).onClick(this.reset)
     }.width('100%')
     Row({ space: 8 }) {
-      TextInput({ text: this.keyword, placeholder: '输入关键词，忽略英文大小写' }).height(38)
-        .fontSize(14).layoutWeight(1).maxLength(30)
-        .onChange((s: string) => { this.keyword = s; this.warning = ''; }).onSubmit(() => this.add())
-      IconAction({ label: '添加屏蔽词', symbol: $r('sys.symbol.plus'), disabled: !this.keyword.trim(), run: () => this.add() })
+      HuiTextInput({ theme: this.ui, text: this.keyword, placeholder: '输入关键词，忽略英文大小写', limit: 30,
+        onChange: (s: string) => { this.keyword = s; this.warning = ''; }, onSubmit: () => this.add() }).layoutWeight(1)
+      IconAction({ glass: false, label: '添加屏蔽词', symbol: $r('sys.symbol.plus'), disabled: !this.keyword.trim(), run: () => this.add() })
     }.width('100%')
     if (this.warning) { Text(this.warning).fontColor(this.ui.accent).fontSize(13) }
     Flex({ wrap: FlexWrap.Wrap }) {
@@ -89,9 +88,8 @@ export struct DanmakuSheet {
 
   @Builder
   compose() {
-    TextInput({ text: this.composer.draft, placeholder: '在 ' + timeLabel(this.composer.at / 1000) + ' 发送弹幕' })
-      .height(42).fontSize(15).maxLength(100).enabled(!this.composer.busy)
-      .onChange((s: string) => { this.composer.draft = s; this.composer.error = ''; })
+    HuiTextInput({ theme: this.ui, text: this.composer.draft, placeholder: '在 ' + timeLabel(this.composer.at / 1000) + ' 发送弹幕',
+      limit: 100, disabled: this.composer.busy, onChange: (s: string) => { this.composer.draft = s; this.composer.error = ''; } })
     Text(this.composer.draft || '弹幕预览').fontColor(this.model.color).fontSize(this.model.small ? 14 : 18)
       .fontWeight(FontWeight.Bold).backgroundColor('#202431').height(48).width('100%').borderRadius(10)
       .maxLines(1).padding({ left: 12, right: 12 }).textOverflow({ overflow: TextOverflow.Ellipsis })
@@ -110,11 +108,11 @@ export struct DanmakuSheet {
       Blank()
       Text(timeLabel(this.composer.at / 1000)).fontColor($r('app.color.secondary')).fontSize(13)
       if (this.uid) {
-        IconAction({ label: '发送', symbol: $r('sys.symbol.paperplane_fill'), busy: this.composer.busy,
+        IconAction({ glass: false, label: '发送', symbol: $r('sys.symbol.paperplane_fill'), busy: this.composer.busy,
               disabled: !this.composer.draft.trim(), run: () => this.send() })
       } else {
-        Button('去登录').backgroundColor(this.ui.fill).height(36).fontSize(14)
-          .onClick(() => { this.panel = ''; this.login(); })
+        HuiButton({ theme: this.ui, label: '去登录',
+          compact: true, onTap: () => { this.panel = ''; this.login(); } })
       }
     }.width('100%').enabled(!this.composer.busy)
     if (!this.uid || this.composer.error) {
@@ -130,7 +128,7 @@ export struct DanmakuSheet {
         Row() {
           Text(this.panel).fontColor($r('app.color.ink')).fontWeight(FontWeight.Bold).fontSize(18)
           Blank()
-          IconAction({ label: '完成', symbol: $r('sys.symbol.checkmark'), run: () => { this.panel = ''; } })
+          IconAction({ glass: false, label: '完成', symbol: $r('sys.symbol.checkmark'), run: () => { this.panel = ''; } })
         }.width('100%')
         Scroll() {
           Column({ space: 6 }) {

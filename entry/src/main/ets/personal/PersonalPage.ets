@@ -1,4 +1,5 @@
-import { HuiTheme } from '@yostar/harmony-ui';
+import { HuiTheme, HuiButton, huiConfirmDialog, HuiTextInput, huiSheetOptions,
+  HuiEmptyState, HuiCard, HuiSettingRow, HuiChoiceChip } from '@yostar/harmony-ui';
 import { IconAction, SwitchControl } from '../ui/Appearance';
 import { Toast } from '@monkey0803/toast-kit';
 import { Group, listGroups, memberships, assign, nameGroup, nameFolder, deleteContainer, moveVideo, removeVideo, clearList } from './Management';
@@ -115,13 +116,11 @@ export struct PersonalPage {
   private confirm(title: string, message: string, run: () => Promise<void>, reload: boolean = true): void {
     const id = this.stamp;
     const uid = this.accounts.current;
-    this.getUIContext().showAlertDialog({
-      title: title, message: message,
-      primaryButton: { value: '取消', action: () => {} },
-      secondaryButton: { value: '确认', action: () => {
+    huiConfirmDialog(this.getUIContext(), this.ui, title,
+      message,
+      '取消', '确认', () => {
         if (this.valid(id, uid)) { this.apply(run, reload); }
-      } }
-    });
+      });
   }
 
   private remove(item: EntryItem): void {
@@ -207,7 +206,7 @@ export struct PersonalPage {
       Row() {
         Text(this.kind).fontSize(18).fontWeight(FontWeight.Bold).fontColor($r('app.color.ink'))
         Blank()
-        IconAction({ label: '取消', symbol: $r('sys.symbol.xmark'), run: () => { this.editing = false; } })
+        IconAction({ glass: false, label: '取消', symbol: $r('sys.symbol.xmark'), run: () => { this.editing = false; } })
       }.width('100%')
       if (this.kind === '移动到') {
         if (!this.destinations.length) { Text('请先创建其他收藏夹').fontColor($r('app.color.secondary')) }
@@ -243,8 +242,8 @@ export struct PersonalPage {
             }, (g: Group) => g.tagid + ':' + this.selected.includes(g.tagid))
           }.height(Math.min(this.groups.filter((g: Group) => g.tagid > 0).length * 46, 260)).width('100%')
         } else {
-          TextInput({ text: this.name, placeholder: '输入名称' }).maxLength(this.section === FAVORITES ? 20 : 16)
-            .onChange((value: string) => { this.name = value; })
+          HuiTextInput({ theme: this.ui, text: this.name, placeholder: '输入名称', limit: this.section === FAVORITES ? 20 : 16,
+            onChange: (value: string) => { this.name = value; } })
           if (this.kind === '新建收藏夹') {
             Row() {
               Text('私密收藏夹').fontSize(15)
@@ -254,8 +253,8 @@ export struct PersonalPage {
             }.width('100%')
           }
         }
-        Button('保存').backgroundColor(this.ui.fill).width('100%').enabled(this.kind === '设置分组' || !!this.name.trim())
-          .onClick(() => this.save())
+        HuiButton({ theme: this.ui, label: '保存',
+          block: true, disabled: !this.name.trim() && this.kind !== '设置分组', onTap: () => this.save() })
         if (this.kind === '编辑收藏夹' || this.kind === '编辑分组') {
           Text(this.section === FAVORITES ? '删除收藏夹' : '删除分组').fontColor(this.ui.accent).height(38)
             .onClick(() => this.deleteCurrent())
@@ -292,14 +291,13 @@ export struct PersonalPage {
         Scroll() {
           Row({ space: 10 }) {
             ForEach(this.groups, (g: Group) => {
-              Text(g.name).fontSize(14).fontColor(this.group === g.tagid ? Color.White : $r('app.color.ink'))
-                .height(32).padding({ left: 13, right: 13 }).borderRadius(16)
-                .backgroundColor(this.group === g.tagid ? this.ui.fill : $r('app.color.surface')).onClick(() => {
+              HuiChoiceChip({ theme: this.ui, label: g.name, compact: true, selected: this.group === g.tagid,
+                onPick: () => {
                   this.group = g.tagid;
                   this.rows = [];
                   this.list.scrollEdge(Edge.Top);
                   this.load();
-                })
+                } })
             }, (g: Group) => g.tagid + ':' + g.name + ':' + this.group)
           }
         }.scrollable(ScrollDirection.Horizontal).scrollBar(BarState.Off).width('100%')
@@ -320,19 +318,18 @@ export struct PersonalPage {
         Text(this.user()?.name ?? '游客').fontSize(19).fontWeight(FontWeight.Bold).fontColor($r('app.color.ink')).maxLines(1)
         Text(this.accounts.current ? 'UID ' + this.accounts.current : '登录后查看云端内容').fontSize(13).fontColor($r('app.color.secondary'))
       }.layoutWeight(1).alignItems(HorizontalAlign.Start)
-      Button(this.accounts.current ? '账号管理' : '登录').fontSize(14).height(36)
-        .backgroundColor(this.ui.fill).onClick(this.manage)
+      HuiButton({ theme: this.ui, label: this.accounts.current ? '账号管理' : '登录',
+        compact: true, immersive: this.ui.immersive, onTap: this.manage })
     }.padding(16).width('100%').backgroundColor(this.ui.tint).borderRadius(18)
   }
   @Builder
   line(title: string, note: string, action: () => void) {
-    Row() {
-      Text(title).layoutWeight(1).maxLines(1).fontColor($r('app.color.ink')).fontSize(16).textOverflow({ overflow: TextOverflow.Ellipsis })
+    HuiSettingRow({ title: title, clickable: this.section !== PROFILE, onAction: action }) {
       Text(note).fontSize(14).fontColor($r('app.color.secondary'))
       if (this.section !== PROFILE) {
         SymbolGlyph($r('sys.symbol.chevron_right')).fontSize(14).fontColor([$r('app.color.secondary')]).margin({ left: 8 })
       }
-    }.height(56).width('100%').padding({ left: 16, right: 16 }).onClick(action)
+    }
   }
   @Builder
   entry(item: EntryItem) {
@@ -343,7 +340,7 @@ export struct PersonalPage {
         Column() {
           this.line(item.title, item.note, () => { this.folderName = item.title; this.folder = item.id; })
         }.layoutWeight(1)
-        if (item.editable) { IconAction({ label: '编辑', symbol: $r('sys.symbol.pencil_line'), run: () => this.prepare('编辑收藏夹', item) }) }
+        if (item.editable) { IconAction({ glass: false, label: '编辑', symbol: $r('sys.symbol.pencil_line'), run: () => this.prepare('编辑收藏夹', item) }) }
       }.width('100%').padding({ right: 12 })
     } else {
       Row({ space: 10 }) {
@@ -359,7 +356,7 @@ export struct PersonalPage {
           } else { Text('主页').fontSize(13).fontColor(this.ui.accent) }
         } else {
           if (this.section === FAVORITES) { this.tool('移动', () => this.prepare('移动到', item)) }
-          IconAction({ label: '移除', symbol: $r('sys.symbol.trash'), run: () => this.remove(item) })
+          IconAction({ glass: false, label: '移除', symbol: $r('sys.symbol.trash'), run: () => this.remove(item) })
         }
       }.width('100%').padding(10).onClick(() => {
         if (this.section === FOLLOWING) { this.author(item.id, item.title); }
@@ -382,7 +379,7 @@ export struct PersonalPage {
         Scroll() {
           Column({ space: 14 }) {
             this.identity()
-            Column() {
+            HuiCard({ theme: this.ui }) {
               ForEach(this.options, (name: string, index: number) => {
                 if (index) { Divider().color($r('app.color.subtle')).width('90%') }
                 this.line(name, name === HISTORY && !this.accounts.current ? '本机' : '', () => {
@@ -394,7 +391,7 @@ export struct PersonalPage {
               this.line('消息中心', '通知与私信', this.messages)
               Divider().color($r('app.color.subtle')).width('90%')
               this.line(SETTINGS, '外观、播放与隐私', this.settings)
-            }.backgroundColor($r('app.color.surface')).borderRadius(16)
+            }
           }.width('100%')
         }.layoutWeight(1).width('100%').align(Alignment.Top).scrollBar(BarState.Off)
       } else {
@@ -416,13 +413,13 @@ export struct PersonalPage {
                 Text(this.error ? this.error + ' · 重试' : '加载更多').height(48).fontColor(this.ui.accent).fontSize(14)
                   .onClick(() => this.load(!!this.next))
               } else if (!this.rows.length) {
-                Text('暂无内容').fontSize(15).fontColor($r('app.color.secondary')).margin({ top: 60 })
+                HuiEmptyState({ message: '暂无内容' }).margin({ top: 60 })
               }
             }.width('100%').justifyContent(FlexAlign.Center)
           }
         }.enabled(!this.removing && !this.busy).layoutWeight(1).width('100%').divider({ strokeWidth: 5, color: $r('app.color.start') })
       }
     }.padding({ left: 16, right: 16 }).height('100%').width('100%').backgroundColor($r('app.color.start'))
-      .bindSheet($$this.editing, this.editor(), { height: SheetSize.FIT_CONTENT, showClose: false })
+      .bindSheet($$this.editing, this.editor(), huiSheetOptions({ height: SheetSize.FIT_CONTENT, showClose: false }, this.ui))
   }
 }

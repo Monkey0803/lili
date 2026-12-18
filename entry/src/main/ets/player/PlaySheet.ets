@@ -1,4 +1,4 @@
-import { HuiSurface, HuiMaterial, HuiTheme } from '@yostar/harmony-ui';
+import { HuiSurface, HuiMaterial, HuiTheme, HuiButton, HuiChoiceChip } from '@yostar/harmony-ui';
 import { panelMotion, IconAction, SwitchControl } from '../ui/Appearance';
 import { MINUTES, MODES, PlayPlan } from './PlayPlan';
 import { timeLabel } from '../data/Bili';
@@ -16,9 +16,8 @@ export struct PlaySheet {
 
   @Builder
   chip(label: string, selected: () => boolean, press: () => void) {
-    Text(label).fontSize(14).fontColor(selected() ? this.ui.accent : $r('app.color.ink')).height(36)
-      .padding({ left: 11, right: 11 }).borderRadius(12).margin({ right: 6, bottom: 8 })
-      .backgroundColor(selected() ? this.ui.tint : $r('app.color.subtle')).onClick(press)
+    HuiChoiceChip({ theme: this.ui, compact: true, label: label, selected: selected(), onPick: press })
+      .margin({ right: 6, bottom: 6 })
   }
 
   build() {
@@ -28,13 +27,13 @@ export struct PlaySheet {
         Row() {
           Text('播放设置').fontSize(18).fontWeight(FontWeight.Bold).fontColor($r('app.color.ink'))
           Blank()
-          IconAction({ label: '完成', symbol: $r('sys.symbol.checkmark'), run: () => { this.panel = ''; } })
+          IconAction({ glass: false, label: '完成', symbol: $r('sys.symbol.checkmark'), run: () => { this.panel = ''; } })
         }.width('100%')
         Scroll() {
           Column({ space: 10 }) {
             Row() {
-              Button('画中画').height(36).fontSize(14).backgroundColor(this.ui.fill)
-                .onClick(() => { this.panel = ''; this.pip(); })
+              HuiButton({ theme: this.ui, label: '画中画',
+                compact: true, onTap: () => { this.panel = ''; this.pip(); } })
               Blank()
               Text('后台播放').fontSize(15).fontColor($r('app.color.ink')).margin({ right: 10 })
               SwitchControl({ label: '后台播放', checked: this.backgroundPlay,

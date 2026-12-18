@@ -1,4 +1,4 @@
-import { HuiTheme, HuiSlider, HuiSurface, HuiMaterial } from '@yostar/harmony-ui';
+import { HuiTheme, HuiSlider, HuiSurface, HuiMaterial, HuiButton, AppButtonVariant, HuiChoiceChip } from '@yostar/harmony-ui';
 import { CountAction, panelMotion, IconAction } from '../ui/Appearance';
 import { Toast } from '@monkey0803/toast-kit';
 import { common } from '@kit.AbilityKit';
@@ -421,10 +421,11 @@ export struct WatchPage {
           .padding({ bottom: Math.max(this.heightVp * this.look.bottom / 100, this.fullscreen && this.controls ? 88 : 0) })
       }
       if (this.mini) {
-        Button('画中画播放中 · 返回播放器').fontSize(14).backgroundColor('#454754')
-          .onClick(() => this.system.closeMini())
+        HuiButton({ theme: this.ui, label: '画中画播放中 · 返回播放器',
+          onTap: () => this.system.closeMini() })
       } else if (this.player.error) {
-        Button(this.player.error).backgroundColor(this.ui.fill).onClick(() => this.player.manualRetry())
+        HuiButton({ theme: this.ui, label: this.player.error,
+          onTap: () => this.player.manualRetry() })
       } else if (this.player.reconnecting) {
         Text(this.player.reconnecting).fontSize(15).fontColor(Color.White).backgroundColor('#C020202A')
           .padding(12).borderRadius(10)
@@ -448,7 +449,8 @@ export struct WatchPage {
               .fontSize(15).fontColor(Color.White).maxLines(1).layoutWeight(1).textOverflow({ overflow: TextOverflow.Ellipsis })
             this.action(() => '字幕与画面', () => { this.panel = '字幕与画面'; })
             IconAction({ label: '播放设置', symbol: $r('sys.symbol.gearshape'), overVideo: true, run: () => { this.panel = '播放设置'; } })
-          }.backgroundColor('#95000000').padding({ left: 28, right: 28 }).width('100%')
+          }.backgroundColor('#95000000').attributeModifier(new HuiSurface(HuiMaterial.glass(this.ui.immersive)))
+            .padding({ left: 28, right: 28 }).width('100%')
           Blank().hitTestBehavior(HitTestMode.None)
           Column() {
             this.timeBar()
@@ -553,7 +555,7 @@ export struct WatchPage {
             .maxLines(1).layoutWeight(1).textOverflow({ overflow: TextOverflow.Ellipsis })
             .fontWeight(FontWeight.Bold).fontSize(19).fontColor($r('app.color.ink'))
           Blank()
-          IconAction({ label: '关闭', symbol: $r('sys.symbol.xmark'), run: () => { this.panel = ''; this.reveal(); } })
+          IconAction({ glass: false, label: '关闭', symbol: $r('sys.symbol.xmark'), run: () => { this.panel = ''; this.reveal(); } })
         }.width('100%').padding({ left: 14, right: 14 })
         List({ initialIndex: this.initialRow() }) {
           if (this.panel === '视频章节') {
@@ -598,11 +600,9 @@ export struct WatchPage {
                 Text('视频编码 · 当前 ' + CODECS[this.player.codec]).fontSize(14).fontColor($r('app.color.secondary'))
                 Row({ space: 6 }) {
                   ForEach(CODECS, (label: string, index: number) => {
-                    Button(label).fontSize(13).height(34).layoutWeight(1)
-                      .backgroundColor(this.player.preferred === index ? this.ui.fill : $r('app.color.subtle'))
-                      .fontColor(this.player.preferred === index ? Color.White : $r('app.color.ink'))
-                      .enabled(!index || this.player.codecs.includes(index))
-                      .onClick(() => { this.panel = ''; this.player.selectCodec(index); this.reveal(); })
+                    HuiChoiceChip({ theme: this.ui, label: label, block: true, compact: true,
+                      selected: this.player.preferred === index, disabled: !!index && !this.player.codecs.includes(index),
+                      onPick: () => { this.panel = ''; this.player.selectCodec(index); this.reveal(); } }).layoutWeight(1)
                   })
                 }.width('100%')
                 Text('仅显示当前可用画质，灰色编码受片源或设备限制').fontColor($r('app.color.secondary')).fontSize(12)
@@ -641,7 +641,7 @@ export struct WatchPage {
           Column() {
             this.timeBar()
             this.options()
-          }.backgroundColor('#151620')
+          }.backgroundColor('#151620').attributeModifier(new HuiSurface(HuiMaterial.batchBar(this.ui.immersive, this.ui)))
           if (this.video.parts[this.part]?.epId) {
             Scroll() {
               Column({ space: 12 }) {
@@ -649,14 +649,13 @@ export struct WatchPage {
                 Text(this.video.parts[this.part].part + ' · 选集').fontColor(this.ui.accent).maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis }).height(44)
                   .onClick(() => { this.panel = '选集'; })
                 Row({ space: 10 }) {
-                  Button(MODES[this.plan.mode]).fontSize(13).height(34)
-                    .backgroundColor(this.ui.tint).fontColor(this.ui.accent).onClick(() => { this.panel = '播放设置'; })
-                  Button(this.skip ? '跳过片头片尾 · 开' : '跳过片头片尾 · 关').fontSize(13).height(34)
-                    .backgroundColor(this.skip ? this.ui.tint : $r('app.color.subtle')).fontColor(this.skip ? this.ui.accent : $r('app.color.ink'))
-                    .onClick(() => {
+                  HuiButton({ theme: this.ui, label: MODES[this.plan.mode],
+                    compact: true, variant: AppButtonVariant.ACCENT_SOFT, onTap: () => { this.panel = '播放设置'; } })
+                  HuiButton({ theme: this.ui, label: this.skip ? '跳过片头片尾 · 开' : '跳过片头片尾 · 关',
+                    compact: true, variant: this.skip ? AppButtonVariant.ACCENT_SOFT : AppButtonVariant.SECONDARY, onTap: () => {
                       this.skip = !this.skip;
                       this.recent.setSetting(this.uid, 'skip', this.skip);
-                    })
+                    } })
                 }
                 if (this.skip && !this.video.parts[this.part].skip?.op?.end && !this.video.parts[this.part].skip?.ed?.end) {
                   Text('本集暂无片头片尾标记').fontSize(12).fontColor($r('app.color.secondary'))
@@ -722,10 +721,9 @@ export struct WatchPage {
                     Text(this.video.author).height(42).onClick(() => this.author(String(this.video.creator), this.video.author)).fontSize(15).fontColor(this.ui.accent).fontWeight(FontWeight.Medium)
                       .layoutWeight(1).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
                     if (this.uid !== String(this.video.creator)) {
-                      Button(this.social.followed ? '已关注' : '关注').height(34).fontSize(14)
-                        .backgroundColor(this.social.followed ? $r('app.color.subtle') : this.ui.fill)
-                        .fontColor(this.social.followed ? $r('app.color.secondary') : Color.White)
-                        .enabled(!this.social.writing).onClick(() => this.social.follow())
+                      HuiButton({ theme: this.ui, label: this.social.followed ? '已关注' : '关注',
+                        compact: true, variant: this.social.followed ? AppButtonVariant.SECONDARY : AppButtonVariant.PRIMARY,
+                        disabled: this.social.writing, immersive: this.ui.immersive, onTap: () => this.social.follow() })
                     }
                   }
                   Text(this.video.description).fontColor($r('app.color.ink')).fontSize(14).lineHeight(22)

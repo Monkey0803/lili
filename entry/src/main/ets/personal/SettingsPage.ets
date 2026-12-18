@@ -1,4 +1,4 @@
-import { HuiTheme, HuiChoice, HuiChoiceChip, HuiSettingRow, HuiSurface, HuiMaterial } from '@yostar/harmony-ui';
+import { HuiTheme, HuiChoice, HuiChoiceChip, HuiSettingRow, HuiSurface, HuiMaterial, huiConfirmDialog, HuiSection, HuiCard } from '@yostar/harmony-ui';
 import { SwitchControl, panelMotion, IconAction, appearance } from '../ui/Appearance';
 import { Toast } from '@monkey0803/toast-kit';
 import { bundleManager } from '@kit.AbilityKit';
@@ -94,18 +94,15 @@ export struct SettingsPage {
 
   private clear(watch: boolean): void {
     const uid = this.uid;
-    this.getUIContext().showAlertDialog({
-      title: watch ? '清空本机观看历史？' : '清空搜索历史？',
-      message: '仅清除' + (uid ? '当前账号' : '游客') + (watch ? '的本机播放进度，保留云端历史。' : '的本机搜索记录。') + '此操作无法撤销。',
-      primaryButton: { value: '取消', action: () => {} },
-      secondaryButton: { value: '清空', action: async () => {
+    huiConfirmDialog(this.getUIContext(), this.ui, watch ? '清空本机观看历史？' : '清空搜索历史？',
+      '仅清除' + (uid ? '当前账号' : '游客') + (watch ? '的本机播放进度，保留云端历史。' : '的本机搜索记录。') + '此操作无法撤销。',
+      '取消', '清空', async () => {
         if (uid !== this.uid) { return; }
         try {
           if (watch) { await this.recent.removeHistory(uid); this.watchCount = 0; }
           else { this.clearSearch(); this.termsCount = 0; }
         } catch (_) { Toast.showIn(this.getUIContext(), '清除失败，请重试'); }
-      } }
-    });
+      });
   }
 
   private labels(): string[] {
@@ -141,12 +138,6 @@ export struct SettingsPage {
   }
 
   @Builder
-  heading(label: string) {
-    Text(label).fontColor($r('app.color.secondary')).fontSize(14).fontWeight(FontWeight.Medium)
-      .padding({ left: 6, top: 10 }).width('100%')
-  }
-
-  @Builder
   line(label: string, value: () => string, run: () => void) {
     HuiSettingRow({ title: label, clickable: true, onAction: run }) {
       Text(value()).fontSize(14).fontColor($r('app.color.secondary'))
@@ -179,7 +170,7 @@ export struct SettingsPage {
         Row() {
           Text(this.panel).fontWeight(FontWeight.Bold).fontSize(18).fontColor($r('app.color.ink'))
           Blank()
-          IconAction({ label: '完成', symbol: $r('sys.symbol.checkmark'), run: () => { this.panel = ''; } })
+          IconAction({ glass: false, label: '完成', symbol: $r('sys.symbol.checkmark'), run: () => { this.panel = ''; } })
         }.width('100%')
         Scroll() {
           Column() {
@@ -228,12 +219,12 @@ export struct SettingsPage {
         }.width('100%')
         Scroll() {
           Column({ space: 10 }) {
-            this.heading('外观')
-            Column() {
+            HuiSection({ title: '外观', compact: true })
+            HuiCard({ theme: this.ui }) {
               this.line('主题色', () => this.blue ? '鸿蒙蓝' : '品牌粉', () => { this.panel = '主题色'; })
-            }.width('100%').backgroundColor($r('app.color.surface')).borderRadius(16)
-            this.heading(this.uid ? '播放偏好 · UID ' + this.uid : '播放偏好 · 游客')
-            Column() {
+            }
+            HuiSection({ title: this.uid ? '播放偏好 · UID ' + this.uid : '播放偏好 · 游客', compact: true })
+            HuiCard({ theme: this.ui }) {
               this.line(QUALITY, () => qualityLabel(this.quality), () => { this.panel = QUALITY; })
               this.line(CODEC, () => CODECS[this.codec], () => { this.panel = CODEC; })
               this.line(RATE, () => this.rate + '×', () => { this.panel = RATE; })
@@ -244,16 +235,16 @@ export struct SettingsPage {
               this.flag('断点续播', 'resume', true)
               this.flag('自动跳过片头片尾', 'skip', false)
               this.note('下次播放生效。仅支持跳过已标记的片头片尾。')
-            }.width('100%').backgroundColor($r('app.color.surface')).borderRadius(16)
-            this.heading('弹幕与字幕')
-            Column() {
+            }
+            HuiSection({ title: '弹幕与字幕', compact: true })
+            HuiCard({ theme: this.ui }) {
               this.flag('默认显示弹幕', 'showDm', true)
               this.line('弹幕设置', () => '样式与屏蔽', () => { this.panel = '弹幕设置'; })
               this.flag('自动开启在线字幕', 'showSub', false)
               this.line('字幕样式', () => '预览与调整', () => { this.panel = '字幕样式'; })
-            }.width('100%').backgroundColor($r('app.color.surface')).borderRadius(16)
-            this.heading('历史记录与隐私')
-            Column() {
+            }
+            HuiSection({ title: '历史记录与隐私', compact: true })
+            HuiCard({ theme: this.ui }) {
               this.flag('保存本机观看历史', 'watchLog', true)
               this.flag('保存搜索历史', 'searchLog', true)
               this.flag('联网搜索建议', 'suggest', true)
@@ -261,10 +252,10 @@ export struct SettingsPage {
               Divider().color($r('app.color.subtle'))
               this.line('清空本机观看历史', () => this.watchCount + ' 条', () => this.clear(true))
               this.line('清空搜索历史', () => this.termsCount + ' 条', () => this.clear(false))
-            }.width('100%').backgroundColor($r('app.color.surface')).borderRadius(16)
-            Column() {
+            }
+            HuiCard({ theme: this.ui }) {
               this.line(ABOUT, () => 'Lili', () => { this.panel = ABOUT; })
-            }.width('100%').backgroundColor($r('app.color.surface')).borderRadius(16)
+            }
           }.padding({ bottom: 24 }).width('100%').constraintSize({ maxWidth: 720 })
         }.layoutWeight(1).width('100%').scrollBar(BarState.Off)
       }.padding({ left: 16, right: 16 }).width('100%').height('100%').backgroundColor($r('app.color.start'))

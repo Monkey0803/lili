@@ -1,4 +1,4 @@
-import { HuiTheme, HuiButton } from '@yostar/harmony-ui';
+import { HuiTheme, HuiButton, AppButtonVariant, huiConfirmDialog, HuiEmptyState, HuiChoiceChip } from '@yostar/harmony-ui';
 import { IconAction } from '../ui/Appearance';
 import { Toast } from '@monkey0803/toast-kit';
 import { Post } from './Activity';
@@ -38,8 +38,9 @@ export struct DynamicPage {
       });
     };
     if (!this.model.following) { run(); return; }
-    this.getUIContext().showAlertDialog({ title: '取消关注', message: '确定不再关注' + this.model.name + '？',
-      primaryButton: { value: '保留', action: () => {} }, secondaryButton: { value: '取消关注', action: run } });
+    huiConfirmDialog(this.getUIContext(), this.ui, '取消关注',
+      '确定不再关注' + this.model.name + '？',
+      '保留', '取消关注', run, false);
   }
 
   @Builder
@@ -53,10 +54,9 @@ export struct DynamicPage {
           Text('UID ' + this.model.uid).fontSize(12).fontColor($r('app.color.secondary'))
         }.alignItems(HorizontalAlign.Start).layoutWeight(1)
         if (this.model.profile && this.model.user !== this.model.uid) {
-          Button(this.model.following ? '已关注' : '关注').fontSize(14).height(34)
-            .backgroundColor(this.model.following ? $r('app.color.subtle') : this.ui.fill)
-            .fontColor(this.model.following ? $r('app.color.secondary') : Color.White).enabled(!this.model.writing)
-            .onClick(() => this.changeFollow())
+          HuiButton({ theme: this.ui, label: this.model.following ? '已关注' : '关注',
+            compact: true, variant: this.model.following ? AppButtonVariant.SECONDARY : AppButtonVariant.PRIMARY,
+            disabled: this.model.writing, immersive: this.ui.immersive, onTap: () => this.changeFollow() })
         }
       }.width('100%')
       if (this.model.profile) {
@@ -157,16 +157,16 @@ export struct DynamicPage {
       if (!this.model.uid && !this.model.current && !this.model.user) {
         Blank()
         Text('登录后查看你关注的 UP 主动态').fontSize(15).fontColor($r('app.color.secondary'))
-        HuiButton({ theme: this.ui, label: '登录', onTap: this.login })
+        HuiButton({ theme: this.ui, label: '登录', immersive: this.ui.immersive, onTap: this.login })
         Blank()
       } else {
         if (this.model.uid) {
           this.profile()
           Row({ space: 24 }) {
-            Text('视频投稿').fontSize(16).height(38).fontWeight(FontWeight.Medium)
-              .fontColor(this.model.videos ? this.ui.accent : $r('app.color.ink')).onClick(() => this.switch(true))
-            Text('动态').fontSize(16).height(38).fontWeight(FontWeight.Medium)
-              .fontColor(this.model.videos ? $r('app.color.ink') : this.ui.accent).onClick(() => this.switch(false))
+            HuiChoiceChip({ theme: this.ui, label: '视频投稿', compact: true, selected: this.model.videos,
+              onPick: () => this.switch(true) })
+            HuiChoiceChip({ theme: this.ui, label: '动态', compact: true, selected: !this.model.videos,
+              onPick: () => this.switch(false) })
           }.width('100%').padding({ left: 8 })
           if (this.model.partial) {
             Text('投稿接口受限，仅展示搜索中 UID 匹配的视频').fontSize(12).fontColor($r('app.color.secondary')).width('100%')
@@ -191,7 +191,7 @@ export struct DynamicPage {
                 Text(this.model.error ? this.model.error + ' · 重试' : '加载更多').fontSize(14).height(48).fontColor(this.ui.accent)
                   .onClick(() => this.model.load(!!this.model.next))
               } else if (!this.model.current) {
-                Text(this.model.rows.length ? '已到末尾' : '暂无内容').fontSize(14).fontColor($r('app.color.secondary')).height(44)
+                HuiEmptyState({ message: this.model.rows.length ? '已到末尾' : '暂无内容' }).height(44)
               }
             }.width('100%').justifyContent(FlexAlign.Center)
           }

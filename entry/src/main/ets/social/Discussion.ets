@@ -1,4 +1,4 @@
-import { HuiTheme } from '@yostar/harmony-ui';
+import { HuiTheme, HuiChoiceChip } from '@yostar/harmony-ui';
 import { CountAction, IconAction } from '../ui/Appearance';
 import { count } from '../data/Bili';
 import { Community } from './Community';
@@ -58,7 +58,7 @@ struct ReplyRow {
         CountAction({ label: this.item.liked ? '取消点赞' : '点赞', count: count(this.item.likes),
           symbol: this.item.liked ? $r('sys.symbol.hand_thumbsup_fill') : $r('sys.symbol.hand_thumbsup'),
           active: this.item.liked, run: () => this.model.vote(this.item) })
-        IconAction({ label: '回复', symbol: $r('sys.symbol.message'),
+        IconAction({ glass: false, label: '回复', symbol: $r('sys.symbol.message'),
           run: () => this.model.compose(this.item, this.root || this.item.id) })
       }.width('100%')
     }.width('100%').padding({ top: 10, bottom: 4 })
@@ -79,10 +79,8 @@ export struct Discussion {
   build() {
     Column() {
       Row({ space: 16 }) {
-        Text('热门').fontColor(this.model.newest ? $r('app.color.secondary') : this.ui.accent).height(36).fontSize(14)
-          .onClick(() => this.sort(false))
-        Text('最新').fontColor(this.model.newest ? this.ui.accent : $r('app.color.secondary')).height(36).fontSize(14)
-          .onClick(() => this.sort(true))
+        HuiChoiceChip({ theme: this.ui, label: '热门', compact: true, selected: !this.model.newest, onPick: () => this.sort(false) })
+        HuiChoiceChip({ theme: this.ui, label: '最新', compact: true, selected: this.model.newest, onPick: () => this.sort(true) })
         Blank()
         IconAction({ label: '刷新', symbol: $r('sys.symbol.arrow_clockwise'), run: () => this.model.load(false) })
       }.width('100%')

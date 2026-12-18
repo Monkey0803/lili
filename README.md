@@ -59,7 +59,7 @@ HAR/harmony-ui/
 ScaffoldApp/toast-kit/
 ```
 
-harmony-ui 已验证的提交为 `5eff88c`。多个宿主共用 HAR 输出目录时请依次构建。账号离线测试脚本通过 rsync 复制模块源码到临时目录，不会覆盖共享模块。
+当前源码需配套包含 `HuiEmptyState`、紧凑按钮、输入限制和 `refreshMaterialState()` 的 harmony-ui，旧版 `5eff88c` 无法单独构建本版。详见[组件与材质验收](docs/UI_VERIFICATION.md)。多个宿主共用 HAR 输出目录时请依次构建。账号离线测试脚本通过 rsync 复制模块源码到临时目录，不会覆盖共享模块。
 
 ### 2. 构建 HAP
 

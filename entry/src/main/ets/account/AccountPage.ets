@@ -1,4 +1,4 @@
-import { HuiButton, AppButtonVariant, HuiTheme } from '@yostar/harmony-ui';
+import { HuiButton, AppButtonVariant, HuiTheme, huiConfirmDialog } from '@yostar/harmony-ui';
 import { IconAction } from '../ui/Appearance';
 import { Accounts } from './Accounts';
 import { Identity } from './Passport';
@@ -11,12 +11,9 @@ export struct AccountPage {
   close: () => void = () => {};
 
   private confirmRemove(profile: Identity): void {
-    this.getUIContext().showAlertDialog({
-      title: '移除账号？',
-      message: '将从本机删除「' + profile.name + '」的登录信息。下次使用需要重新登录。',
-      primaryButton: { value: '取消', action: () => {} },
-      secondaryButton: { value: '移除', fontColor: this.ui.accent, action: () => { this.accounts.remove(profile.uid); } }
-    });
+    huiConfirmDialog(this.getUIContext(), this.ui, '移除账号？',
+      '将从本机删除「' + profile.name + '」的登录信息。下次使用需要重新登录。',
+      '取消', '移除', () => { this.accounts.remove(profile.uid); });
   }
 
   @Builder
@@ -49,8 +46,9 @@ export struct AccountPage {
           .backgroundColor($r('app.color.subtle')).textAlign(TextAlign.Center)
         Text('游客模式').fontSize(16).fontColor($r('app.color.ink')).layoutWeight(1)
         if (this.accounts.current) {
-          Button('切换').backgroundColor(this.ui.tint).fontColor(this.ui.accent).fontSize(14).height(34)
-            .onClick(() => { this.accounts.choose(''); })
+          HuiButton({ theme: this.ui, label: '切换',
+            compact: true, variant: AppButtonVariant.ACCENT_SOFT, immersive: this.ui.immersive,
+            onTap: () => { this.accounts.choose(''); } })
         } else {
           Text('使用中').fontSize(14).fontColor(this.ui.accent)
         }
@@ -66,8 +64,9 @@ export struct AccountPage {
             if (this.accounts.current === profile.uid) {
               Text('使用中').fontSize(14).fontColor(this.ui.accent)
             } else {
-              Button('切换').fontColor(this.ui.accent).backgroundColor(this.ui.tint).fontSize(14).height(34)
-                .onClick(() => { this.accounts.choose(profile.uid); })
+              HuiButton({ theme: this.ui, label: '切换',
+                compact: true, variant: AppButtonVariant.ACCENT_SOFT, immersive: this.ui.immersive,
+                onTap: () => { this.accounts.choose(profile.uid); } })
             }
           }.width('100%')
           Divider().color($r('app.color.subtle'))
@@ -89,11 +88,11 @@ export struct AccountPage {
       if (this.accounts.busy) {
         LoadingProgress().width(38).height(38).color(this.ui.accent)
       } else if (!this.accounts.available) {
-        HuiButton({ theme: this.ui, label: '重新读取账号', block: true, onTap: () => this.accounts.restore() })
+        HuiButton({ theme: this.ui, label: '重新读取账号', block: true, immersive: this.ui.immersive, onTap: () => this.accounts.restore() })
       } else {
         HuiButton({ theme: this.ui, label: this.accounts.profiles.length ? '扫码添加账号' : '扫码登录',
-          block: true, onTap: () => this.accounts.scan() })
-        HuiButton({ theme: this.ui, label: '手机号验证码登录', block: true, variant: AppButtonVariant.SECONDARY,
+          block: true, immersive: this.ui.immersive, onTap: () => this.accounts.scan() })
+        HuiButton({ theme: this.ui, label: '手机号验证码登录', block: true, immersive: this.ui.immersive, variant: AppButtonVariant.SECONDARY,
           onTap: () => this.accounts.startSms() })
       }
       if (this.accounts.profiles.length) {

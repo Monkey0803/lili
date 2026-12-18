@@ -1,4 +1,4 @@
-import { HuiButton, HuiTheme, HuiSurface, HuiMaterial } from '@yostar/harmony-ui';
+import { HuiButton, HuiTheme, HuiSurface, HuiMaterial, HuiChoiceChip } from '@yostar/harmony-ui';
 import { panelMotion, IconAction } from '../ui/Appearance';
 import { Community } from './Community';
 import { CommentEditor, encodePhoto } from './CommentMedia';
@@ -25,7 +25,7 @@ export struct ActionSheet {
           Row() {
             Text((this.model.photoIndex + 1) + ' / ' + this.model.gallery.length).fontColor(Color.White)
             Blank()
-            IconAction({ label: '关闭', symbol: $r('sys.symbol.xmark'), overVideo: true, run: () => { this.panel = ''; } })
+            IconAction({ glass: false, label: '关闭', symbol: $r('sys.symbol.xmark'), overVideo: true, run: () => { this.panel = ''; } })
           }.width('100%').padding({ left: 18, right: 18 })
           Swiper() {
             ForEach(this.model.gallery, (url: string) => {
@@ -38,12 +38,12 @@ export struct ActionSheet {
       } else {
         Column({ space: 14 }) {
           Row() {
-            IconAction({ label: '取消', symbol: $r('sys.symbol.xmark'), disabled: this.model.writing,
+            IconAction({ glass: false, label: '取消', symbol: $r('sys.symbol.xmark'), disabled: this.model.writing,
               run: () => { this.panel = ''; } })
             Text(this.panel).layoutWeight(1).textAlign(TextAlign.Center)
               .fontWeight(FontWeight.Bold).fontSize(18).fontColor($r('app.color.ink'))
             if (this.panel === '发表评论') {
-              IconAction({ label: '发送', symbol: $r('sys.symbol.paperplane_fill'), busy: this.model.writing,
+              IconAction({ glass: false, label: '发送', symbol: $r('sys.symbol.paperplane_fill'), busy: this.model.writing,
                 disabled: !this.model.draft.trim() && !this.model.attachments.length,
                 run: () => this.model.send(encodePhoto) })
             } else { Blank().width(48) }
@@ -57,16 +57,13 @@ export struct ActionSheet {
             Row({ space: 12 }) {
               ForEach([1, 2], (amount: number) => {
                 if (amount + this.model.donated <= this.model.limit) {
-                  Text(amount + ' 枚').fontSize(17).fontWeight(FontWeight.Medium).height(52).layoutWeight(1)
-                    .textAlign(TextAlign.Center).borderRadius(12)
-                    .backgroundColor(this.model.amount === amount ? this.ui.tint : $r('app.color.subtle'))
-                    .fontColor(this.model.amount === amount ? this.ui.accent : $r('app.color.ink'))
-                    .onClick(() => { this.model.amount = amount; })
+                  HuiChoiceChip({ theme: this.ui, label: amount + ' 枚', block: true, selected: this.model.amount === amount,
+                    onPick: () => { this.model.amount = amount; } }).layoutWeight(1)
                 }
               })
             }.width('100%')
-            Button('确认投 ' + this.model.amount + ' 枚硬币').backgroundColor(this.ui.fill).width('100%').height(44)
-              .onClick(() => this.model.confirmCoin())
+            HuiButton({ theme: this.ui, label: '确认投 ' + this.model.amount + ' 枚硬币',
+              block: true, onTap: () => this.model.confirmCoin() })
           } else if (this.panel === '取消关注') {
             Text('确定不再关注这位 UP 主？').fontColor($r('app.color.ink')).width('100%').fontSize(15)
             this.confirm('确认取消关注', () => this.model.setFollow(false))
