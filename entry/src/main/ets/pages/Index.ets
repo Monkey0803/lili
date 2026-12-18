@@ -1,10 +1,10 @@
-import { window } from '@kit.ArkUI';
+import { SafeArea, emptyEdges } from '../ui/SafeArea';
 import { HdsNavigation, HdsNavDestination as NavDestination, HdsNavigationTitleMode, HdsNavDestinationTitleMode, HdsNavigationTitleBarOptions, HdsTabs, HdsTabsController, HdsAnimationMode } from '@kit.UIDesignKit';
-import { bottomItem, FloatingTabs, titleOptions, TITLE_HEIGHT } from '../ui/NavigationStyle';
+import { FloatingTabs, titleOptions, TITLE_HEIGHT } from '../ui/NavigationStyle';
 import { NavigationPage } from '../ui/NavigationPage';
 import { SmsLogin } from '../account/SmsLogin';
 import { ScrollNavigation, hiddenBars } from '../ui/ScrollNavigation';
-import { HuiSheet, HuiSheetHeader, huiAvoidAreas, huiInsetsPx, HuiButton, HuiTheme, HuiSearch,
+import { HuiSheet, HuiSheetHeader, HuiEdges, huiClearance, HuiButton, HuiTheme, HuiSearch,
   HuiMaterialCapability, HuiMaterial, HuiSurface, HuiChoiceChip, HuiEmptyState } from '@yostar/harmony-ui';
 import { IconAction, RetryAction, appearance } from '../ui/Appearance';
 import { Toast } from '@monkey0803/toast-kit';
@@ -34,7 +34,10 @@ import { CHANNELS, Channel, Feed, Load } from '../data/Feed';
 import { Part, FeedTab, count, detail, VideoInfo } from '../data/Bili';
 import { WatchPage } from '../player/WatchPage';
 
-const TAB_CLEARANCE: number = 72;
+const MIN_TAB_HEIGHT: number = 48;
+const TAB_ICON: number = 22;
+const TAB_GAP: number = 2;
+const TAB_PADDING: number = 4;
 
 interface CatalogOptions { model: Feed; controller: Scroller; home: boolean }
 interface FeedOptions { model: Feed }
@@ -49,11 +52,11 @@ struct Index {
   private paths: NavPathStack = new NavPathStack();
   private controller: HdsTabsController = new HdsTabsController();
   private motion: ScrollNavigation = new ScrollNavigation();
-  private main?: window.Window;
-  @State edges: Padding = {};
-  @State bottom: number = 0;
+  private safeArea: SafeArea = new SafeArea();
+  @State extended: boolean = false;
+  @State edges: HuiEdges = emptyEdges();
+  @State tabHeight: number = MIN_TAB_HEIGHT;
   @State tab: number = 0;
-  @State top: number = 0;
   @Provide autoTop: boolean = true;
   @Provide autoBottom: boolean = true;
   @State topHidden: boolean = false;
@@ -87,18 +90,13 @@ struct Index {
   private selection: number = 0;
   private scroller: Scroller = new Scroller();
 
-  private updateEdges = (): void => {
-    if (!this.main) { return; }
-    try { if (!this.main.getWindowProperties().isLayoutFullScreen) { return; } }
-    catch (_) { return; }
-    const ui = this.getUIContext();
-    const edge = huiInsetsPx(huiAvoidAreas(this.main));
-    this.bottom = ui.px2vp(edge.bottom);
-    this.top = ui.px2vp(edge.top);
-    this.edges = { left: ui.px2vp(edge.left), right: ui.px2vp(edge.right) };
-  };
+  private titleInset(root: boolean = false): number {
+    return huiClearance(root && this.topHidden ? 0 : TITLE_HEIGHT, this.edges.top);
+  }
 
-  private tabClearance(): number { return this.bottom + (this.bottomHidden ? 0 : TAB_CLEARANCE); }
+  private tabClearance(): number {
+    return huiClearance(this.bottomHidden ? 0 : this.tabHeight, this.edges.bottom);
+  }
 
   private chrome(hidden: boolean): void {
     if (!hidden) { this.motion.reset(); }
@@ -128,12 +126,10 @@ struct Index {
   aboutToAppear(): void {
     const context = this.getUIContext().getHostContext();
     if (context) {
-      window.getLastWindow(context).then((win: window.Window) => {
-        if (this.disposed) { return; }
-        this.main = win;
-        this.updateEdges();
-        win.on('avoidAreaChange', this.updateEdges);
-      }).catch(() => { console.warn('Lili window insets unavailable'); });
+      this.safeArea.attach(this.getUIContext(), (edges: HuiEdges, extended: boolean) => {
+        this.extended = extended;
+        this.edges = edges;
+      });
       this.recent.init(context);
       this.blue = this.recent.blueTheme();
       this.autoTop = this.recent.autoHide(true);
@@ -165,17 +161,15 @@ struct Index {
     this.authTimer = setInterval(() => { if (this.active) { this.accounts.resume(); } }, 60000);
     this.accounts.restore();
   }
-  private disposed: boolean = false;
   aboutToDisappear(): void {
-    this.disposed = true;
-    try { this.main?.off('avoidAreaChange', this.updateEdges); } catch (_) { /* Window already closed. */ }
-    this.main = undefined;
+    this.safeArea.detach();
     clearInterval(this.authTimer);
     this.discovery.close();
     this.accounts.cancel();
     clearTimeout(this.restoreTimer);
   }
   onPageShow(): void {
+    this.safeArea.refresh();
     const glass = HuiMaterialCapability.refreshMaterialState();
     if (this.ui.immersive !== glass) { this.ui = appearance(this.blue, glass); }
     this.active = true;
@@ -383,7 +377,7 @@ struct Index {
         }
       }.borderRadius(12).clip(true)
       Text(v.title).fontColor($r('app.color.ink')).fontWeight(FontWeight.Medium).fontSize(14).lineHeight(20)
-        .maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis }).width('100%').height(40).align(Alignment.TopStart)
+        .maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis }).width('100%').height('40fp').align(Alignment.TopStart)
       Row({ space: 4 }) {
         Text(v.author).fontSize(11).fontColor($r('app.color.secondary')).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).layoutWeight(1)
         SymbolGlyph($r('sys.symbol.play_fill')).fontSize(10).fontColor([$r('app.color.secondary')])
@@ -477,7 +471,7 @@ struct Index {
       }.columnsTemplate($$.model.filters.kind ? '1fr' : '1fr '.repeat(this.columns).trim()).rowsGap(20).columnsGap(12)
         .width('100%').height('100%').cachedCount(2).scrollBar(BarState.Off)
         .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
-        .contentStartOffset($$.home ? this.top + TITLE_HEIGHT + 10 : 0)
+        .contentStartOffset($$.home ? this.titleInset(true) + 10 : 0)
         .contentEndOffset($$.home ? this.tabClearance() : 12)
         .onDidScroll((delta: number, state: ScrollState) => {
           if ($$.home && state !== ScrollState.Idle) { this.scroll(0, delta, $$.controller.currentOffset()?.yOffset ?? 0); }
@@ -525,7 +519,7 @@ struct Index {
         this.catalog({ model: this.feed, controller: this.scroller, home: true })
       }.padding({ left: 16, right: 16 }).height('100%').width('100%')
       this.empty({ model: this.feed })
-      HuiSheet({ theme: this.ui, visible: this.channelsVisible, initialSize: 350,
+      HuiSheet({ theme: this.ui, visible: this.channelsVisible, inset: this.edges.top, initialSize: 350,
         showClose: false, onDismiss: () => { this.channelsVisible = false; } }) {
         this.channelPicker()
       }
@@ -551,7 +545,7 @@ struct Index {
 
   @Builder
   wall(model: Timeline, root: boolean, page: NavigationPage) {
-    DynamicPage({ model: model, page: page, topInset: !model.uid ? this.top + TITLE_HEIGHT : 0, clearance: root ? this.tabClearance() : 0,
+    DynamicPage({ model: model, page: page, topInset: !model.uid ? this.titleInset(root) : 0, clearance: root ? this.tabClearance() : 0,
       scroll: (delta: number, offset: number) => { if (root) { this.scroll(2, delta, offset); } },
       login: () => this.openLogin(), play: (id: string) => this.open(id),
       author: (uid: string, name: string) => this.timeline(uid, name),
@@ -564,7 +558,7 @@ struct Index {
     SeriesPage({ updates: this.updates, recent: this.recent, watching: this.playerId >= 0, seasonId: id,
       uid: this.accounts.current, choose: (value: number) => this.openSeries(value),
       revision: this.revision, invalidate: () => { this.revision++; },
-      navigation: page, topInset: this.top + TITLE_HEIGHT, clearance: id ? 0 : this.tabClearance(),
+      navigation: page, topInset: this.titleInset(), clearance: id ? 0 : this.tabClearance(),
       scroll: (delta: number, offset: number) => this.scroll(1, delta, offset),
       login: () => this.openLogin(),
       play: (video: VideoInfo, cid: number) => this.play(video, cid, 0)
@@ -582,7 +576,7 @@ struct Index {
 
   @Builder
   inboxPage(model: Inbox, scroller: Scroller) {
-    MessagePage({ topInset: this.top + TITLE_HEIGHT, model: model, list: scroller,
+    MessagePage({ topInset: this.titleInset(), model: model, list: scroller,
       enter: (kind: number, item?: Message) => this.openInbox(kind, item),
       login: () => { this.openLogin(); },
       play: (id: string) => this.open(id),
@@ -599,7 +593,7 @@ struct Index {
 
   @Builder
   personal(page: NavigationPage) {
-    PersonalPage({ accounts: this.accounts, page: page, topInset: page.section ? 0 : this.top + TITLE_HEIGHT,
+    PersonalPage({ accounts: this.accounts, page: page, topInset: page.section ? 0 : this.titleInset(true),
       section: page.section, folder: page.folder, recent: this.recent,
       scroll: (delta: number, offset: number) => this.scroll(3, delta, offset),
       watching: this.playerId >= 0, enter: (section: string, folder: string = '', title: string = '') => {
@@ -614,26 +608,46 @@ struct Index {
   }
 
   @Builder
+  tabItem(index: number, icon: Resource, label: string) {
+    Column({ space: TAB_GAP }) {
+      SymbolGlyph(icon).fontSize(TAB_ICON.toString() + 'vp').height(TAB_ICON)
+        .fontColor([this.tab === index ? this.ui.accent : $r('app.color.secondary')])
+      Text(label).fontSize(11).maxLines(1)
+        .fontColor(this.tab === index ? this.ui.accent : $r('app.color.secondary'))
+        .onAreaChange((_old: Area, area: Area) => {
+          // Measure the label independently of the fixed HDS bar so the bar can shrink again.
+          const height = Number(area.height);
+          if (Number.isFinite(height) && height > 0) {
+            this.tabHeight = Math.max(MIN_TAB_HEIGHT, Math.ceil(height) + TAB_ICON + TAB_GAP + 2 * TAB_PADDING);
+          }
+        })
+    }.width('100%').padding({ top: TAB_PADDING, bottom: TAB_PADDING }).constraintSize({ minHeight: MIN_TAB_HEIGHT })
+      .justifyContent(FlexAlign.Center).accessibilityGroup(true).accessibilityText(label)
+      .accessibilitySelected(this.tab === index).accessibilityRole(AccessibilityRoleType.BUTTON)
+      .onClick(() => { this.controller.changeIndex(index); })
+  }
+
+  @Builder
   tabsView() {
     HdsTabs({ index: this.tab, controller: this.controller }) {
-      TabContent() { this.home() }.tabBar(bottomItem($r('sys.symbol.house'), '首页', this.ui.accent))
+      TabContent() { this.home() }.tabBar(this.tabItem(0, $r('sys.symbol.house'), '首页'))
       TabContent() { this.seriesPage(0, this.seriesRoot) }
-        .tabBar(bottomItem($r('sys.symbol.play_fill'), this.updates.pending.length ? '番剧 •' : '番剧', this.ui.accent))
+        .tabBar(this.tabItem(1, $r('sys.symbol.play_fill'), this.updates.pending.length ? '番剧 •' : '番剧'))
       TabContent() {
         Column() {
           ForEach([this.timelineFeed], (wall: Timeline) => {
             this.wall(wall, true, this.dynamicRoot)
           }, (wall: Timeline) => wall.key)
         }.width('100%').height('100%')
-      }.tabBar(bottomItem($r('sys.symbol.message'), '动态', this.ui.accent))
+      }.tabBar(this.tabItem(2, $r('sys.symbol.message'), '动态'))
       TabContent() {
         Column() {
           this.personal(this.personalRoot)
         }.padding({ bottom: this.tabClearance() }).height('100%').width('100%')
-      }.tabBar(bottomItem($r('sys.symbol.person'), '我的', this.ui.accent))
+      }.tabBar(this.tabItem(3, $r('sys.symbol.person'), '我的'))
     }
-    .barPosition(BarPosition.End).barOverlap(true).scrollable(false).barHeight(48)
-    .attributeModifier(new FloatingTabs(this.bottom, this.ui.immersive))
+    .barPosition(BarPosition.End).barOverlap(true).scrollable(false).barHeight(this.tabHeight)
+    .attributeModifier(new FloatingTabs(this.edges.bottom, this.ui.immersive))
     .onChange((index: number) => {
       this.selection++;
       this.loadingId = '';
@@ -721,7 +735,7 @@ struct Index {
   private destinationInset(name: string, page: NavigationPage): number {
     if (name === 'settings' || name === 'accounts' || name === 'season' || name === 'inbox' ||
       (name === 'wall' && !page.timeline?.uid)) { return 0; }
-    return this.top + TITLE_HEIGHT;
+    return this.titleInset();
   }
 
   @Builder
@@ -735,7 +749,7 @@ struct Index {
         } else if (name === 'wall') {
           this.wall(page.timeline!, false, page)
         } else if (name === 'accounts') {
-          AccountPage({ accounts: this.accounts, topInset: this.top + TITLE_HEIGHT, list: page.scroller, login: () => {
+          AccountPage({ accounts: this.accounts, topInset: this.titleInset(), list: page.scroller, login: () => {
             this.accounts.startSms();
             if (this.accounts.sms) { this.push('sms', new NavigationPage('手机号登录')); }
           } })
@@ -744,13 +758,13 @@ struct Index {
         } else if (name === 'library') {
           this.personal(page)
         } else if (name === 'settings') {
-          SettingsPage({ uid: this.accounts.current, panel: $panel, recent: this.recent,
-            list: page.scroller, topInset: this.top + TITLE_HEIGHT, clearSearch: () => this.discovery.remove('') })
+          SettingsPage({ systemTop: this.edges.top, uid: this.accounts.current, panel: $panel, recent: this.recent,
+            list: page.scroller, topInset: this.titleInset(), clearSearch: () => this.discovery.remove('') })
         } else if (name === 'inbox') {
           this.inboxPage(page.inbox!, page.scroller)
         } else if (name === 'player') {
           if (this.playerId === page.id && page.video) {
-            WatchPage({ page: page, fullscreen: $fullscreen, panel: $panel, video: page.video, active: this.active,
+            WatchPage({ page: page, insets: this.edges, fullscreen: $fullscreen, panel: $panel, video: page.video, active: this.active,
               navigate: (id: string, cid: number, fromCid: number, ms: number) => {
                 page.cid = fromCid; page.ms = ms;
                 this.open(id, cid);
@@ -761,7 +775,7 @@ struct Index {
               login: () => this.openLogin() })
           }
         }
-      }.width('100%').height('100%').padding(this.fullscreen ? {} : { top: this.destinationInset(name, page), bottom: this.bottom })
+      }.width('100%').height('100%').padding(this.fullscreen ? {} : { top: this.destinationInset(name, page), bottom: this.edges.bottom })
     }.titleBar(this.pageTitle(name, page)).titleMode(HdsNavDestinationTitleMode.MINI)
       .bindToScrollable([name === 'search' ? this.searchScroll : page.scroller])
       .hideTitleBar(this.fullscreen).backgroundColor($r('app.color.start'))
@@ -776,17 +790,17 @@ struct Index {
       HdsNavigation(this.paths) {
         Column() {
           this.tabsView()
-        }.width('100%').height('100%').padding({ top: this.tab === 1 ? this.top + (this.topHidden ? 0 : TITLE_HEIGHT) : 0 })
+        }.width('100%').height('100%').padding({ top: this.tab === 1 ? this.titleInset(true) : 0 })
       }.navDestination(this.destination).mode(NavigationMode.Stack)
         .titleBar(this.rootTitle()).titleMode(HdsNavigationTitleMode.MINI).hideBackButton(true)
         .hideTitleBar(this.topHidden, true)
         .bindToScrollable([this.scroller, this.seriesRoot.scroller, this.dynamicRoot.scroller, this.personalRoot.scroller])
         .width('100%').height('100%').enabled(this.initialized).backgroundColor($r('app.color.start'))
       if (this.topHidden) {
-        Row().width('100%').height(this.top).backgroundColor($r('app.color.navigation_scrim'))
+        Row().width('100%').height(this.edges.top).backgroundColor($r('app.color.start'))
           .position({ x: 0, y: 0 }).hitTestBehavior(HitTestMode.None)
       }
-      if (this.accounts.expired && this.route() !== 'accounts') {
+      if (!this.fullscreen && this.accounts.expired && this.route() !== 'accounts') {
         Row({ space: 8 }) {
           Text('登录已失效').fontColor(Color.White).fontSize(15).layoutWeight(1)
           HuiButton({ theme: this.ui, label: '重新登录',
@@ -794,7 +808,7 @@ struct Index {
           Text('稍后').fontColor(Color.White).height(40).onClick(() => { this.accounts.expired = false; })
         }.padding(12).width('94%').borderRadius(16).backgroundColor('#30313D')
           .attributeModifier(new HuiSurface(HuiMaterial.overlay(this.ui.immersive, this.ui)))
-          .position({ x: '3%', y: this.top + 12 })
+          .position({ x: '3%', y: this.edges.top + 12 })
       }
       if (this.loadingId) {
         Column() {
@@ -802,7 +816,7 @@ struct Index {
         }.width('100%').height('100%').justifyContent(FlexAlign.Center).backgroundColor('#44191D2A')
           .hitTestBehavior(HitTestMode.Block)
       }
-    }.width('100%').height('100%').padding(this.fullscreen ? 0 : this.edges).backgroundColor($r('app.color.start'))
-      .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])
+    }.width('100%').height('100%').padding(this.fullscreen ? 0 : { left: this.edges.left, right: this.edges.right }).backgroundColor($r('app.color.start'))
+      .expandSafeArea([SafeAreaType.SYSTEM], this.extended ? [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM] : [])
   }
 }

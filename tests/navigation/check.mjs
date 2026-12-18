@@ -156,3 +156,78 @@ player.setFull(true);
 player.dispose();
 assert.deepEqual(changes, ['', 'navigationIndicator=false', 1, 'status,navigation', 'navigationIndicator=true', 2]);
 console.log('Fullscreen restoration passed');
+
+// Use the same HAR geometry as the app, including overlapping system and gesture areas.
+const geometry = readFileSync(new URL('../../entry/oh_modules/@yostar/harmony-ui/src/main/ets/layout/HuiWindowInsets.ets',
+  import.meta.url), 'utf8').split('@ObservedV2')[0];
+const area = (left, top, right, bottom) => ({
+  leftRect: { width: left }, topRect: { height: top }, rightRect: { width: right }, bottomRect: { height: bottom }
+});
+const areas = [area(0, 80, 0, 40), area(30, 0, 0, 0), area(0, 0, 0, 50)];
+const listeners = new Map();
+let extended = true;
+let status = 1;
+const target = {
+  getWindowStatus: () => status,
+  getWindowProperties: () => ({ isLayoutFullScreen: extended }),
+  getWindowAvoidArea: type => areas[type],
+  on: (name, callback) => listeners.set(name, callback),
+  off: (name, callback) => { assert.equal(listeners.get(name), callback); listeners.delete(name); }
+};
+const windows = {
+  WindowStatusType: { SPLIT_SCREEN: 5 },
+  AvoidAreaType: { TYPE_SYSTEM: 0, TYPE_CUTOUT: 1, TYPE_NAVIGATION_INDICATOR: 2 },
+  getLastWindow: async () => target
+};
+const runtime = (geometry + '\n' + read('ui/SafeArea')).replace(/^import .*$/gm, '').replace(/^export /gm, '');
+const { SafeArea, huiClearance } = runInNewContext(stripTypeScriptTypes(runtime) +
+  '\n({ SafeArea, huiClearance })', { window: windows });
+const ui = { getHostContext: () => ({}), px2vp: value => value / 2 };
+const binding = new SafeArea();
+const snapshots = [];
+const publish = (edges, full) => snapshots.push({ ...edges, full });
+const pending = binding.attach(ui, publish);
+binding.detach();
+await pending;
+assert.equal(listeners.size, 0);
+await binding.attach(ui, publish);
+assert.deepEqual(snapshots.at(-1), { top: 40, bottom: 25, left: 15, right: 0, full: true });
+const stale = listeners.get('avoidAreaChange');
+await binding.attach(ui, publish);
+stale();
+assert.equal(snapshots.length, 2);
+areas[1] = area(0, 0, 100, 0);
+listeners.get('windowSizeChange')();
+assert.equal(snapshots.at(-1).right, 50);
+extended = false;
+status = 5;
+listeners.get('windowStatusChange')();
+assert.deepEqual(snapshots.at(-1), { top: 40, bottom: 25, left: 0, right: 50, full: true });
+status = 3;
+listeners.get('avoidAreaChange')();
+assert.deepEqual(snapshots.at(-1), { top: 0, bottom: 0, left: 0, right: 0, full: false });
+binding.detach();
+assert.equal(listeners.size, 0);
+const Layout = runInNewContext(stripTypeScriptTypes('class Layout {\n' +
+  ['titleInset', 'tabClearance', 'destinationInset'].map(method).join('\n') + '\n}\nLayout'),
+  { huiClearance, TITLE_HEIGHT: 56 });
+const layout = Object.assign(new Layout(), { edges: snapshots[0], tabHeight: 48 });
+assert.equal(layout.tabClearance(), 73);
+layout.tabHeight = 68;
+assert.equal(layout.tabClearance(), 93);
+layout.topHidden = layout.bottomHidden = true;
+assert.equal(layout.tabClearance(), 25);
+assert.equal(layout.titleInset(true), 40);
+assert.equal(layout.destinationInset('settings', {}), 0);
+assert.equal(layout.destinationInset('wall', { timeline: { uid: '42' } }), 96);
+assert.equal(layout.destinationInset('wall', { timeline: { uid: '' } }), 0);
+const caption = read('player/WatchPage').match(/^  private captionPadding\(\): Padding \{[\s\S]*?^  \}/m)[0];
+const Caption = runInNewContext(stripTypeScriptTypes('class Caption {\n' + caption + '\n}\nCaption'));
+const overlay = Object.assign(new Caption(), { insets: snapshots[2], heightVp: 400, look: { bottom: 4 },
+  fullscreen: true, controls: true, controlsHeight: 104 });
+assert.deepEqual({ ...overlay.captionPadding() }, { left: 0, right: 50, bottom: 104 });
+overlay.controls = false;
+assert.equal(overlay.captionPadding().bottom, 25);
+overlay.fullscreen = false;
+assert.deepEqual({ ...overlay.captionPadding() }, { bottom: 16 });
+console.log('Window lifecycle, navigation clearance and fullscreen captions passed');

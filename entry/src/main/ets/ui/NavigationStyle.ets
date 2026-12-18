@@ -1,15 +1,5 @@
-import { SymbolGlyphModifier } from '@kit.ArkUI';
 import { HdsTabsAttribute, HdsNavigationTitleBarOptions, TitleBarContentOptions, ScrollEffectType } from '@kit.UIDesignKit';
 import { huiFloatingTabs, HuiMaterialCapability, HuiTheme, huiTitleStyle } from '@yostar/harmony-ui';
-
-export function bottomItem(icon: Resource, label: string, accent: ResourceColor): BottomTabBarStyle {
-  const inactive = $r('app.color.secondary');
-  const symbol: TabBarSymbol = {
-    normal: new SymbolGlyphModifier(icon).fontColor([inactive]),
-    selected: new SymbolGlyphModifier(icon).fontColor([accent])
-  };
-  return new BottomTabBarStyle(symbol, label).labelStyle({ selectedColor: accent, unselectedColor: inactive });
-}
 
 export class FloatingTabs implements AttributeModifier<HdsTabsAttribute> {
   private bottom: number;

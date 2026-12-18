@@ -1,6 +1,7 @@
 import { choiceMenu } from '../ui/Menu';
 import { NavigationPage } from '../ui/NavigationPage';
-import { HuiMenu, HuiSheet, HuiSheetHeader, HuiTheme, HuiSlider, HuiSurface, HuiMaterial, HuiButton, AppButtonVariant, HuiChoiceChip } from '@yostar/harmony-ui';
+import { emptyEdges } from '../ui/SafeArea';
+import { HuiEdges, HuiMenu, HuiSheet, HuiSheetHeader, HuiTheme, HuiSlider, HuiSurface, HuiMaterial, HuiButton, AppButtonVariant, HuiChoiceChip } from '@yostar/harmony-ui';
 import { CountAction, IconAction, RetryAction } from '../ui/Appearance';
 import { Toast } from '@monkey0803/toast-kit';
 import { common } from '@kit.AbilityKit';
@@ -26,10 +27,15 @@ import { Composer, DanmakuStyle, styleFrom, resetDisplay } from './Danmaku';
 import { Barrage } from './Barrage';
 import { PlayerWindow } from './PlayerWindow';
 
+const PANEL_WIDTH: number = 350;
+
 @Component
 export struct WatchPage {
   @Consume ui: HuiTheme;
   @Prop video: VideoInfo;
+  @Prop insets: HuiEdges = emptyEdges();
+  @State controlsHeight: number = 88;
+
   recent: Recent = new Recent();
   resume: number = 0;
   resumeCid: number = 0;
@@ -409,6 +415,13 @@ export struct WatchPage {
     }.padding({ left: 10, right: 10 }).width('100%')
   }
 
+  private captionPadding(): Padding {
+    const preferred = this.heightVp * this.look.bottom / 100;
+    if (!this.fullscreen) { return { bottom: preferred }; }
+    return { left: this.insets.left, right: this.insets.right,
+      bottom: Math.max(preferred, this.insets.bottom, this.controls ? this.controlsHeight : 0) };
+  }
+
   @Builder
   subtitle(content: () => string, secondary: boolean) {
     Text(content()).fontColor(this.look.color).fontSize(this.look.size - (secondary ? 2 : 0))
@@ -447,7 +460,7 @@ export struct WatchPage {
           }.constraintSize({ maxWidth: '94%' }).padding({ left: 6, right: 6, top: 2, bottom: 2 })
             .borderRadius(4).backgroundColor('rgba(0,0,0,' + this.look.shade / 100 + ')')
         }.width('100%').height('100%').hitTestBehavior(HitTestMode.None)
-          .padding({ bottom: Math.max(this.heightVp * this.look.bottom / 100, this.fullscreen && this.controls ? 88 : 0) })
+          .padding(this.captionPadding())
       }
       if (this.mini) {
         HuiButton({ theme: this.ui, label: '画中画播放中 · 返回播放器',
@@ -479,12 +492,19 @@ export struct WatchPage {
             this.action(() => '字幕与画面', () => { this.panel = '字幕与画面'; })
             IconAction({ label: '播放设置', symbol: $r('sys.symbol.gearshape'), overVideo: true, run: () => { this.panel = '播放设置'; } })
           }.backgroundColor('#95000000').attributeModifier(new HuiSurface(HuiMaterial.glass(this.ui.immersive)))
-            .padding({ left: 28, right: 28 }).width('100%')
+            .padding({ top: this.insets.top, left: Math.max(28, this.insets.left),
+              right: Math.max(28, this.insets.right) }).width('100%')
           Blank().hitTestBehavior(HitTestMode.None)
           Column() {
             this.timeBar()
             this.options()
-          }.backgroundColor('#B512121A').attributeModifier(new HuiSurface(HuiMaterial.glass(this.ui.immersive))).padding({ left: 20, right: 20, bottom: 6 })
+          }.backgroundColor('#B512121A').attributeModifier(new HuiSurface(HuiMaterial.glass(this.ui.immersive)))
+            .padding({ left: Math.max(20, this.insets.left), right: Math.max(20, this.insets.right),
+              bottom: Math.max(6, this.insets.bottom) })
+            .onAreaChange((_old: Area, area: Area) => {
+              const height = Number(area.height);
+              if (height > 0) { this.controlsHeight = height; }
+            })
         }.height('100%').width('100%').hitTestBehavior(HitTestMode.Transparent)
       }
     }.width('100%').height(this.fullscreen ? '100%' : undefined).aspectRatio(this.fullscreen ? undefined : 16 / 9)
@@ -768,46 +788,50 @@ export struct WatchPage {
         ActionSheet({ model: this.social, panel: $panel, login: this.login })
       }
       HuiSheet({ theme: this.ui, keyboardMode: SheetKeyboardAvoidMode.TRANSLATE_AND_RESIZE,
-        visible: !!this.panel && this.panel !== '评论图片', side: this.fullscreen,
+        visible: !!this.panel && this.panel !== '评论图片', side: this.fullscreen, sideWidth: PANEL_WIDTH,
         initialSize: this.panelHeight(), showClose: false, locked: this.panelLocked(),
         onDismiss: () => { this.panel = ''; } }) {
-        if (this.panel === '视频合集' || this.panel === '视频章节' || this.panel === '画质' || this.panel === '选集') {
-          this.picker()
-        } else if (this.panel === '字幕与画面') {
-          CaptionSheet({ captions: this.captions, look: this.look,
-            panel: $panel, ratio: $ratio, apply: () => {
-              clearTimeout(this.captionTimer);
-              this.captionTimer = setTimeout(() => this.saveCaptionStyle(), 250);
-            }
-          })
-        } else if (this.panel === '播放设置') {
-          PlaySheet({ panel: $panel, plan: this.plan, backgroundPlay: $backgroundPlay,
-            multiple: this.video.parts.length > 1, choose: (mode: number) => {
-              this.plan.mode = mode;
-              this.recent.saveMode(this.uid, !!this.video.seasonId, mode);
-            },
-            pip: () => {
-              if (!this.player.ready) { this.feedback('请等待视频加载'); return; }
-              if (this.mini) { this.system.closeMini(); }
-              else { this.system.enter(this.surface); }
-            }
-          })
-        } else if (this.panel === '发弹幕' || this.panel === '弹幕设置') {
-          DanmakuSheet({ model: this.dm, composer: this.composer, panel: $panel,
-            uid: this.uid, login: () => { this.fullscreen = false; this.login(); },
-            apply: () => this.updateStyle(),
-            reset: () => {
-              this.dm = resetDisplay(this.dm);
-              this.updateStyle();
-            },
-            sent: () => {
-              if (this.panel === '发弹幕') { this.panel = ''; }
-              this.feedback('弹幕已发送');
-            }
-          })
-        } else if (this.panel && this.panel !== '评论图片') {
-          ActionSheet({ model: this.social, panel: $panel, login: this.login })
-        }
+        Column() {
+          if (this.panel === '视频合集' || this.panel === '视频章节' || this.panel === '画质' || this.panel === '选集') {
+            this.picker()
+          } else if (this.panel === '字幕与画面') {
+            CaptionSheet({ captions: this.captions, look: this.look,
+              panel: $panel, ratio: $ratio, apply: () => {
+                clearTimeout(this.captionTimer);
+                this.captionTimer = setTimeout(() => this.saveCaptionStyle(), 250);
+              }
+            })
+          } else if (this.panel === '播放设置') {
+            PlaySheet({ panel: $panel, plan: this.plan, backgroundPlay: $backgroundPlay,
+              multiple: this.video.parts.length > 1, choose: (mode: number) => {
+                this.plan.mode = mode;
+                this.recent.saveMode(this.uid, !!this.video.seasonId, mode);
+              },
+              pip: () => {
+                if (!this.player.ready) { this.feedback('请等待视频加载'); return; }
+                if (this.mini) { this.system.closeMini(); }
+                else { this.system.enter(this.surface); }
+              }
+            })
+          } else if (this.panel === '发弹幕' || this.panel === '弹幕设置') {
+            DanmakuSheet({ model: this.dm, composer: this.composer, panel: $panel,
+              uid: this.uid, login: () => { this.fullscreen = false; this.login(); },
+              apply: () => this.updateStyle(),
+              reset: () => {
+                this.dm = resetDisplay(this.dm);
+                this.updateStyle();
+              },
+              sent: () => {
+                if (this.panel === '发弹幕') { this.panel = ''; }
+                this.feedback('弹幕已发送');
+              }
+            })
+          } else if (this.panel && this.panel !== '评论图片') {
+            ActionSheet({ model: this.social, panel: $panel, login: this.login })
+          }
+        }.width('100%').height('100%')
+          .padding(this.fullscreen ? { top: this.insets.top, bottom: this.insets.bottom,
+            left: Math.max(0, this.insets.left - Math.max(0, this.widthVp - PANEL_WIDTH)), right: this.insets.right } : 0)
       }
     }.width('100%').height('100%')
   }

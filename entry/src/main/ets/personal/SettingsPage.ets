@@ -22,6 +22,7 @@ export const SETTINGS: string = '设置';
 
 @Component
 export struct SettingsPage {
+  @Prop systemTop: number = 0;
   @Prop topInset: number = 0;
   @Consume ui: HuiTheme;
   @Consume blue: boolean;
@@ -255,7 +256,7 @@ export struct SettingsPage {
           }.padding({ top: this.topInset, bottom: 24 }).width('100%').constraintSize({ maxWidth: 720 })
         }.layoutWeight(1).width('100%').scrollBar(BarState.Off)
       }.padding({ left: 16, right: 16 }).width('100%').height('100%').backgroundColor($r('app.color.start'))
-      HuiSheet({ theme: this.ui, keyboardMode: SheetKeyboardAvoidMode.TRANSLATE_AND_RESIZE,
+      HuiSheet({ theme: this.ui, inset: this.systemTop, keyboardMode: SheetKeyboardAvoidMode.TRANSLATE_AND_RESIZE,
         visible: !!this.panel, showClose: false,
         initialSize: this.panel === ABOUT ? 340 : 510, onDismiss: () => { this.panel = ''; } }) {
         if (this.panel === '弹幕设置') {
