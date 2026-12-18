@@ -5,7 +5,7 @@ import { call } from '../social/Api';
 
 export const CATEGORIES: string[] = ['番剧', '国创', '电影', '电视剧', '纪录片', '综艺', '我的追番', '我的追剧'];
 const TYPES: number[] = [1, 4, 2, 5, 3, 7];
-export const ORDERS: string[] = ['播放最多', '最近更新', '评分最高'];
+export const ORDERS: string[] = ['播放最多', '最新更新', '评分最高'];
 const ORDER_IDS: number[] = [2, 0, 4];
 
 export interface Poster {
@@ -25,8 +25,12 @@ export interface Season extends Poster {
   evaluate?: string; styles?: string[]; user_status?: Status; stat?: Stats;
   episodes?: Episode[]; type: number;
 }
+export function isFollowList(kind: number): boolean {
+  return kind >= TYPES.length;
+}
+
 export async function posters(kind: number, order: number, page: number, uid: string): Promise<Batch> {
-  if (kind >= TYPES.length) {
+  if (isFollowList(kind)) {
     if (!uid) { throw new Error('请先登录'); }
     const data = await call<Batch>('space/bangumi/follow/list?vmid=' + encodeURIComponent(uid) +
       '&type=' + (kind === 6 ? 1 : 2) + '&pn=' + page + '&ps=18');

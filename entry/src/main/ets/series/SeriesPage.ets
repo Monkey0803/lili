@@ -1,13 +1,12 @@
 import { RetryAction } from '../ui/Appearance';
-import { choiceMenu, COMPACT_MENU_WIDTH, MenuLabel } from '../ui/Menu';
 import { NavigationPage } from '../ui/NavigationPage';
-import { HuiMenu, HuiTheme, HuiButton, AppButtonVariant, HuiEmptyState, HuiChoiceChip } from '@yostar/harmony-ui';
+import { HuiTheme, HuiButton, AppButtonVariant, HuiEmptyState } from '@yostar/harmony-ui';
 import { Updates } from './Updates';
 import { Recent } from '../personal/Recent';
 import { EntryItem } from '../personal/Library';
 import { pgc } from '../data/Transport';
 import { timeLabel, count, Part, VideoInfo } from '../data/Bili';
-import { CATEGORIES, ORDERS, Poster, Season, posters, follow, toVideo } from './Series';
+import { CATEGORIES, isFollowList, Poster, Season, posters, follow, toVideo } from './Series';
 
 @Component
 export struct SeriesPage {
@@ -18,7 +17,7 @@ export struct SeriesPage {
   choose: (id: number) => void = () => {};
   invalidate: () => void = () => {};
   @Prop @Watch('reloadLibrary') revision: number = 0;
-  reloadLibrary(): void { if (!this.seasonId && this.kind >= 6) { this.reset(this.kind, this.order); } }
+  reloadLibrary(): void { if (!this.seasonId && isFollowList(this.kind)) { this.reset(); } }
   @ObjectLink updates: Updates;
   recent: Recent = new Recent();
   @Prop @Watch('returned') watching: boolean = false;
@@ -43,8 +42,8 @@ export struct SeriesPage {
   navigation: NavigationPage = new NavigationPage();
   login: () => void = () => {};
   play: (video: VideoInfo, cid: number) => void = () => {};
-  @State kind: number = 0;
-  @State order: number = 0;
+  @Prop @Watch('filtersChanged') kind: number = 0;
+  @Prop @Watch('filtersChanged') order: number = 0;
   @State items: Poster[] = [];
   @State video?: VideoInfo = undefined;
   @State season?: Season = undefined;
@@ -60,7 +59,7 @@ export struct SeriesPage {
   aboutToAppear(): void {
     this.navigation.refresh = () => {
       if (this.seasonId) { this.changed(); }
-      else { this.updates.check(true); this.reset(this.kind, this.order); }
+      else { this.updates.check(true); this.reset(); }
     };
     this.changed();
   }
@@ -82,13 +81,15 @@ export struct SeriesPage {
     this.season = undefined;
     this.video = undefined;
     if (this.seasonId) { this.loadDetail(); }
-    else if (!this.page) { this.reset(this.kind, this.order); }
+    else if (!this.page) { this.reset(); }
   }
 
-  private reset(kind: number, order: number): void {
+  filtersChanged(): void {
+    if (!this.seasonId) { this.reset(); }
+  }
+
+  private reset(): void {
     this.version++;
-    this.kind = kind;
-    this.order = order;
     this.items = [];
     this.page = 0;
     this.more = true;
@@ -99,7 +100,7 @@ export struct SeriesPage {
   }
 
   private async next(): Promise<void> {
-    if (this.busy || !this.more || this.seasonId || (!this.uid && this.kind >= 6)) { return; }
+    if (this.busy || !this.more || this.seasonId || (!this.uid && isFollowList(this.kind))) { return; }
     const token = ++this.version;
     this.busy = true;
     this.error = '';
@@ -162,26 +163,6 @@ export struct SeriesPage {
     }
   }
 
-  @State compactOrder: boolean = false;
-
-  @Builder
-  orderMenu() {
-    HuiMenu(choiceMenu(ORDERS, this.order,
-      (index: number) => this.reset(this.kind, index)).inWindow(this.getUIContext()), this.ui)
-  }
-
-  @Builder
-  filters(labels: string[], categories: boolean) {
-    Scroll() {
-      Row({ space: 14 }) {
-        ForEach(labels, (label: string, i: number) => {
-          HuiChoiceChip({ theme: this.ui, label: label, compact: true, selected: (categories ? this.kind : this.order) === i,
-            onPick: () => this.reset(categories ? i : this.kind, categories ? this.order : i) })
-        })
-      }
-    }.scrollable(ScrollDirection.Horizontal).scrollBar(BarState.Off).width('100%').align(Alignment.Start)
-  }
-
   @Builder
   indexGrid() {
     if (this.updates.pending.length) {
@@ -198,13 +179,7 @@ export struct SeriesPage {
     if (this.updates.error) {
       RetryAction({ message: this.updates.error, label: '重新检查更新', run: () => this.updates.check(true) })
     }
-    this.filters(CATEGORIES, true)
-    if (this.kind < 6) {
-      if (this.compactOrder) {
-        MenuLabel({ label: '排序 · ' + ORDERS[this.order] }).bindMenu(this.orderMenu())
-      } else { this.filters(ORDERS, false) }
-    }
-    if (this.kind >= 6 && !this.uid) {
+    if (isFollowList(this.kind) && !this.uid) {
       HuiButton({ theme: this.ui, label: '登录查看' + CATEGORIES[this.kind],
         immersive: this.ui.immersive, onTap: this.login }).margin(30)
     } else {
@@ -286,8 +261,7 @@ export struct SeriesPage {
     Column() {
       if (this.seasonId && !this.video) { Row().height(this.topInset) }
       if (!this.seasonId) {
-        Column() { this.indexGrid() }.width('100%').layoutWeight(1)
-          .onAreaChange((_old: Area, area: Area) => { this.compactOrder = Number(area.width) < COMPACT_MENU_WIDTH; })
+        this.indexGrid()
       }
       if (this.seasonId && this.season && this.video) { this.details(this.season, this.video) }
       if (this.busy) { LoadingProgress().width(34).height(34).color(this.ui.accent) }

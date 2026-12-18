@@ -1,15 +1,17 @@
+import { LengthMetrics } from '@kit.ArkUI';
 import { SafeArea, emptyEdges } from '../ui/SafeArea';
 import { HdsNavigation, HdsNavDestination as NavDestination, HdsNavigationTitleMode, HdsNavDestinationTitleMode, HdsNavigationTitleBarOptions, HdsTabs, HdsTabsController, HdsAnimationMode } from '@kit.UIDesignKit';
 import { FloatingTabs, titleOptions, TITLE_HEIGHT } from '../ui/NavigationStyle';
 import { NavigationPage } from '../ui/NavigationPage';
 import { SmsLogin } from '../account/SmsLogin';
 import { ScrollNavigation, hiddenBars } from '../ui/ScrollNavigation';
-import { HuiSheet, HuiSheetHeader, HuiEdges, huiClearance, HuiButton, HuiTheme, HuiSearch,
+import { HuiMenu, HuiSheet, HuiSheetHeader, HuiEdges, huiClearance, HuiButton, HuiTheme, HuiSearch,
   HuiMaterialCapability, HuiMaterial, HuiSurface, HuiChoiceChip, HuiEmptyState } from '@yostar/harmony-ui';
 import { IconAction, RetryAction, appearance } from '../ui/Appearance';
 import { Toast } from '@monkey0803/toast-kit';
 import { Updates } from '../series/Updates';
-import { Season, toVideo } from '../series/Series';
+import { choiceMenu } from '../ui/Menu';
+import { CATEGORIES, ORDERS, isFollowList, Season, toVideo } from '../series/Series';
 import { pgc } from '../data/Transport';
 import { SeriesPage } from '../series/SeriesPage';
 import { common } from '@kit.AbilityKit';
@@ -40,6 +42,7 @@ const TAB_GAP: number = 2;
 const TAB_PADDING: number = 4;
 
 interface CatalogOptions { model: Feed; controller: Scroller; home: boolean }
+interface CategoryOptions { label: string; selected: boolean; dropdown: boolean; weight: number; pick: () => void }
 interface FeedOptions { model: Feed }
 
 
@@ -61,6 +64,10 @@ struct Index {
   @Provide autoBottom: boolean = true;
   @State topHidden: boolean = false;
   @State bottomHidden: boolean = false;
+  @State seriesKind: number = 0;
+  @State seriesOrder: number = 0;
+  @State seriesOrderVisible: boolean = false;
+  private seriesTabs: Scroller = new Scroller();
   private seriesRoot: NavigationPage = new NavigationPage('番剧');
   private dynamicRoot: NavigationPage = new NavigationPage('关注动态');
   private personalRoot: NavigationPage = new NavigationPage('我的');
@@ -414,29 +421,65 @@ struct Index {
   }
 
   @Builder
+  categoryItem($$: CategoryOptions) {
+    Column({ space: 3 }) {
+      Row() {
+        Text($$.label)
+          .maxLines(1).maxFontSize($$.selected ? 18 : 16).minFontSize(12)
+          .fontWeight($$.selected ? FontWeight.Bold : FontWeight.Medium)
+          .fontColor($$.selected ? $r('app.color.ink') : $r('app.color.secondary'))
+        if ($$.dropdown) {
+          SymbolGlyph($r('sys.symbol.chevron_down')).fontSize(12).fontColor([$r('app.color.secondary')])
+        }
+      }.height(26)
+      Row().width(20).height(3).borderRadius(2).backgroundColor($$.selected ? this.ui.accent : Color.Transparent)
+    }.height(48).justifyContent(FlexAlign.Center).layoutWeight($$.weight)
+      .accessibilityGroup(true).accessibilityRole(AccessibilityRoleType.BUTTON).accessibilitySelected($$.selected)
+      .onClick(() => $$.pick())
+  }
+
+  @Builder
   categories() {
     Row() {
       ForEach(this.tabs, (name: string, index: number) => {
-        Column({ space: 3 }) {
-          Row() {
-            Text(index === FeedTab.Channel && this.feed.section === index ? CHANNELS[this.feed.channel].name : name)
-              .maxLines(1).maxFontSize(this.feed.section === index ? 18 : 16).minFontSize(12)
-              .fontWeight(this.feed.section === index ? FontWeight.Bold : FontWeight.Medium)
-              .fontColor(this.feed.section === index ? $r('app.color.ink') : $r('app.color.secondary'))
-            if (index === FeedTab.Channel) {
-              SymbolGlyph($r('sys.symbol.chevron_down')).fontSize(12).fontColor([$r('app.color.secondary')])
-            }
-          }.height(26)
-          Row().width(20).height(3).borderRadius(2).backgroundColor(this.feed.section === index ? this.ui.accent : Color.Transparent)
-        }.height(48).justifyContent(FlexAlign.Center).layoutWeight(index < FeedTab.Ranking ? 1 : 1.35)
-          .accessibilityGroup(true).accessibilityRole(AccessibilityRoleType.BUTTON).accessibilitySelected(this.feed.section === index)
-          .onClick(() => {
+        this.categoryItem({
+          label: index === FeedTab.Channel && this.feed.section === index ? CHANNELS[this.feed.channel].name : name,
+          selected: this.feed.section === index, dropdown: index === FeedTab.Channel,
+          weight: index < FeedTab.Ranking ? 1 : 1.35,
+          pick: () => {
             if (index === FeedTab.Channel) { this.channelsVisible = true; }
             else if (this.feed.section === index) { this.refresh(); }
             else { this.switchTo(index); }
-          })
+          }
+        })
       })
     }.layoutWeight(1)
+  }
+
+  @Builder
+  seriesOrderMenu() {
+    HuiMenu(choiceMenu(ORDERS, this.seriesOrder, (index: number) => {
+      this.seriesOrder = index;
+    }, $r('sys.symbol.checkmark')).inWindow(this.getUIContext()), this.ui)
+  }
+
+  @Builder
+  seriesCategories() {
+    List({ scroller: this.seriesTabs, initialIndex: this.seriesKind, space: 16 }) {
+      ForEach(CATEGORIES, (name: string, index: number) => {
+        ListItem() {
+          this.categoryItem({
+            label: name, selected: this.seriesKind === index, dropdown: false, weight: 0,
+            pick: () => {
+              if (this.seriesKind === index) { this.seriesRoot.refresh(); }
+              else { this.seriesKind = index; }
+              this.seriesTabs.scrollToIndex(index, true, ScrollAlign.CENTER);
+            }
+          })
+        }
+      })
+    }.listDirection(Axis.Horizontal).scrollBar(BarState.Off).fadingEdge(true, { fadingEdgeLength: LengthMetrics.vp(16) })
+      .height(48).layoutWeight(1)
   }
 
   @Builder
@@ -555,7 +598,8 @@ struct Index {
 
   @Builder
   seriesPage(id: number, page: NavigationPage) {
-    SeriesPage({ updates: this.updates, recent: this.recent, watching: this.playerId >= 0, seasonId: id,
+    SeriesPage({ kind: id ? 0 : this.seriesKind, order: id ? 0 : this.seriesOrder,
+      updates: this.updates, recent: this.recent, watching: this.playerId >= 0, seasonId: id,
       uid: this.accounts.current, choose: (value: number) => this.openSeries(value),
       revision: this.revision, invalidate: () => { this.revision++; },
       navigation: page, topInset: this.titleInset(), clearance: id ? 0 : this.tabClearance(),
@@ -674,17 +718,34 @@ struct Index {
           this.push('search', new NavigationPage());
         } })
       }.width('100%').padding({ left: 8, right: 8 }).height(TITLE_HEIGHT)
-    } else if (this.tab === 1 || (this.tab === 2 && this.accounts.current)) {
-      this.refreshButton(this.tab === 1 ? this.seriesRoot : this.dynamicRoot)
+    } else if (this.tab === 1) {
+      Row() {
+        this.seriesCategories()
+        if (!isFollowList(this.seriesKind)) {
+          IconAction({ compact: true, label: '排序，当前' + ORDERS[this.seriesOrder],
+            symbol: $r('sys.symbol.sort'), run: () => { this.seriesOrderVisible = true; } })
+            .bindMenu(this.seriesOrderVisible, this.seriesOrderMenu(), {
+              placement: Placement.BottomRight, onDisappear: () => { this.seriesOrderVisible = false; }
+            })
+        }
+        this.refreshAction(this.seriesRoot)
+      }.width('100%').padding({ left: 16, right: 8 }).height(TITLE_HEIGHT)
+    } else if (this.tab === 2 && this.accounts.current) {
+      this.refreshButton(this.dynamicRoot)
     }
+  }
+
+  @Builder
+  refreshAction(page: NavigationPage) {
+    IconAction({ compact: true, label: '刷新', symbol: $r('sys.symbol.arrow_clockwise'),
+      run: () => page.refresh() })
   }
 
   @Builder
   refreshButton(page: NavigationPage) {
     Row() {
       Blank()
-      IconAction({ compact: true, label: '刷新', symbol: $r('sys.symbol.arrow_clockwise'),
-        run: () => page.refresh() })
+      this.refreshAction(page)
     }.width('100%').height(TITLE_HEIGHT).padding({ right: 16 }).hitTestBehavior(HitTestMode.Transparent)
   }
 
@@ -719,7 +780,7 @@ struct Index {
   }
 
   private rootTitle(): HdsNavigationTitleBarOptions {
-    const title = ['', '番剧', '关注动态', '我的'][this.tab];
+    const title = ['', '', '关注动态', '我的'][this.tab];
     return titleOptions(this.ui, title, () => { this.rootHeader(); });
   }
 

@@ -11,15 +11,20 @@ const request = async (path, fields) => {
   requests.push({ path, fields });
   return response;
 };
-const { posters, follow, toVideo, stream } = runInNewContext(
+const { ORDERS, isFollowList, posters, follow, toVideo, stream } = runInNewContext(
   stripTypeScriptTypes([read('data/Bili'), read('series/Series'),
-    '({ posters, follow, toVideo, stream })'].join('\n'), { mode: 'transform' }),
+    '({ ORDERS, isFollowList, posters, follow, toVideo, stream })'].join('\n'), { mode: 'transform' }),
   { call: request, pgc: request, plain: String });
-await posters(2, 2, 3, '');
-assert.match(requests.pop().path, /season_type=2&order=4.*page=3$/);
+assert.deepEqual([...ORDERS], ['播放最多', '最新更新', '评分最高']);
+for (const [index, order] of [2, 0, 4].entries()) {
+  await posters(2, index, 3, '');
+  assert.match(requests.pop().path, new RegExp(`season_type=2&order=${order}&.*page=3$`));
+}
+assert.equal(isFollowList(5), false);
 await assert.rejects(posters(6, 0, 1, ''), /登录/);
 response = { list: [] };
 for (const kind of [6, 7]) {
+  assert.equal(isFollowList(kind), true);
   await posters(kind, 0, 1, '77');
   assert.ok(requests.pop().path.includes('vmid=77&type=' + (kind - 5)));
 }

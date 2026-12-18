@@ -26,10 +26,13 @@ export struct MoreMenuIcon {
   }
 }
 
-export function choiceMenu(labels: string[], selected: number, pick: (index: number) => void): MenuSpec {
+export function choiceMenu(labels: string[], selected: number, pick: (index: number) => void,
+  selectedIcon?: Resource): MenuSpec {
   return MenuSpec.fromItems(labels.map((label: string, index: number) => {
     const item = new MenuItemSpec('choice:' + index, label, () => pick(index));
-    return index === selected ? item.markSelected() : item;
+    if (index !== selected) { return item; }
+    if (selectedIcon) { item.withIcon(selectedIcon); }
+    return item.markSelected();
   }));
 }
 
