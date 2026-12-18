@@ -17,6 +17,7 @@ export struct PersonalPage {
   @Link @Watch('reset') folder: string;
   @Prop @Watch('returned') watching: boolean = false;
   recent: Recent = new Recent();
+  settings: () => void = () => {};
   back: () => void = () => {};
   messages: () => void = () => {};
   manage: () => void = () => {};
@@ -369,30 +370,35 @@ export struct PersonalPage {
   build() {
     Column({ space: 14 }) {
       Row() {
-        IconAction({ label: '返回', symbol: $r('sys.symbol.chevron_left'), run: this.back })
-        Text(this.folder ? this.folderName : this.section || '个人中心').fontSize(18).fontWeight(FontWeight.Bold)
+        if (this.section) { IconAction({ label: '返回', symbol: $r('sys.symbol.chevron_left'), run: this.back }) } else { Blank().width(48) }
+        Text(this.folder ? this.folderName : this.section || '我的').fontSize(18).fontWeight(FontWeight.Bold)
           .fontColor($r('app.color.ink')).layoutWeight(1).textAlign(TextAlign.Center).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
         if (this.section) {
           IconAction({ label: '刷新', symbol: $r('sys.symbol.arrow_clockwise'),
             disabled: this.busy || !!this.removing, run: () => this.load() })
         } else { Blank().width(48) }
       }.width('100%')
-      if (!this.section || this.section === PROFILE) { this.identity() }
       if (!this.section) {
-        Column() {
-          ForEach(this.options, (name: string, index: number) => {
-            if (index) { Divider().color($r('app.color.subtle')).width('90%') }
-            this.line(name, name === HISTORY && !this.accounts.current ? '本机' : '', () => {
-              if (this.accounts.current || name === HISTORY) { this.section = name; }
-              else { this.manage(); }
-            })
-          })
-          Divider().color($r('app.color.subtle')).width('90%')
-          this.line('消息中心', '通知与私信', this.messages)
-          Divider().color($r('app.color.subtle')).width('90%')
-          this.line(SETTINGS, '外观、播放与隐私', () => { this.section = SETTINGS; })
-        }.backgroundColor($r('app.color.surface')).borderRadius(16)
+        Scroll() {
+          Column({ space: 14 }) {
+            this.identity()
+            Column() {
+              ForEach(this.options, (name: string, index: number) => {
+                if (index) { Divider().color($r('app.color.subtle')).width('90%') }
+                this.line(name, name === HISTORY && !this.accounts.current ? '本机' : '', () => {
+                  if (this.accounts.current || name === HISTORY) { this.section = name; }
+                  else { this.manage(); }
+                })
+              })
+              Divider().color($r('app.color.subtle')).width('90%')
+              this.line('消息中心', '通知与私信', this.messages)
+              Divider().color($r('app.color.subtle')).width('90%')
+              this.line(SETTINGS, '外观、播放与隐私', this.settings)
+            }.backgroundColor($r('app.color.surface')).borderRadius(16)
+          }.width('100%')
+        }.layoutWeight(1).width('100%').align(Alignment.Top).scrollBar(BarState.Off)
       } else {
+        if (this.section === PROFILE) { this.identity() }
         if (this.section === HISTORY) {
           Text(this.accounts.current ? '云端历史与本机最近 30 条记录' : '仅保留本机最近 30 条游客记录')
             .fontSize(13).fontColor($r('app.color.secondary')).width('100%')

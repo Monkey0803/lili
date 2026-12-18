@@ -8,6 +8,9 @@ import { count } from '../data/Bili';
 @Component
 export struct DynamicPage {
   @Consume ui: HuiTheme;
+  @Prop collapsed: boolean = false;
+  @Prop clearance: number = 0;
+  scroll: (delta: number, offset: number) => void = () => {};
   @ObjectLink model: Timeline;
   back: () => void = () => {};
   login: () => void = () => {};
@@ -138,7 +141,7 @@ export struct DynamicPage {
   build() {
     Column({ space: 10 }) {
       Row() {
-        IconAction({ label: '返回', symbol: $r('sys.symbol.chevron_left'), run: this.back })
+        if (this.model.uid || this.model.current) { IconAction({ label: '返回', symbol: $r('sys.symbol.chevron_left'), run: this.back }) } else { Blank().width(48) }
         Text(this.model.current ? '动态详情' : this.model.uid ? 'UP 主主页' : '关注动态')
           .fontWeight(FontWeight.Bold).fontSize(18).fontColor($r('app.color.ink')).layoutWeight(1).textAlign(TextAlign.Center)
         if (this.model.user || this.model.uid || this.model.current) {
@@ -149,7 +152,8 @@ export struct DynamicPage {
               this.model.load();
             } })
         } else { Blank().width(48) }
-      }.width('100%')
+      }.width('100%').height(this.collapsed ? 0 : 48).clip(true)
+        .animation({ duration: 180, curve: Curve.EaseOut })
       if (!this.model.uid && !this.model.current && !this.model.user) {
         Blank()
         Text('登录后查看你关注的 UP 主动态').fontSize(15).fontColor($r('app.color.secondary'))
@@ -191,7 +195,10 @@ export struct DynamicPage {
               }
             }.width('100%').justifyContent(FlexAlign.Center)
           }
-        }.width('100%').layoutWeight(1)
+        }.width('100%').layoutWeight(1).contentEndOffset(this.clearance)
+        .onDidScroll((delta: number, state: ScrollState) => {
+          if (state !== ScrollState.Idle) { this.scroll(delta, this.list.currentOffset()?.yOffset ?? 0); }
+        })
       }
     }.width('100%').height('100%').padding({ left: 14, right: 14 }).backgroundColor($r('app.color.start'))
   }

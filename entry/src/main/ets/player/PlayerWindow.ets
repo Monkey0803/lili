@@ -29,8 +29,11 @@ export class PlayerWindow {
     this.full = full;
     const win = this.win;
     if (!win) { return; }
-    win.setWindowLayoutFullScreen(full || this.layout).catch(() => {});
+    // EntryAbility owns edge-to-edge layout. Only override it on windows using system layout.
+    if (!this.layout) { win.setWindowLayoutFullScreen(full).catch(() => {}); }
     win.setWindowSystemBarEnable(full ? [] : ['status', 'navigation']).catch(() => {});
+    win.setSpecificSystemBarEnabled('navigationIndicator', !full)
+      .catch(() => { console.warn('Lili navigation indicator unavailable'); });
     win.setPreferredOrientation(full ? window.Orientation.LANDSCAPE : this.orientation)
       .catch(() => { console.warn('Lili orientation unavailable'); });
     console.info('Lili fullscreen=' + full);

@@ -1,3 +1,8 @@
+import { window } from '@kit.ArkUI';
+import { HdsNavigation, HdsNavDestination, HdsTabs, HdsTabsController, HdsAnimationMode } from '@kit.UIDesignKit';
+import { huiAvoidAreas, huiInsetsPx } from '@yostar/harmony-ui';
+import { bottomItem, FloatingTabs } from '../ui/NavigationStyle';
+import { ScrollNavigation } from '../ui/ScrollNavigation';
 import { HuiTheme, HuiSearch } from '@yostar/harmony-ui';
 import { IconAction, appearance, materialEnabled } from '../ui/Appearance';
 import { Toast } from '@monkey0803/toast-kit';
@@ -16,7 +21,7 @@ import { MessagePage } from '../messages/MessagePage';
 import { DynamicPage } from '../dynamic/DynamicPage';
 import { Timeline } from '../dynamic/Timeline';
 import { Post } from '../dynamic/Activity';
-import { SettingsPage, SETTINGS } from '../personal/SettingsPage';
+import { SettingsPage } from '../personal/SettingsPage';
 import { PersonalPage } from '../personal/PersonalPage';
 import { Recent } from '../personal/Recent';
 import { EntryItem } from '../personal/Library';
@@ -27,6 +32,10 @@ import { CHANNELS, Channel, Feed, Load } from '../data/Feed';
 import { Part, FeedTab, count, detail, VideoInfo } from '../data/Bili';
 import { WatchPage } from '../player/WatchPage';
 
+const TAB_CLEARANCE: number = 72;
+
+interface CatalogOptions { model: Feed; controller: Scroller; home: boolean }
+interface FeedOptions { model: Feed }
 interface PreviousVideo { video: VideoInfo; cid: number; ms: number }
 
 @Entry
@@ -35,20 +44,26 @@ struct Index {
   @Provide ui: HuiTheme = appearance(false, false);
   @Provide blue: boolean = false;
   @State accounts: Accounts = new Accounts();
-  @State walls: Timeline[] = [];
+  private paths: NavPathStack = new NavPathStack();
+  private controller: HdsTabsController = new HdsTabsController();
+  private motion: ScrollNavigation = new ScrollNavigation();
+  private main?: window.Window;
+  @State edges: Padding = {};
+  @State bottom: number = 0;
+  @State tab: number = 0;
+  @State collapsed: boolean = false;
+  @State timelineFeed: Timeline = new Timeline('');
   @State inbox: Inbox = new Inbox();
-  @State showInbox: boolean = false;
   @State updates: Updates = new Updates();
-  @State series: boolean = false;
-  @State seasonId: number = 0;
-  private fromSearch: boolean = false;
-  @State mine: boolean = false;
+  @State revision: number = 0;
+  @State results: Feed = new Feed();
+  private searchScroll: Scroller = new Scroller();
   @State section: string = '';
   @State folder: string = '';
   private recent: Recent = new Recent();
   private resume: number = 0;
   private resumeCid: number = 0;
-  @State showAccounts: boolean = false;
+
   @State initialized: boolean = false;
   @State feed: Feed = new Feed();
   @State discovery: Discovery = new Discovery();
@@ -57,7 +72,7 @@ struct Index {
   @State expanded: boolean = false;
   @State atEnd: boolean = false;
   private tabs: string[] = ['推荐', '热门', '排行榜', '频道'];
-  private previous: FeedTab = FeedTab.Recommend;
+
   private channels: Scroller = new Scroller();
   private restoring: boolean = false;
   private authTimer: number = -1;
@@ -71,9 +86,47 @@ struct Index {
   private selection: number = 0;
   private scroller: Scroller = new Scroller();
 
+  private updateEdges = (): void => {
+    if (!this.main) { return; }
+    try { if (!this.main.getWindowProperties().isLayoutFullScreen) { return; } }
+    catch (_) { return; }
+    const ui = this.getUIContext();
+    const edge = huiInsetsPx(huiAvoidAreas(this.main));
+    this.bottom = ui.px2vp(edge.bottom);
+    this.edges = { top: ui.px2vp(edge.top), left: ui.px2vp(edge.left), right: ui.px2vp(edge.right) };
+  };
+
+  private chrome(hidden: boolean): void {
+    if (!hidden) { this.motion.reset(); }
+    if (this.collapsed === hidden) { return; }
+    this.collapsed = hidden;
+    if (hidden) { this.controller.applyHideAnimation(HdsAnimationMode.SCROLL_ANIMATION); }
+    else { this.controller.applyShowAnimation(HdsAnimationMode.SCROLL_ANIMATION); }
+  }
+
+  private scroll(tab: number, delta: number, offset: number): void {
+    if (this.tab !== tab || this.paths.size() || (tab === 0 && (this.restoring || this.expanded || this.feed.refreshing))) { return; }
+    const hidden = this.motion.move(delta, offset);
+    if (hidden !== this.collapsed) { this.chrome(hidden); }
+  }
+
+  private route(): string { return this.paths.getAllPathName().pop() ?? ''; }
+
+  private push(name: string, param?: Object): void {
+    this.getUIContext().getFocusController().clearFocus();
+    this.chrome(false);
+    this.paths.pushPath({ name: name, param: param });
+  }
+
   aboutToAppear(): void {
     const context = this.getUIContext().getHostContext();
     if (context) {
+      window.getLastWindow(context).then((win: window.Window) => {
+        if (this.disposed) { return; }
+        this.main = win;
+        this.updateEdges();
+        win.on('avoidAreaChange', this.updateEdges);
+      }).catch(() => { console.warn('Lili window insets unavailable'); });
       this.recent.init(context);
       this.blue = this.recent.blueTheme();
     }
@@ -82,20 +135,35 @@ struct Index {
     this.accounts.changed = () => {
       this.updates.bind(this.accounts.current, this.recent);
       this.discovery.bind(this.recent, this.accounts.current);
-      this.inbox.reset(this.showInbox ? this.accounts.current : '');
-      const feedOpen = this.walls.length > 0 && !this.walls[0].uid && !this.walls[0].current;
-      this.walls = feedOpen ? [new Timeline(this.accounts.current)] : [];
+      this.inbox.reset();
+      this.timelineFeed = new Timeline(this.accounts.current);
+      // Keep the active account picker mounted, discard destinations owned by the old identity.
+      if (this.route() === 'accounts') {
+        const stale: number[] = [];
+        for (let i = 0; i < this.paths.size() - 1; i++) { stale.push(i); }
+        if (stale.length) { this.paths.removeByIndexes(stale); }
+      } else if (this.paths.size()) { this.paths.clear(false); }
+      this.results.clearAccount();
+      this.results = new Feed();
+      this.draft = '';
+      this.panel = '';
+      this.fullscreen = false;
+      this.selected = undefined;
+      this.previousVideos = [];
       this.section = '';
       this.folder = '';
       this.feed.clearAccount();
       this.initialized = true;
-      this.previous = FeedTab.Recommend;
       this.switchTo(FeedTab.Recommend, 0);
     };
     this.authTimer = setInterval(() => { if (this.active) { this.accounts.resume(); } }, 60000);
     this.accounts.restore();
   }
+  private disposed: boolean = false;
   aboutToDisappear(): void {
+    this.disposed = true;
+    try { this.main?.off('avoidAreaChange', this.updateEdges); } catch (_) { /* Window already closed. */ }
+    this.main = undefined;
     clearInterval(this.authTimer);
     this.discovery.close();
     this.accounts.cancel();
@@ -112,83 +180,82 @@ struct Index {
     this.active = false;
     if (this.accounts.scanning && !this.accounts.busy) { this.accounts.cancel(); }
   }
-  private openLogin(): void {
-    this.accounts.expired = false;
+  private leavePlayer(): void {
     this.selection++;
     this.loadingId = '';
     this.panel = '';
     this.fullscreen = false;
     this.previousVideos = [];
     this.selected = undefined;
-    this.showAccounts = true;
+    if (this.route() === 'player') { this.paths.pop(false); }
   }
+
+  private openLogin(): void {
+    this.accounts.expired = false;
+    this.leavePlayer();
+    if (this.route() !== 'accounts') { this.push('accounts'); }
+  }
+
   private closeAccounts(): void {
     if (this.accounts.busy) { return; }
     if (this.accounts.scanning || this.accounts.sms) { this.accounts.cancel(); }
-    else { this.showAccounts = false; }
+    else { this.paths.pop(); }
   }
   private avatar(): string {
     return this.accounts.profiles.find((p: Identity) => p.uid === this.accounts.current)?.avatar ?? '';
   }
   private timeline(uid: string = '', name: string = '', item?: Post): void {
-    this.getUIContext().getFocusController().clearFocus();
-    this.selection++;
-    this.loadingId = '';
-    this.previousVideos = [];
-    this.selected = undefined;
-    const last = this.walls[this.walls.length - 1];
+    this.leavePlayer();
+    const last = this.route() === 'wall' ? this.paths.getParamByIndex(this.paths.size() - 1) as Timeline : undefined;
     if (last && ((uid && last.uid === uid) || (item && last.current?.id === item.id))) { return; }
-    this.walls = this.walls.concat([new Timeline(this.accounts.current, uid, name, item)]);
+    this.push('wall', new Timeline(this.accounts.current, uid, name, item));
   }
+
   onBackPress(): boolean {
-    if (this.showAccounts) { this.closeAccounts(); return true; }
+    const name = this.route();
+    if (name === 'accounts') { this.closeAccounts(); return true; }
     if (this.panel) { this.panel = ''; return true; }
     if (this.fullscreen) { this.fullscreen = false; return true; }
-    if (this.selected || this.loadingId) {
-      this.selection++;
-      if (this.loadingId) { this.loadingId = ''; return true; }
+    if (this.loadingId) { this.selection++; this.loadingId = ''; return true; }
+    if (name === 'player') {
       const previous = this.previousVideos.pop();
       this.resume = previous?.ms ?? 0;
       this.resumeCid = previous?.cid ?? 0;
       this.selected = previous?.video;
-      return true;
+      if (previous) { return true; }
     }
-    if (this.series) {
-      if (!this.fromSearch && this.seasonId) { this.seasonId = 0; }
-      else { this.series = false; this.seasonId = 0; }
-      return true;
+    if (name === 'inbox') {
+      if (this.inbox.back()) { return true; }
+      this.inbox.reset();
     }
-    if (this.walls.length) { this.walls = this.walls.slice(0, -1); return true; }
-    if (this.showInbox) {
-      if (!this.inbox.back()) {
-        this.showInbox = false;
-        this.inbox.reset();
-      }
-      return true;
+    if (name === 'search' && this.discovery.visible) {
+      this.getUIContext().getFocusController().clearFocus();
+      this.discovery.close();
+      this.draft = this.results.query;
+      if (this.results.query) { return true; }
     }
-    if (this.mine) {
-      if (this.folder) { this.folder = ''; }
-      else if (this.section) { this.section = ''; }
-      else { this.mine = false; }
-      return true;
+    if (name === 'search') {
+      this.results.clearAccount();
+      this.results = new Feed();
+      this.draft = '';
     }
-    if (this.discovery.visible) { this.cancelSearch(); return true; }
-    if (this.expanded) { this.expanded = false; return true; }
-    if (this.feed.section === FeedTab.Search) { this.switchTo(this.previous); return true; }
+    if (name) { this.paths.pop(); return true; }
+    if (this.tab === 3 && this.folder) { this.folder = ''; return true; }
+    if (this.tab === 3 && this.section) { this.section = ''; return true; }
+    if (this.tab === 0 && this.expanded) { this.expanded = false; return true; }
+    if (this.collapsed) { this.chrome(false); return true; }
+    if (this.tab !== 0) { this.tab = 0; return true; }
     return false;
   }
 
-  private switchTo(section: FeedTab, channel: number = this.feed.channel, keyword: string = '', filters: Query = new Query()): void {
-    if (this.discovery.visible) { this.getUIContext().getFocusController().clearFocus(); }
-    this.discovery.close();
-    if (this.feed.section !== FeedTab.Search) { this.previous = this.feed.section; }
-    this.draft = keyword;
+  private switchTo(section: FeedTab, channel: number = this.feed.channel): void {
+    this.chrome(false);
     this.expanded = false;
     this.atEnd = false;
     this.selection++;
     this.loadingId = '';
     this.restoring = true;
-    const offset = this.feed.select(section, channel, keyword, this.scroller.currentOffset()?.yOffset ?? 0, filters);
+    const offset = this.feed.select(section, channel, '', this.scroller.currentOffset()?.yOffset ?? 0);
     clearTimeout(this.restoreTimer);
     this.restoreTimer = setTimeout(() => {
       this.scroller.scrollTo({ xOffset: 0, yOffset: offset, animation: false });
@@ -207,26 +274,21 @@ struct Index {
     this.discovery.input(text);
   }
 
-  private cancelSearch(): void {
-    this.getUIContext().getFocusController().clearFocus();
-    this.draft = this.feed.query;
-    this.discovery.close();
-  }
-
-  private search(value: string): void {
+  private search(value: string, filters: Query = new Query()): void {
     const keyword = value.trim();
     if (!keyword) { this.discover(''); return; }
     this.getUIContext().getFocusController().clearFocus();
-    this.discovery.remember(keyword);
-    this.switchTo(FeedTab.Search, this.feed.channel, keyword);
+    if (this.discovery.visible) { this.discovery.remember(keyword); }
+    this.discovery.close();
+    this.draft = keyword;
+    this.results.select(FeedTab.Search, 0, keyword, 0, filters);
+    this.searchScroll.scrollEdge(Edge.Top);
   }
 
-  private openSeries(id: number = 0): void {
+  private openSeries(id: number): void {
     this.selection++;
     this.loadingId = '';
-    this.fromSearch = !!id;
-    this.seasonId = id;
-    this.series = true;
+    this.push('season', id);
   }
 
   private async openHit(hit: Hit): Promise<void> {
@@ -260,10 +322,15 @@ struct Index {
     this.feed.load(Load.Refresh);
   }
 
-  private next(): void {
-    if (!this.discovery.visible && !this.restoring && !this.selected && !this.feed.error && this.feed.size && this.feed.more && !this.feed.busy) {
-      this.feed.load(Load.More);
+  private next(model: Feed): void {
+    if (!this.restoring && !this.selected && !model.error && model.size && model.more && !model.busy) {
+      model.load(Load.More);
     }
+  }
+
+  private play(info: VideoInfo): void {
+    this.selected = info;
+    if (this.route() !== 'player') { this.push('player'); }
   }
 
   private async open(bvid: string, cid: number = 0, progress: number = 0, seasonId: number = 0, previous?: PreviousVideo): Promise<void> {
@@ -280,7 +347,7 @@ struct Index {
       this.resumeCid = cid;
       if (previous) { this.previousVideos.push(previous); }
       else { this.previousVideos = []; }
-      this.selected = info;
+      this.play(info);
     } catch (err) {
       if (id === this.selection) {
         Toast.showIn(this.getUIContext(), '视频详情加载失败，请重试');
@@ -289,14 +356,14 @@ struct Index {
   }
 
   @Builder
-  card(v: VideoInfo, index: number) {
+  card(v: VideoInfo, index: number, ranking: boolean) {
     Column({ space: 7 }) {
       Stack({ alignContent: Alignment.BottomEnd }) {
         Image(v.pic + '@640w_360h_1c.webp').width('100%').aspectRatio(16 / 9)
           .objectFit(ImageFit.Cover).backgroundColor($r('app.color.subtle'))
         Text(v.duration).fontSize(11).fontColor(Color.White).fontWeight(FontWeight.Medium)
           .backgroundColor('#AA11131C').padding({ left: 5, right: 5, top: 2, bottom: 2 }).borderRadius(5).margin(6)
-        if (this.feed.section === FeedTab.Ranking) {
+        if (ranking) {
           Row() {
             Text(String(index + 1)).fontSize(14).fontWeight(FontWeight.Bold).fontColor(Color.White)
               .backgroundColor(index < 3 ? this.ui.fill : '#C52C3144').borderRadius(7).padding({ left: 8, right: 8, top: 3, bottom: 3 })
@@ -318,38 +385,20 @@ struct Index {
 
   @Builder
   navigation() {
-    if (this.feed.section === FeedTab.Search) {
-      Row() {
-        Text('搜索结果').fontSize(21).fontWeight(FontWeight.Bold).fontColor($r('app.color.ink'))
-        Blank()
-        if (this.feed.filters.order || this.feed.filters.limit || this.feed.filters.region) {
-          Text('重置').height(42).fontSize(14).fontColor(this.ui.accent).margin({ right: 14 })
-            .onClick(() => this.switchTo(FeedTab.Search, this.feed.channel, this.feed.query, new Query(this.feed.filters.kind)))
-        }
-        IconAction({ label: '返回' + this.tabs[this.previous], symbol: $r('sys.symbol.chevron_left'), run: () => this.switchTo(this.previous) })
-      }.width('100%').height(44)
-      SearchFilters({ feed: this.feed,
-        apply: (q: Query) => this.switchTo(FeedTab.Search, this.feed.channel, this.feed.query, q) })
-    } else {
-      Row() {
-        ForEach(this.tabs, (name: string, index: number) => {
-          Column({ space: 5 }) {
-            Text(name).fontSize(this.feed.section === index ? 20 : 16)
-              .fontWeight(this.feed.section === index ? FontWeight.Bold : FontWeight.Medium)
-              .fontColor(this.feed.section === index ? $r('app.color.ink') : $r('app.color.secondary')).height(26)
-            Row().width(20).height(3).borderRadius(2).backgroundColor(this.feed.section === index ? this.ui.accent : Color.Transparent)
-          }.height(44).justifyContent(FlexAlign.Center).layoutWeight(1)
-            .onClick(() => {
-              if (this.feed.section === index) { this.refresh(); }
-              else { this.switchTo(index); }
-            })
-        })
-        Text(this.updates.pending.length ? '番剧 •' : '番剧').fontSize(16).height(44).fontColor(this.updates.pending.length ? this.ui.accent : $r('app.color.secondary')).textAlign(TextAlign.Center)
-          .layoutWeight(1).onClick(() => this.openSeries())
-        Text('动态').fontSize(16).height(44).fontColor($r('app.color.secondary')).textAlign(TextAlign.Center)
-          .layoutWeight(1).onClick(() => this.timeline())
-      }.width('100%')
-    }
+    Row() {
+      ForEach(this.tabs, (name: string, index: number) => {
+        Column({ space: 5 }) {
+          Text(name).fontSize(this.feed.section === index ? 20 : 16)
+            .fontWeight(this.feed.section === index ? FontWeight.Bold : FontWeight.Medium)
+            .fontColor(this.feed.section === index ? $r('app.color.ink') : $r('app.color.secondary')).height(26)
+          Row().width(20).height(3).borderRadius(2).backgroundColor(this.feed.section === index ? this.ui.accent : Color.Transparent)
+        }.height(44).justifyContent(FlexAlign.Center).layoutWeight(1)
+          .onClick(() => {
+            if (this.feed.section === index) { this.refresh(); }
+            else { this.switchTo(index); }
+          })
+      })
+    }.width('100%')
     if (this.feed.section === FeedTab.Channel) {
       Row({ space: 8 }) {
         if (this.expanded) {
@@ -397,161 +446,241 @@ struct Index {
   }
 
   @Builder
-  catalog() {
-    Refresh({ refreshing: this.feed.refreshing }) {
-      Grid(this.scroller) {
-        if (this.feed.filters.kind) {
-          ForEach(this.feed.hits, (hit: Hit) => {
+  catalog($$: CatalogOptions) {
+    Refresh({ refreshing: $$.model.refreshing }) {
+      Grid($$.controller) {
+        if ($$.model.filters.kind) {
+          ForEach($$.model.hits, (hit: Hit) => {
             GridItem() { this.hitCard(hit) }
           }, (hit: Hit) => JSON.stringify(hit))
         } else {
-          LazyForEach(this.feed.source, (v: VideoInfo, index: number) => {
-            GridItem() { this.card(v, index) }
-          }, (v: VideoInfo) => this.feed.source.key(v))
+          LazyForEach($$.model.source, (v: VideoInfo, index: number) => {
+            GridItem() { this.card(v, index, $$.model.section === FeedTab.Ranking) }
+          }, (v: VideoInfo) => $$.model.source.key(v))
         }
-      }.columnsTemplate(this.feed.filters.kind ? '1fr' : '1fr '.repeat(this.columns).trim()).rowsGap(20).columnsGap(12)
+      }.columnsTemplate($$.model.filters.kind ? '1fr' : '1fr '.repeat(this.columns).trim()).rowsGap(20).columnsGap(12)
         .width('100%').height('100%').cachedCount(2).scrollBar(BarState.Off)
         .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
+        .contentEndOffset($$.home ? this.bottom + TAB_CLEARANCE : 12)
+        .onDidScroll((delta: number, state: ScrollState) => {
+          if ($$.home && state !== ScrollState.Idle) { this.scroll(0, delta, $$.controller.currentOffset()?.yOffset ?? 0); }
+        })
+        .onReachStart(() => { if ($$.home && this.tab === 0) { this.chrome(false); } })
         .onScrollIndex((_first: number, last: number) => {
-          if (last < this.feed.size - 1) { this.atEnd = false; }
-          if (last >= this.feed.size - this.columns * 2) { this.next(); }
+          if ($$.home && last < $$.model.size - 1) { this.atEnd = false; }
+          if (last >= $$.model.size - this.columns * 2) { this.next($$.model); }
         })
         .onReachEnd(() => {
-          this.atEnd = this.feed.size > 0;
-          this.next();
+          if ($$.home) { this.atEnd = $$.model.size > 0; }
+          this.next($$.model);
         })
         .onAreaChange((_old: Area, area: Area) => {
           this.columns = Math.min(6, Math.max(2, Math.floor(Number(area.width) / 180)));
         })
-    }.width('100%').layoutWeight(1).margin({ top: 10 }).onRefreshing(() => this.feed.load(Load.Refresh))
-    if (this.feed.error) {
+    }.width('100%').layoutWeight(1).margin({ top: 10 }).onRefreshing(() => $$.model.load(Load.Refresh))
+    if ($$.model.error) {
       Row({ space: 10 }) {
-        Text(this.feed.error).fontColor($r('app.color.secondary')).fontSize(13)
-        IconAction({ label: '重试', symbol: $r('sys.symbol.arrow_clockwise'), run: () => this.feed.retry() })
-      }.height(46)
-    } else if (this.feed.busy && !this.feed.refreshing && this.feed.size > 0) {
+        Text($$.model.error).fontColor($r('app.color.secondary')).fontSize(13)
+        IconAction({ label: '重试', symbol: $r('sys.symbol.arrow_clockwise'), run: () => $$.model.retry() })
+      }.height(46).margin({ bottom: $$.home && !this.collapsed ? this.bottom + TAB_CLEARANCE : 0 })
+    } else if ($$.model.busy && !$$.model.refreshing && $$.model.size > 0) {
       LoadingProgress().height(28).width(28).color(this.ui.accent)
-    } else if (this.atEnd && !this.feed.more && this.feed.size > 0) {
-      IconAction({ label: '回到顶部', symbol: $r('sys.symbol.arrow_up'), run: (): void => { this.scroller.scrollEdge(Edge.Top); } })
+    } else if ($$.home && this.atEnd && !$$.model.more && $$.model.size > 0) {
+      IconAction({ label: '回到顶部', symbol: $r('sys.symbol.arrow_up'), run: (): void => { $$.controller.scrollEdge(Edge.Top); } })
+        .margin({ bottom: this.collapsed ? this.bottom : this.bottom + TAB_CLEARANCE })
     }
+  }
+
+  @Builder
+  empty($$: FeedOptions) {
+    if (!$$.model.size && !$$.model.error && !$$.model.refreshing) {
+      if (!this.initialized || $$.model.busy) {
+        LoadingProgress().width(38).height(38).color(this.ui.accent).hitTestBehavior(HitTestMode.None)
+      } else {
+        Text($$.model.query ? '没有找到相关结果' : '暂无视频，下拉刷新').fontSize(14).fontColor($r('app.color.secondary'))
+          .hitTestBehavior(HitTestMode.None)
+      }
+    }
+  }
+
+  @Builder
+  home() {
+    Stack() {
+      Column() {
+        Column() {
+          Row({ space: 10 }) {
+            Stack() {
+              if (this.accounts.current) {
+                Image(this.avatar()).width(36).height(36).borderRadius(18).backgroundColor(this.ui.tint)
+              } else {
+                IconAction({ label: '账号管理', symbol: $r('sys.symbol.person'), run: () => this.openLogin() })
+              }
+            }.accessibilityText('账号管理').onClick(() => { if (this.accounts.current) { this.openLogin(); } })
+            Text('Lili').fontSize(26).fontStyle(FontStyle.Italic).fontWeight(FontWeight.Bolder).fontColor(this.ui.accent)
+              .onClick(() => this.switchTo(FeedTab.Recommend))
+            Row({ space: 8 }) {
+              SymbolGlyph($r('sys.symbol.magnifyingglass')).fontSize(18).fontColor([this.ui.accent])
+              Text('搜索视频、用户').fontSize(15).fontColor($r('app.color.secondary'))
+            }.layoutWeight(1).height(40).borderRadius(20).padding({ left: 14 }).backgroundColor($r('app.color.subtle'))
+              .accessibilityGroup(true).accessibilityRole(AccessibilityRoleType.BUTTON)
+              .onClick(() => { this.discover(''); this.push('search'); })
+          }.width('100%').padding({ top: 6, bottom: 6 })
+          this.navigation()
+        }.height(this.collapsed ? 0 : 'auto').clip(true).animation({ duration: 180, curve: Curve.EaseOut })
+        this.catalog({ model: this.feed, controller: this.scroller, home: true })
+      }.padding({ left: 16, right: 16 }).height('100%').width('100%')
+      this.empty({ model: this.feed })
+    }.width('100%').height('100%')
+  }
+
+  @Builder
+  searchPage() {
+    Column() {
+      Row({ space: 8 }) {
+        IconAction({ label: '返回', symbol: $r('sys.symbol.chevron_left'), run: () => { this.onBackPress(); } })
+        HuiSearch({ theme: this.ui, inputId: 'query', limit: 100, text: this.draft, placeholder: '搜索视频、用户',
+          useImmersiveMaterial: this.ui.immersive, onSearchFocus: () => this.discover(this.draft),
+          onChange: (s: string) => {
+            if (s !== this.draft) { this.draft = s; this.discover(s); }
+          }, onSubmit: (s: string) => this.search(s) }).layoutWeight(1)
+        if (this.discovery.visible && this.draft.trim()) {
+          IconAction({ label: '搜索', symbol: $r('sys.symbol.magnifyingglass'), run: () => this.search(this.draft) })
+        } else if (this.results.filters.order || this.results.filters.limit || this.results.filters.region) {
+          IconAction({ label: '重置', symbol: $r('sys.symbol.arrow_counterclockwise'),
+            run: () => this.search(this.results.query, new Query(this.results.filters.kind)) })
+        }
+      }.width('100%').padding({ top: 8, bottom: 8 })
+      Stack() {
+        Column() {
+          SearchFilters({ feed: this.results, apply: (q: Query) => this.search(this.results.query, q) })
+          this.catalog({ model: this.results, controller: this.searchScroll, home: false })
+        }.width('100%').height('100%').visibility(this.discovery.visible ? Visibility.Hidden : Visibility.Visible)
+        if (this.discovery.visible) {
+          SearchPanel({ model: this.discovery, text: this.draft, submit: (term: string) => this.search(term) })
+        } else {
+          this.empty({ model: this.results })
+        }
+      }.width('100%').layoutWeight(1)
+    }.padding({ left: 16, right: 16 }).height('100%').width('100%')
+  }
+
+  @Builder
+  wall(model: Timeline, root: boolean) {
+    DynamicPage({ model: model, collapsed: root && this.collapsed, clearance: root ? this.bottom + TAB_CLEARANCE : 0,
+      scroll: (delta: number, offset: number) => { if (root) { this.scroll(2, delta, offset); } },
+      back: () => { this.onBackPress(); }, login: () => this.openLogin(), play: (id: string) => this.open(id),
+      author: (uid: string, name: string) => this.timeline(uid, name),
+      open: (item: Post) => this.timeline('', '', item)
+    })
+  }
+
+  @Builder
+  seriesPage(id: number) {
+    SeriesPage({ updates: this.updates, recent: this.recent, watching: !!this.selected, seasonId: id,
+      uid: this.accounts.current, choose: (value: number) => this.openSeries(value),
+      revision: this.revision, invalidate: () => { this.revision++; },
+      collapsed: !id && this.collapsed, clearance: id ? 0 : this.bottom + TAB_CLEARANCE,
+      scroll: (delta: number, offset: number) => this.scroll(1, delta, offset),
+      back: () => { this.onBackPress(); }, login: () => this.openLogin(),
+      play: (video: VideoInfo, cid: number) => {
+        this.resume = 0;
+        this.resumeCid = cid;
+        this.play(video);
+      }
+    })
+  }
+
+  @Builder
+  tabsView() {
+    HdsTabs({ index: this.tab, controller: this.controller }) {
+      TabContent() { this.home() }.tabBar(bottomItem($r('sys.symbol.house'), '首页', this.ui.accent))
+      TabContent() { this.seriesPage(0) }
+        .tabBar(bottomItem($r('sys.symbol.play_fill'), this.updates.pending.length ? '番剧 •' : '番剧', this.ui.accent))
+      TabContent() {
+        Column() {
+          ForEach([this.timelineFeed], (wall: Timeline) => {
+            this.wall(wall, true)
+          }, (wall: Timeline) => wall.key)
+        }.width('100%').height('100%')
+      }.tabBar(bottomItem($r('sys.symbol.message'), '动态', this.ui.accent))
+      TabContent() {
+        Column() {
+          PersonalPage({ accounts: this.accounts, section: $section, folder: $folder, recent: this.recent,
+            watching: !!this.selected, back: () => { this.onBackPress(); },
+            messages: () => { this.inbox.reset(this.accounts.current); this.push('inbox'); },
+            settings: () => this.push('settings'), manage: () => this.openLogin(),
+            play: (v: EntryItem) => this.open(v.id, v.cid, v.progress, v.seasonId),
+            author: (uid: string, name: string) => this.timeline(uid, name)
+          })
+        }.padding({ bottom: this.bottom + TAB_CLEARANCE }).height('100%').width('100%')
+      }.tabBar(bottomItem($r('sys.symbol.person'), '我的', this.ui.accent))
+    }
+    .barPosition(BarPosition.End).barOverlap(true).scrollable(false).barHeight(48)
+    .attributeModifier(new FloatingTabs(this.bottom, this.ui.immersive))
+    .onChange((index: number) => {
+      this.selection++;
+      this.loadingId = '';
+      this.chrome(false);
+      this.tab = index;
+    })
+    .width('100%').height('100%')
+  }
+
+  @Builder
+  destination(name: string, param: Object) {
+    HdsNavDestination() {
+      Stack() {
+        if (name === 'search') {
+          this.searchPage()
+        } else if (name === 'season') {
+          this.seriesPage(param as number)
+        } else if (name === 'wall') {
+          this.wall(param as Timeline, false)
+        } else if (name === 'accounts') {
+          AccountPage({ accounts: this.accounts, close: () => this.closeAccounts() })
+        } else if (name === 'settings') {
+          SettingsPage({ uid: this.accounts.current, panel: $panel, recent: this.recent,
+            back: () => { this.onBackPress(); }, clearSearch: () => this.discovery.remove('') })
+        } else if (name === 'inbox') {
+          MessagePage({ model: this.inbox, back: () => { this.onBackPress(); },
+            login: () => { this.openLogin(); },
+            play: (id: string) => this.open(id),
+            author: (uid: string, name: string) => this.timeline(uid, name),
+            post: (item: Message) => {
+              const post = new Post();
+              post.id = item.dynamic;
+              post.text = item.quote || item.text;
+              post.name = '消息摘要';
+              this.timeline('', '', post);
+            }
+          })
+        } else if (name === 'player') {
+          ForEach(this.selected ? [this.selected] : [], (current: VideoInfo) => {
+            WatchPage({ fullscreen: $fullscreen, panel: $panel, video: current, active: this.active,
+              navigate: (id: string, cid: number, fromCid: number, ms: number) => {
+                this.open(id, cid, 0, 0, { video: current, cid: fromCid, ms: ms });
+              },
+              uid: this.accounts.current, resume: this.resume, resumeCid: this.resumeCid, recent: this.recent,
+              author: (uid: string, name: string) => this.timeline(uid, name),
+              close: () => { this.onBackPress(); },
+              login: () => this.openLogin() })
+          }, (v: VideoInfo) => v.bvid + ':' + v.seasonId)
+        }
+      }.width('100%').height('100%').padding({ bottom: this.fullscreen ? 0 : this.bottom })
+    }.hideTitleBar(true).backgroundColor($r('app.color.start'))
+      .onShown(() => {
+        if (name === 'search' && this.discovery.visible) { this.getUIContext().getFocusController().requestFocus('query'); }
+      })
+      .onBackPressed((): boolean => { return this.onBackPress(); })
   }
 
   build() {
     Stack() {
-      Column() {
-        Row({ space: 10 }) {
-          Stack() {
-            if (this.accounts.current) {
-              Image(this.avatar()).width(36).height(36).borderRadius(18).backgroundColor(this.ui.tint)
-            } else {
-              Text(this.accounts.profiles.length ? '账号' : '登录').fontSize(13).fontWeight(FontWeight.Medium)
-                .fontColor(this.ui.accent).backgroundColor(this.ui.tint).width(38).height(38).borderRadius(19).textAlign(TextAlign.Center)
-            }
-          }.accessibilityText('账号管理').onClick(() => {
-            this.selection++;
-            this.loadingId = '';
-            this.cancelSearch();
-            this.showAccounts = true;
-          })
-          Text('Lili').fontSize(26).fontStyle(FontStyle.Italic).fontWeight(FontWeight.Bolder).fontColor(this.ui.accent)
-            .onClick(() => this.switchTo(FeedTab.Recommend))
-          HuiSearch({ theme: this.ui, limit: 100, text: this.draft, placeholder: '搜索视频、用户',
-            useImmersiveMaterial: this.ui.immersive, onSearchFocus: () => this.discover(this.draft),
-            onChange: (s: string) => {
-              if (s !== this.draft) { this.draft = s; this.discover(s); }
-            }, onSubmit: (s: string) => this.search(s) }).layoutWeight(1)
-          if (this.discovery.visible) {
-            if (this.draft.trim()) {
-              IconAction({ label: '搜索', symbol: $r('sys.symbol.magnifyingglass'), run: () => this.search(this.draft) })
-            }
-            IconAction({ label: '取消', symbol: $r('sys.symbol.xmark'), run: () => this.cancelSearch() })
-          } else {
-            IconAction({ label: '我的', symbol: $r('sys.symbol.person'), run: () => {
-              this.getUIContext().getFocusController().clearFocus();
-              this.selection++;
-              this.loadingId = '';
-              this.mine = true;
-            } })
-          }
-        }.width('100%').padding({ top: 8, bottom: 8 })
-        Stack() {
-          Column() {
-            this.navigation()
-            this.catalog()
-          }.width('100%').height('100%').visibility(this.discovery.visible ? Visibility.Hidden : Visibility.Visible)
-          if (this.discovery.visible) {
-            SearchPanel({ model: this.discovery, text: this.draft, submit: (term: string) => this.search(term) })
-          }
-        }.width('100%').layoutWeight(1)
-      }.padding({ left: 16, right: 16 }).height('100%').width('100%')
-        .enabled(this.initialized)
-        .visibility(this.series || this.selected || this.showAccounts || this.mine || this.walls.length ? Visibility.Hidden : Visibility.Visible)
-      if (!this.discovery.visible && !this.walls.length && !this.mine && !this.showAccounts && !this.selected && !this.feed.size && !this.feed.error && !this.feed.refreshing) {
-        if (!this.initialized || this.feed.busy) {
-          LoadingProgress().width(38).height(38).color(this.ui.accent).hitTestBehavior(HitTestMode.None)
-        } else {
-          Text(this.feed.query ? '没有找到相关结果' : '暂无视频，下拉刷新').fontSize(14).fontColor($r('app.color.secondary'))
-            .hitTestBehavior(HitTestMode.None)
-        }
-      }
-      if (this.mine && !this.showAccounts && this.section === SETTINGS) {
-        SettingsPage({ uid: this.accounts.current, panel: $panel, recent: this.recent,
-          back: () => { this.onBackPress(); }, clearSearch: () => this.discovery.remove('') })
-      } else if (this.mine && !this.showAccounts) {
-        PersonalPage({ accounts: this.accounts, section: $section, folder: $folder, recent: this.recent,
-          watching: !!this.selected, back: () => { this.onBackPress(); },
-          messages: () => { this.showInbox = true; this.inbox.reset(this.accounts.current); },
-          manage: () => { this.section = ''; this.folder = ''; this.showAccounts = true; },
-          play: (v: EntryItem) => this.open(v.id, v.cid, v.progress, v.seasonId),
-          author: (uid: string, name: string) => this.timeline(uid, name)
-        }).visibility(this.selected || this.walls.length || this.showInbox ? Visibility.Hidden : Visibility.Visible)
-      }
-      if (this.showInbox) {
-        MessagePage({ model: this.inbox, back: () => { this.onBackPress(); },
-          login: () => { this.showAccounts = true; },
-          play: (id: string) => this.open(id),
-          author: (uid: string, name: string) => this.timeline(uid, name),
-          post: (item: Message) => {
-            const post = new Post();
-            post.id = item.dynamic;
-            post.text = item.quote || item.text;
-            post.name = '消息摘要';
-            this.timeline('', '', post);
-          }
-        }).visibility(this.selected || this.walls.length || this.showAccounts ? Visibility.Hidden : Visibility.Visible)
-      }
-      ForEach(this.walls, (wall: Timeline) => {
-        DynamicPage({ model: wall, back: () => { this.onBackPress(); },
-          login: () => { this.showAccounts = true; }, play: (id: string) => this.open(id),
-          author: (uid: string, name: string) => this.timeline(uid, name),
-          open: (item: Post) => this.timeline('', '', item)
-        }).visibility(!this.selected && !this.showAccounts && wall.key === this.walls[this.walls.length - 1]?.key ?
-          Visibility.Visible : Visibility.Hidden)
-      }, (wall: Timeline) => wall.key)
-      if (this.series) {
-        SeriesPage({ updates: this.updates, recent: this.recent, watching: !!this.selected, seasonId: $seasonId, uid: this.accounts.current,
-          back: () => { this.onBackPress(); }, login: () => { this.showAccounts = true; },
-          play: (video: VideoInfo, cid: number) => {
-            this.resume = 0;
-            this.resumeCid = cid;
-            this.selected = video;
-          }
-        }).visibility(this.selected || this.showAccounts ? Visibility.Hidden : Visibility.Visible)
-      }
-      if (this.showAccounts) {
-        AccountPage({ accounts: this.accounts, close: () => this.closeAccounts() })
-      }
-      ForEach(this.selected ? [this.selected] : [], (current: VideoInfo) => {
-        WatchPage({ fullscreen: $fullscreen, panel: $panel, video: current, active: this.active,
-          navigate: (id: string, cid: number, fromCid: number, ms: number) => {
-            this.open(id, cid, 0, 0, { video: current, cid: fromCid, ms: ms });
-          },
-          uid: this.accounts.current, resume: this.resume, resumeCid: this.resumeCid, recent: this.recent,
-          author: (uid: string, name: string) => this.timeline(uid, name),
-          close: () => { this.onBackPress(); },
-          login: () => this.openLogin() })
-      }, (v: VideoInfo) => v.bvid + ':' + v.seasonId)
-      if (this.accounts.expired && !this.showAccounts) {
+      HdsNavigation(this.paths) {
+        this.tabsView()
+      }.navDestination(this.destination).mode(NavigationMode.Stack).hideTitleBar(true)
+        .width('100%').height('100%').enabled(this.initialized).backgroundColor($r('app.color.start'))
+      if (this.accounts.expired && this.route() !== 'accounts') {
         Row({ space: 8 }) {
           Text('登录已失效').fontColor(Color.White).fontSize(15).layoutWeight(1)
           Button('重新登录').backgroundColor(this.ui.fill).height(36).fontSize(14).onClick(() => this.openLogin())
@@ -559,12 +688,12 @@ struct Index {
         }.padding(12).width('94%').borderRadius(16).backgroundColor('#30313D')
           .position({ x: '3%', y: 12 })
       }
-      if (this.selected && this.loadingId) {
+      if (this.loadingId) {
         Column() {
           LoadingProgress().width(38).height(38).color(Color.White)
         }.width('100%').height('100%').justifyContent(FlexAlign.Center).backgroundColor('#44191D2A')
           .hitTestBehavior(HitTestMode.Block)
       }
-    }.width('100%').height('100%').backgroundColor($r('app.color.start'))
+    }.width('100%').height('100%').padding(this.fullscreen ? 0 : this.edges).backgroundColor($r('app.color.start'))
   }
 }
