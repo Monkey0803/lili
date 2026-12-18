@@ -180,11 +180,38 @@ export async function detail(bvid: string): Promise<VideoInfo> {
   const query = /^av[0-9]+$/.test(bvid) ? 'aid=' + bvid.substring(2) : 'bvid=' + encodeURIComponent(bvid);
   return new VideoInfo(await json('web-interface/view?' + query));
 }
-interface Representation { id: number; codecs: string; baseUrl: string }
+interface Representation { id: number; codecs: string; baseUrl: string; width: number; height: number }
+export const CODECS: string[] = ['自动', 'AVC', 'HEVC', 'AV1'];
+
+export function codecId(value: string): number {
+  if (value.startsWith('avc1') || value.startsWith('avc3')) { return 1; }
+  if (value.startsWith('hvc1') || value.startsWith('hev1')) { return 2; }
+  return value.startsWith('av01') ? 3 : 0;
+}
+
+interface Selection { choices: number[]; quality: number; codecs: number[]; codec: number; track: Representation }
+
+export function selectVideo(tracks: Representation[], target: number, preferred: number,
+  supported: (id: number, width: number, height: number) => boolean, excluded: number = 0): Selection {
+  const usable = tracks.filter((v: Representation) => {
+    const id = codecId(v.codecs);
+    return !!id && id !== excluded && !!v.id && QUALITIES.includes(v.id) && v.baseUrl.startsWith('https://') && supported(id, v.width, v.height);
+  });
+  const choices = Array.from(new Set<number>(usable.map((v: Representation) => v.id))).sort((a: number, b: number) => b - a);
+  if (!choices.length) { throw new Error('没有可解码的视频轨道'); }
+  const quality = choices.find((id: number) => !target || id <= target) ?? choices[choices.length - 1];
+  const tier = usable.filter((v: Representation) => v.id === quality);
+  const codecs = Array.from(new Set<number>(tier.map((v: Representation) => codecId(v.codecs)))).sort((a: number, b: number) => a - b);
+  const codec = codecs.includes(preferred) ? preferred : codecs[0];
+  const track = tier.find((v: Representation) => codecId(v.codecs) === codec) ?? tier[0];
+  return { choices: choices, quality: quality, codecs: codecs, codec: codec, track: track };
+}
 interface Dash { video: Representation[] }
 interface DashData { dash: Dash; is_preview?: number }
 interface DashReply { data: DashData }
-export interface Source { preview: boolean; url: string; quality: number; choices: number[] }
+export interface Source { codec: number; codecs: number[]; preview: boolean; url: string; quality: number; choices: number[] }
+
+export const QUALITIES: number[] = [0, 16, 32, 64, 74, 80, 112, 116, 120];
 
 export function qualityLabel(id: number): string {
   switch (id) {
@@ -200,21 +227,20 @@ export function qualityLabel(id: number): string {
   }
 }
 
-export async function stream(bvid: string, cid: number, dash: boolean, target: number, epId: number = 0): Promise<Source> {
+export async function stream(bvid: string, cid: number, dash: boolean, target: number, epId: number = 0,
+  preferred: number = 0, excluded: number = 0): Promise<Source> {
   const path = 'player/playurl?bvid=' + encodeURIComponent(bvid) + '&cid=' + cid;
   const episode = 'player/web/playurl?ep_id=' + epId + '&cid=' + cid;
   if (dash) {
+    const flags = '&qn=' + (target || 120) + '&fnval=4048&fourk=1';
     const response: DashReply = epId ?
-      { data: await pgc<DashData>(episode + '&qn=' + (target || 64) + '&fnval=16&fourk=1') } :
-      JSON.parse(await get(path + '&qn=64&fnval=16&fourk=1') as string) as DashReply;
-    const tracks = response.data.dash.video.filter((v: Representation) =>
-      v.codecs.startsWith('avc1') && v.baseUrl.startsWith('https://'));
-    const choices = Array.from(new Set<number>(tracks.map((v: Representation) => v.id))).sort((a: number, b: number) => b - a);
-    if (!choices.length) { throw new Error('当前无 AVC 轨道'); }
-    const quality = choices.includes(target) ? target : choices[0];
-    response.data.dash.video = tracks.filter((v: Representation) => v.id === quality);
+      { data: await pgc<DashData>(episode + flags) } :
+      JSON.parse(await get(path + flags) as string) as DashReply;
+    const selected = selectVideo(response.data.dash.video, target, preferred, core.supportsVideo, excluded);
+    response.data.dash.video = [selected.track];
     const bytes = new util.TextEncoder().encodeInto(JSON.stringify(response));
-    return { preview: !!response.data.is_preview, url: core.manifest(bytes.buffer as ArrayBuffer), quality: quality, choices: choices };
+    return { preview: !!response.data.is_preview, url: core.manifest(bytes.buffer as ArrayBuffer),
+      quality: selected.quality, choices: selected.choices, codec: selected.codec, codecs: selected.codecs };
   }
   const options = '&qn=' + (target || 32) + '&fnval=1&platform=html5';
   const result = epId ? await pgc<Payload>(episode + options) : await json(path + options);
@@ -224,7 +250,7 @@ export async function stream(bvid: string, cid: number, dash: boolean, target: n
   const link = urls[0];
   const mirror = link.backup_url?.find((s: string) => s.includes('.bilivideo.com/'));
   const actual = result.quality ?? 0;
-  return { preview: !!result.is_preview, url: (mirror ?? link.url).replace('http:', 'https:'), quality: actual, choices: actual ? [actual] : [] };
+  return { codec: 1, codecs: [1], preview: !!result.is_preview, url: (mirror ?? link.url).replace('http:', 'https:'), quality: actual, choices: actual ? [actual] : [] };
 }
 export async function segment(cid: number, index: number): Promise<Line[]> {
   const bytes = await get('v2/dm/web/seg.so?type=1&oid=' + cid + '&segment_index=' + index, true) as ArrayBuffer;

@@ -7,4 +7,4 @@ add_custom_target(rust_core
   WORKING_DIRECTORY "${CORE}" BYPRODUCTS "${RUST_LIB}")
 add_library(lili SHARED bridge.cpp)
 add_dependencies(lili rust_core)
-target_link_libraries(lili PUBLIC "${RUST_LIB}" libace_napi.z.so)
+target_link_libraries(lili PUBLIC "${RUST_LIB}" libace_napi.z.so libnative_media_codecbase.so)

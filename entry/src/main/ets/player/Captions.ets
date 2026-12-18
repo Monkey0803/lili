@@ -95,6 +95,7 @@ export class Captions {
   private cid: number = 0;
   private aid: number = 0;
   private bvid: string = '';
+  autoSelect: boolean = false;
   private preferred: string = '';
   private alternate: string = '';
   private requested: boolean = false;
@@ -131,7 +132,9 @@ export class Captions {
         remote.push({ id: v.lan, label: v.lan_doc || v.lan, url: v.subtitle_url });
       });
       this.tracks = remote.concat(this.tracks.filter((t: Track) => !!t.local));
-      if (this.preferred && !this.primary.id) {
+      if (this.autoSelect && !this.primary.id && !this.preferred && remote.length) {
+        this.select(remote.find((t: Track) => t.id.startsWith('zh')) ?? remote[0], false);
+      } else if (this.preferred && !this.primary.id) {
         const selected = remote.find((t: Track) => t.id === this.preferred);
         if (selected) { this.select(selected, false); }
       }
@@ -151,7 +154,7 @@ export class Captions {
   async select(track: Track | undefined, second: boolean): Promise<void> {
     const language = track && !track.local ? track.id : '';
     if (second) { this.alternate = language; }
-    else { this.preferred = language; }
+    else { this.preferred = language; this.autoSelect = false; }
     const pending = new Channel();
     pending.id = track?.id || '';
     pending.loading = !!track && !track.local;

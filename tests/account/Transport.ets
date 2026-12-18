@@ -1,7 +1,9 @@
 // Isolated simulator fixture, never imported by the production entry module.
 import { authenticatedForm } from './Form';
-interface Reply { result: string; cookies: string }
+interface Reply { header?: Object; result: string; cookies: string }
 let cookieInUse: string = '';
+const expireOnRestart: boolean = false;
+let rotated: boolean = false;
 let sequence: number = 0;
 let calls: number = 0;
 interface Bucket { id: number; title: string; attr: number }
@@ -22,11 +24,14 @@ function shelfFor(cookie: string): Shelf {
 }
 export const AGENT: string = '';
 export const REFERER: string = '';
-export function useSession(cookie: string): void { cookieInUse = cookie; }
+export function useSession(cookie: string, onRejected?: () => void): void { cookieInUse = cookie; }
 
 export async function requestApi(path: string, binary: boolean = false, cookie: string = cookieInUse): Promise<Reply> {
   const uid = cookie.includes('SESSDATA=fixture-a') ? 10001 : (cookie.includes('SESSDATA=fixture-b') ? 10002 : 0);
   if (path === 'web-interface/nav') {
+    if (expireOnRestart && !rotated && cookie.includes('fixture-a-new')) {
+      return { cookies: '', result: '{"code":-101}' };
+    }
     return { cookies: '', result: '{"code":0,"data":{"isLogin":' + (uid > 0) + ',"mid":' + uid +
       ',"uname":"模拟账号 ' + (uid === 10001 ? 'A' : 'B') + '","face":"","wbi_img":{"img_url":"https://example.invalid/0123456789abcdef0123456789abcdef.png","sub_url":"https://example.invalid/0123456789abcdef0123456789abcdef.png"},"level_info":{"current_level":5},"money":26.5,"vipStatus":1}}' };
   }
@@ -110,7 +115,7 @@ export async function requestQr(key: string = ''): Promise<Reply> {
   if (calls === 1) { return { cookies: '', result: '{"code":0,"data":{"code":86090}}' }; }
   if (sequence === 1) {
     return { cookies: 'SESSDATA=fixture-a; Path=/; HttpOnly\r\nbili_jct=test; DedeUserID=10001',
-      result: '{"code":0,"data":{"code":0}}' };
+      result: '{"code":0,"data":{"code":0,"refresh_token":"old"}}' };
   }
   if (sequence === 2) {
     return { cookies: '', result: '{"code":0,"data":{"code":0,"url":"https://example.invalid/?SESSDATA=fixture-b&bili_jct=test&DedeUserID=10002"}}' };
@@ -275,4 +280,17 @@ export async function coverBytes(url: string): Promise<ArrayBuffer> { throw new 
 export async function subtitleText(url: string): Promise<string> { throw new Error('离线无字幕'); }
 export async function pgc<T>(path: string, fields?: Record<string, string>): Promise<T> {
   throw new Error('离线无剧集');
+}
+
+export async function passportRequest(path: string, cookie: string, fields?: Record<string, string>): Promise<Reply> {
+  if (path === 'cookie/info') { return response('{"refresh":true,"timestamp":1700000000000}'); }
+  if (/^correspond\/1\/[a-f0-9]{256}$/.test(path)) { return { result: '<div id="1-name">fixture</div>', cookies: '' }; }
+  if (path === 'cookie/refresh' && fields?.['refresh_csrf'] === 'fixture') {
+    rotated = true;
+    return { result: '{"code":0,"data":{"refresh_token":"new"}}', cookies: cookie.replace('fixture-a;', 'fixture-a-new;') };
+  }
+  if (path === 'confirm/refresh' && fields?.['refresh_token'] === 'old' && cookie.includes('fixture-a-new')) {
+    return response('{}');
+  }
+  throw new Error('invalid fixture request');
 }

@@ -1,6 +1,6 @@
 export function csrfToken(session: string): string {
   const csrf = session.split('; ').find((value: string) => value.startsWith('bili_jct='))?.substring(9);
-  if (!csrf) { throw new Error('登录已失效，请重新扫码'); }
+  if (!csrf) { throw new Error('登录已失效，请重新登录'); }
   return csrf;
 }
 

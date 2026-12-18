@@ -57,7 +57,7 @@ async function read<T>(path: string, fields?: Record<string, string>): Promise<T
   const raw = await messageRequest(path, fields);
   if (!raw.trim().startsWith('{')) { throw new Error('消息服务暂不可用'); }
   const result = json.parse(raw, undefined, { bigIntMode: json.BigIntMode.PARSE_AS_BIGINT }) as Response<T>;
-  if (result.code === -101 || result.code === -111) { throw new Error('请重新扫码登录'); }
+  if (result.code === -101 || result.code === -111) { throw new Error('请重新登录'); }
   if (result.code !== 0) { throw new Error('请求未成功，请稍后重试'); }
   return result.data;
 }

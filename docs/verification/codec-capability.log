@@ -1,0 +1,11 @@
+12-18 13:43:12.805  5530  5530 I A03D00/com.monkey0803.lili/JSAPP: Lili open cid=44523063872 target=0 resume=147000 play=true
+12-18 13:43:13.119  5530  5530 I A03D00/com.monkey0803.lili/JSAPP: Lili network route=101
+12-18 13:43:13.134  5530  5530 E C02B30/com.monkey0803.lili/AVCodecListImpl: {GetCapability} Get capability failed from service, mime: video/av1, isEnc: 0, category: -1
+12-18 13:43:13.137  5530  5530 I A03D00/com.monkey0803.lili/JSAPP: Lili codec AVC available=1 quality=32 sourceMs=333
+12-18 13:43:13.279  5530  5530 I A03D00/com.monkey0803.lili/JSAPP: Lili DASH state=initialized ms=147000
+12-18 13:43:13.801  5530  5530 I A03D00/com.monkey0803.lili/JSAPP: Lili DASH state=prepared ms=147000
+12-18 13:43:13.814  5530  5530 I A03D00/com.monkey0803.lili/JSAPP: Lili tracks video/avc,audio/mp4a-latm
+12-18 13:43:14.766  5530  5530 I A03D00/com.monkey0803.lili/JSAPP: Lili frame DASH 852x480 firstMs=1962
+12-18 13:43:14.808  5530  5530 I A03D00/com.monkey0803.lili/JSAPP: Lili DASH state=playing ms=147000
+12-18 13:46:12.674  6629  6629 E C02B30/com.monkey0803.lili/AVCodecListImpl: {GetCapability} Get capability failed from service, mime: video/hevc, isEnc: 0, category: -1
+12-18 13:46:12.674  6629  6629 E C02B30/com.monkey0803.lili/AVCodecListImpl: {GetCapability} Get capability failed from service, mime: video/av1, isEnc: 0, category: -1

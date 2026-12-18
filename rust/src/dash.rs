@@ -13,11 +13,15 @@ fn xml(s: &str) -> String {
         .replace('"', "&quot;")
 }
 
-fn track(dash: &Value, kind: &str, codec: &str, id: u8) -> Option<String> {
+fn track(dash: &Value, kind: &str, prefixes: &[&str], id: u8) -> Option<String> {
     let v = dash[kind]
         .as_array()?
         .iter()
-        .filter(|x| x["codecs"].as_str().is_some_and(|s| s.starts_with(codec)))
+        .filter(|x| {
+            x["codecs"]
+                .as_str()
+                .is_some_and(|s| prefixes.iter().any(|prefix| s.starts_with(prefix)))
+        })
         .max_by_key(|x| x["bandwidth"].as_u64())?;
     let urls =
         std::iter::once(&v["baseUrl"]).chain(v["backupUrl"].as_array().into_iter().flatten());
@@ -48,8 +52,8 @@ fn manifest(data: &[u8]) -> Option<String> {
     let envelope: Value = serde_json::from_slice(data).ok()?;
     let d = &envelope["data"]["dash"];
     let duration = d["duration"].as_u64()?;
-    let video = track(d, "video", "avc1", 1)?;
-    let audio = track(d, "audio", "mp4a", 2)?;
+    let video = track(d, "video", &["avc1", "avc3", "hvc1", "hev1", "av01"], 1)?;
+    let audio = track(d, "audio", &["mp4a"], 2)?;
     Some(format!(
         r#"<?xml version="1.0" encoding="UTF-8"?><MPD xmlns="urn:mpeg:dash:schema:mpd:2011" type="static" profiles="urn:mpeg:dash:profile:isoff-on-demand:2011" mediaPresentationDuration="PT{duration}S" minBufferTime="PT1.5S"><Period start="PT0S" duration="PT{duration}S">{video}{audio}</Period></MPD>"#
     ))
@@ -77,9 +81,13 @@ fn serve(server: TcpListener, path: String, body: String) {
     let start = Instant::now();
     while start.elapsed() < Duration::from_secs(18) {
         let Ok((mut conn, _)) = server.accept() else {
-            thread::sleep(Duration::from_millis(30));
+            thread::sleep(Duration::from_millis(5));
             continue;
         };
+        // Some platforms inherit O_NONBLOCK from the listener. Read the full request.
+        if conn.set_nonblocking(false).is_err() {
+            continue;
+        }
         let timeout = Some(Duration::from_secs(1));
         let _ = conn.set_read_timeout(timeout);
         let _ = conn.set_write_timeout(timeout);
@@ -117,6 +125,10 @@ fn serves_audio_and_video() {
         "video":[{"baseUrl":"https://example.org/v?x=1&y=2","bandwidth":1000,"codecs":"avc1.1","width":320,"height":240,"SegmentBase":{"indexRange":"10-20","Initialization":"0-9"}}],
         "audio":[{"backupUrl":["https://example.org/a"],"bandwidth":100,"codecs":"mp4a.40.2","SegmentBase":{"indexRange":"20-30","Initialization":"0-19"}}]
     }}}"#;
+    for codec in ["hvc1.1.6.L120.90", "hev1.1.6.L120.90", "av01.0.08M.08"] {
+        let variant = std::str::from_utf8(input).unwrap().replace("avc1.1", codec);
+        assert!(manifest(variant.as_bytes()).unwrap().contains(codec));
+    }
     let url = open(input).unwrap();
     let (host, path) = url
         .strip_prefix("http://")

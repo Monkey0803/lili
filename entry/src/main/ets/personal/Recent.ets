@@ -2,6 +2,8 @@ import { preferences } from '@kit.ArkData';
 import { EntryItem, merge } from './Library';
 import { Part, VideoInfo } from '../data/Bili';
 
+const OPTIONS: string[] = ['codec', 'quality', 'rate', 'startPlay', 'resume', 'showDm', 'showSub', 'watchLog', 'searchLog', 'suggest'];
+
 export class Recent {
   private store?: preferences.Preferences;
 
@@ -45,6 +47,17 @@ export class Recent {
     this.write((series ? 'seriesMode.' : 'mode.') + (uid || 'guest'), mode);
   }
 
+  option(uid: string, name: string, allowed: number[], fallback: number): number {
+    try {
+      const value = this.store?.getSync(name + '.' + (uid || 'guest'), fallback) as number;
+      return allowed.includes(value) ? value : fallback;
+    } catch (_) { return fallback; }
+  }
+
+  saveOption(uid: string, name: string, value: number): void {
+    this.write(name + '.' + (uid || 'guest'), value);
+  }
+
   setting(uid: string, name: string, fallback: boolean): boolean {
     try { return this.store?.getSync(name + '.' + (uid || 'guest'), fallback) as boolean ?? fallback; }
     catch (_) { return fallback; }
@@ -55,6 +68,7 @@ export class Recent {
   }
 
   save(uid: string, video: VideoInfo, cid: number, position: number): void {
+    if (!this.setting(uid, 'watchLog', true)) { return; }
     const item = new EntryItem(video.bvid, video.title.slice(0, 120), video.pic, video.author, video.aid,
       cid, position, Math.floor(Date.now() / 1000));
     if (video.seasonId) {
@@ -116,6 +130,7 @@ export class Recent {
   clear(uid: string): void {
     try {
       this.store?.deleteSync(uid || 'guest');
+      OPTIONS.forEach((key: string) => this.store?.deleteSync(key + '.' + (uid || 'guest')));
       this.store?.deleteSync('captions.' + (uid || 'guest'));
       this.store?.deleteSync('dm.' + (uid || 'guest'));
       this.store?.deleteSync('updates.' + uid);

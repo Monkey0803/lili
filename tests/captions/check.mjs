@@ -78,3 +78,18 @@ assert.equal(frameHeight(3, 320, 300), 180);
 assert.equal(frameHeight(5, 240, 300), 240);
 assert.equal(frameWidth(0, 360, 180), 360);
 console.log('PASS SRT/VTT, dual tracks, seek, offset, online fixtures, stale requests, style and aspect ratios');
+
+const automatic = new Captions();
+automatic.autoSelect = true;
+automatic.reset(21, 33);
+const loaded = automatic.discover();
+requests.shift().resolve({ subtitle: { subtitles: [...listing.subtitle.subtitles].reverse() } });
+await loaded;
+assert.equal(automatic.primary.id, 'zh');
+await automatic.select(undefined, false);
+automatic.reset(21, 34);
+const next = automatic.discover();
+requests.shift().resolve(listing);
+await next;
+assert.equal(automatic.primary.id, '');
+console.log('PASS automatic subtitle preference and explicit off');

@@ -1,5 +1,6 @@
 import { Group, listGroups, memberships, assign, nameGroup, nameFolder, deleteContainer, moveVideo, removeVideo, clearList } from './Management';
 import { folders, Folder } from '../social/Api';
+import { SETTINGS } from './SettingsPage';
 import { Accounts } from '../account/Accounts';
 import { Identity } from '../account/Passport';
 import { Recent } from './Recent';
@@ -60,7 +61,7 @@ export struct PersonalPage {
     this.removing = '';
     this.busy = false;
     this.list.scrollEdge(Edge.Top);
-    if (this.section) { this.load(); }
+    if (this.section && this.section !== SETTINGS) { this.load(); }
   }
   async load(more: boolean = false): Promise<void> {
     const id = ++this.stamp;
@@ -314,7 +315,7 @@ export struct PersonalPage {
         Text(this.user()?.name ?? '游客').fontSize(19).fontWeight(FontWeight.Bold).fontColor(INK).maxLines(1)
         Text(this.accounts.current ? 'UID ' + this.accounts.current : '登录后查看云端内容').fontSize(13).fontColor(GRAY)
       }.layoutWeight(1).alignItems(HorizontalAlign.Start)
-      Button(this.accounts.current ? '账号管理' : '扫码登录').fontSize(14).height(36)
+      Button(this.accounts.current ? '账号管理' : '登录').fontSize(14).height(36)
         .backgroundColor(PINK).onClick(this.manage)
     }.padding(16).width('100%').backgroundColor('#FFF0F5').borderRadius(18)
   }
@@ -379,6 +380,8 @@ export struct PersonalPage {
           })
           Divider().color('#EFF1F6').width('90%')
           this.line('消息中心', '通知与私信  ›', this.messages)
+          Divider().color('#EFF1F6').width('90%')
+          this.line(SETTINGS, '播放偏好与隐私  ›', () => { this.section = SETTINGS; })
         }.backgroundColor(Color.White).borderRadius(16)
       } else {
         if (this.section === HISTORY) {

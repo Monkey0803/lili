@@ -14,10 +14,10 @@ import { ActionSheet } from '../social/ActionSheet';
 import { Recommendations } from './Recommendations';
 import { chapters, Point, publicLink, Suggestions } from './VideoDetails';
 import { copyLink, shareLink } from './ShareVideo';
-import { CollectionItem, VideoInfo, Part, count, timeLabel, qualityLabel } from '../data/Bili';
+import { CollectionItem, VideoInfo, Part, count, timeLabel, qualityLabel, QUALITIES, CODECS } from '../data/Bili';
 import { Playback, RATES } from './Playback';
 import { DanmakuSheet } from './DanmakuSheet';
-import { Composer, DanmakuStyle, styleFrom } from './Danmaku';
+import { Composer, DanmakuStyle, styleFrom, resetDisplay } from './Danmaku';
 import { Barrage } from './Barrage';
 import { PlayerWindow } from './PlayerWindow';
 
@@ -77,7 +77,23 @@ export struct WatchPage {
   private panKind: string = '';
   private initial: number = 0;
 
+  private initialOpen: boolean = true;
+  private resumeEnabled: boolean = true;
+
   aboutToAppear(): void {
+    this.player.preferred = this.recent.option(this.uid, 'codec', [0, 1, 2, 3], 0);
+    this.player.defaults(this.recent.option(this.uid, 'quality', QUALITIES, 0), this.recent.option(this.uid, 'rate', RATES, 1));
+    this.showDanmaku = this.recent.setting(this.uid, 'showDm', true);
+    this.captions.autoSelect = this.recent.setting(this.uid, 'showSub', false);
+    this.resumeEnabled = this.recent.setting(this.uid, 'resume', true);
+    if (!this.resumeEnabled) { this.resume = 0; }
+    else if (!this.video.seasonId && !this.resumeCid && !this.resume) {
+      const saved = this.recent.read(this.uid).find((v: EntryItem) => v.id === this.video.bvid);
+      if (saved && saved.progress > 0) {
+        this.resume = saved.progress * 1000;
+        this.resumeCid = saved.cid;
+      }
+    }
     const index = this.video.parts.findIndex((v: Part) => v.cid === this.resumeCid);
     if (index >= 0) { this.part = index; }
     else if (this.resumeCid && this.resumeCid !== this.video.cid) { this.resume = 0; }
@@ -141,7 +157,7 @@ export struct WatchPage {
           this.captions.tick(this.drag >= 0 ? this.drag : this.player.position);
         }
         this.barrage.render(this.currentCid(), this.player.position, this.player.playing,
-          this.showDanmaku && !this.mini, this.player.rate);
+          this.showDanmaku && !this.mini && this.player.ready, this.player.rate);
       }
     }, 32);
   }
@@ -251,16 +267,17 @@ export struct WatchPage {
     this.points = [];
     this.chapterError = false;
     this.captions.reset(episode?.aid || this.video.aid, this.currentCid(), episode?.bvid || this.video.bvid);
-    this.captions.discover();
     this.skippedOp = false;
     this.skippedEd = false;
-    if (episode?.epId) {
+    if (episode?.epId && this.resumeEnabled) {
       const saved = this.recent.episodes(this.uid, this.video.seasonId).find((e: EntryItem) => e.epId === episode.epId);
       this.resume = Math.max(0, saved?.progress ?? 0) * 1000;
     }
     this.system.describe(this.currentCid(), this.video.title, episode?.part || this.video.author || 'Lili');
     this.player.start(episode?.bvid || this.video.bvid, this.currentCid(), this.surface.getXComponentSurfaceId(),
-      this.resume, episode?.epId);
+      this.resume, episode?.epId, !this.initialOpen || this.recent.setting(this.uid, 'startPlay', true));
+    this.captions.discover();
+    this.initialOpen = false;
     this.resume = 0;
   }
 
@@ -402,9 +419,15 @@ export struct WatchPage {
         Button('画中画播放中 · 返回播放器').fontSize(14).backgroundColor('#454754')
           .onClick(() => this.system.closeMini())
       } else if (this.player.error) {
-        Button(this.player.error).backgroundColor(PINK).onClick(() => this.start())
+        Button(this.player.error).backgroundColor(PINK).onClick(() => this.player.manualRetry())
+      } else if (this.player.reconnecting) {
+        Text(this.player.reconnecting).fontSize(15).fontColor(Color.White).backgroundColor('#C020202A')
+          .padding(12).borderRadius(10)
       } else if (!this.player.ready) {
         LoadingProgress().width(40).height(40).color(Color.White)
+      }
+      if (!this.player.playing && this.player.ready && !this.mini && this.controls) {
+        Button('▶  播放').fontSize(15).backgroundColor('#A0191D2A').onClick(() => this.player.setPlaying(true))
       }
       if (this.hint) {
         Text(this.hint).fontColor(Color.White).fontSize(15).backgroundColor('#C020202A')
@@ -562,13 +585,28 @@ export struct WatchPage {
               ListItem() { this.choice(rate + '×', rate === this.player.rate, () => this.player.setRate(rate)) }
             })
           } else {
+            ListItem() {
+              Column({ space: 8 }) {
+                Text('视频编码 · 当前 ' + CODECS[this.player.codec]).fontSize(14).fontColor('#687188')
+                Row({ space: 6 }) {
+                  ForEach(CODECS, (label: string, index: number) => {
+                    Button(label).fontSize(13).height(34).layoutWeight(1)
+                      .backgroundColor(this.player.preferred === index ? PINK : '#EDF0F6')
+                      .fontColor(this.player.preferred === index ? Color.White : '#34445A')
+                      .enabled(!index || this.player.codecs.includes(index))
+                      .onClick(() => { this.panel = ''; this.player.selectCodec(index); this.reveal(); })
+                  })
+                }.width('100%')
+                Text('仅显示当前可用画质，灰色编码受片源或设备限制').fontColor('#687188').fontSize(12)
+              }.width('100%').padding(8).alignItems(HorizontalAlign.Start)
+            }
             ForEach(this.player.choices, (id: number) => {
               ListItem() { this.choice(qualityLabel(id), this.player.quality === id, () => this.player.selectQuality(id)) }
             })
           }
         }.width('100%').layoutWeight(1)
       }.padding(12).width(this.fullscreen ? 320 : '100%')
-        .height(this.fullscreen ? '100%' : (this.panel === '画质' ? 80 + this.player.choices.length * 50 : 430))
+        .height(this.fullscreen ? '100%' : (this.panel === '画质' ? 190 + this.player.choices.length * 50 : 430))
         .constraintSize({ maxHeight: this.fullscreen ? '100%' : '75%' })
         .backgroundColor(Color.White).borderRadius(this.fullscreen ? 0 : 20)
     }.width('100%').height('100%')
@@ -646,7 +684,7 @@ export struct WatchPage {
               Scroll() {
                 Column({ space: 12 }) {
                   Text(this.video.title).fontSize(19).fontWeight(FontWeight.Bold).lineHeight(28).fontColor('#171B28')
-                  Text(count(this.video.views) + ' 播放    ' + count(this.video.comments) + ' 弹幕    ' + this.player.format)
+                  Text(count(this.video.views) + ' 播放    ' + count(this.video.comments) + ' 弹幕    ' + this.player.format + (this.player.ready ? ' · ' + CODECS[this.player.codec] : ''))
                     .fontSize(13).fontColor('#697185')
                   Row({ space: 8 }) {
                     this.interaction(() => (this.social.liked ? '已赞 ' : '点赞 ') + count(this.social.likes),
@@ -717,11 +755,7 @@ export struct WatchPage {
           uid: this.uid, login: () => { this.fullscreen = false; this.login(); },
           apply: () => this.updateStyle(),
           reset: () => {
-            const fresh = new DanmakuStyle();
-            fresh.blocked = this.dm.blocked;
-            fresh.color = this.dm.color;
-            fresh.small = this.dm.small;
-            this.dm = fresh;
+            this.dm = resetDisplay(this.dm);
             this.updateStyle();
           },
           sent: () => {

@@ -151,7 +151,7 @@ export struct DynamicPage {
       if (!this.model.uid && !this.model.current && !this.model.user) {
         Blank()
         Text('登录后查看你关注的 UP 主动态').fontSize(15).fontColor(GRAY)
-        Button('扫码登录').backgroundColor(PINK).height(40).onClick(this.login)
+        Button('登录').backgroundColor(PINK).height(40).onClick(this.login)
         Blank()
       } else {
         if (this.model.uid) {

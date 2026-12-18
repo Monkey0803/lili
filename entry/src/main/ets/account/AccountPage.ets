@@ -1,5 +1,6 @@
 import { Accounts } from './Accounts';
 import { Identity } from './Passport';
+import { SmsLogin } from './SmsLogin';
 
 const PINK: string = '#E93669';
 const INK: string = '#191D2A';
@@ -12,7 +13,7 @@ export struct AccountPage {
   private confirmRemove(profile: Identity): void {
     this.getUIContext().showAlertDialog({
       title: '移除账号？',
-      message: '将从本机删除「' + profile.name + '」的登录信息。再次登录需要扫码。',
+      message: '将从本机删除「' + profile.name + '」的登录信息。下次使用需要重新登录。',
       primaryButton: { value: '取消', action: () => {} },
       secondaryButton: { value: '移除', fontColor: PINK, action: () => { this.accounts.remove(profile.uid); } }
     });
@@ -79,6 +80,9 @@ export struct AccountPage {
           }.width('100%')
         }.width('100%').padding(16).backgroundColor(Color.White).borderRadius(16)
       }, (profile: Identity) => profile.uid + ':' + profile.name + ':' + profile.avatar)
+      if (this.accounts.current && this.accounts.renewal) {
+        Text(this.accounts.renewal).fontSize(13).fontColor("#646D80").width("100%")
+      }
       if (this.accounts.message) {
         Text(this.accounts.message).fontColor('#6C4557').fontSize(14).width('100%')
       }
@@ -89,8 +93,10 @@ export struct AccountPage {
       } else {
         Button(this.accounts.profiles.length ? '扫码添加账号' : '扫码登录').height(46).width('100%')
           .fontSize(16).backgroundColor(PINK).onClick(() => this.accounts.scan())
+        Button('手机号验证码登录').height(46).width('100%').fontSize(16)
+          .fontColor(PINK).backgroundColor('#FFE9F0').onClick(() => this.accounts.startSms())
       }
-      Text('登录信息仅保存在本机安全资产库。切换到游客模式可保留账号，移除后需重新扫码。')
+      Text('登录信息仅保存在本机安全资产库。切换到游客模式可保留账号，移除后需重新登录。')
         .fontSize(13).lineHeight(21).fontColor('#697185').width('100%')
     }.width('100%').enabled(!this.accounts.busy).padding({ top: 12, bottom: 28 })
   }
@@ -98,16 +104,21 @@ export struct AccountPage {
   build() {
     Column() {
       Row() {
-        Text(this.accounts.scanning ? '‹  取消登录' : '‹  返回').fontSize(16).fontColor(PINK).height(48).onClick(this.close)
+        Text(this.accounts.scanning || this.accounts.sms ? '‹  取消登录' : '‹  返回')
+          .fontSize(16).fontColor(PINK).height(48).onClick(this.close)
         Blank()
         Text('Lili').fontStyle(FontStyle.Italic).fontSize(22).fontWeight(FontWeight.Bold).fontColor(PINK)
       }.width('100%')
-      Scroll() {
-        Column() {
-          if (this.accounts.scanning) { this.scanner() }
-          else { this.accountList() }
-        }.width('100%')
-      }.layoutWeight(1).align(Alignment.Top).scrollBar(BarState.Off)
+      if (this.accounts.sms) {
+        SmsLogin({ accounts: this.accounts }).layoutWeight(1)
+      } else {
+        Scroll() {
+          Column() {
+            if (this.accounts.scanning) { this.scanner() }
+            else { this.accountList() }
+          }.width('100%')
+        }.layoutWeight(1).align(Alignment.Top).scrollBar(BarState.Off)
+      }
     }.padding({ left: 18, right: 18 }).width('100%').height('100%').backgroundColor('#F6F7FB')
   }
 }

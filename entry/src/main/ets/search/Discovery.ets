@@ -55,6 +55,7 @@ export class Discovery {
     const token = ++this.epoch;
     clearTimeout(this.timer);
     if (!term) { this.fetch('', token); }
+    else if (!this.recent.setting(this.uid, 'suggest', true)) { this.pending = false; }
     else { this.timer = setTimeout(() => this.fetch(term, token), 280); }
   }
 
@@ -78,7 +79,7 @@ export class Discovery {
 
   remember(text: string): void {
     const term = text.trim();
-    if (!term) { return; }
+    if (!term || !this.recent.setting(this.uid, 'searchLog', true)) { return; }
     this.history = [term].concat(this.history.filter((s: string) => s.toLowerCase() !== term.toLowerCase())).slice(0, 20);
     this.recent.saveTerms(this.uid, this.history);
   }

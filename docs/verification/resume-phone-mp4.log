@@ -1,0 +1,58 @@
+12-18 14:06:03.010 Lili benchmark round=1
+12-18 14:06:03.015 Lili open cid=44523063872 target=0 resume=135000 play=true
+12-18 14:06:03.184 Lili codec AVC available=1,2,3 quality=32 sourceMs=170
+12-18 14:06:03.190 Lili DASH state=initialized ms=135000
+12-18 14:06:03.733 Lili DASH state=prepared ms=135000
+12-18 14:06:04.797 Lili seekDone=135000
+12-18 14:06:04.800 Lili frame DASH 852x480 firstMs=1786 actualMs=135000
+12-18 14:06:04.843 Lili DASH state=playing ms=135000
+12-18 14:06:09.537 Lili benchmark round=2
+12-18 14:06:09.541 Lili open cid=202978442 target=0 resume=123000 play=true
+12-18 14:06:09.659 Lili codec AVC available=1,2,3 quality=32 sourceMs=119
+12-18 14:06:09.668 Lili DASH state=initialized ms=123000
+12-18 14:06:11.036 Lili episode fallback elapsedMs=1496
+12-18 14:06:11.037 Lili open cid=202978442 target=0 resume=123000 play=true
+12-18 14:06:11.046 Lili codec AVC available=1 quality=16 sourceMs=1506
+12-18 14:06:11.052 Lili MP4 state=initialized ms=123000
+12-18 14:06:12.952 Lili MP4 state=prepared ms=123000
+12-18 14:06:12.971 Lili frame MP4 480x360 firstMs=3431 actualMs=123000
+12-18 14:06:13.017 Lili MP4 state=playing ms=123000
+12-18 14:06:22.060 Lili benchmark round=3
+12-18 14:06:22.061 Lili open cid=44523063872 target=0 resume=135000 play=true
+12-18 14:06:22.164 Lili codec AVC available=1,2,3 quality=32 sourceMs=103
+12-18 14:06:22.174 Lili DASH state=initialized ms=135000
+12-18 14:06:22.763 Lili DASH state=prepared ms=135000
+12-18 14:06:23.607 Lili seekDone=135000
+12-18 14:06:23.617 Lili frame DASH 852x480 firstMs=1555 actualMs=135000
+12-18 14:06:23.665 Lili DASH state=playing ms=135000
+12-18 14:06:28.567 Lili benchmark round=4
+12-18 14:06:28.567 Lili open cid=202978442 target=0 resume=123000 play=true
+12-18 14:06:28.705 Lili codec AVC available=1,2,3 quality=32 sourceMs=138
+12-18 14:06:28.714 Lili DASH state=initialized ms=123000
+12-18 14:06:30.056 Lili episode fallback elapsedMs=1489
+12-18 14:06:30.058 Lili open cid=202978442 target=0 resume=123000 play=true
+12-18 14:06:30.067 Lili codec AVC available=1 quality=16 sourceMs=1500
+12-18 14:06:30.074 Lili MP4 state=initialized ms=123000
+12-18 14:06:32.016 Lili MP4 state=prepared ms=123000
+12-18 14:06:32.041 Lili frame MP4 480x360 firstMs=3474 actualMs=123000
+12-18 14:06:32.078 Lili MP4 state=playing ms=123000
+12-18 14:06:41.087 Lili benchmark round=5
+12-18 14:06:41.087 Lili open cid=44523063872 target=0 resume=135000 play=true
+12-18 14:06:41.200 Lili codec AVC available=1,2,3 quality=32 sourceMs=113
+12-18 14:06:41.212 Lili DASH state=initialized ms=135000
+12-18 14:06:41.807 Lili DASH state=prepared ms=135000
+12-18 14:06:42.586 Lili seekDone=135000
+12-18 14:06:42.593 Lili frame DASH 852x480 firstMs=1506 actualMs=135000
+12-18 14:06:42.622 Lili DASH state=playing ms=135000
+12-18 14:06:47.597 Lili benchmark round=6
+12-18 14:06:47.599 Lili open cid=202978442 target=0 resume=123000 play=true
+12-18 14:06:47.781 Lili codec AVC available=1,2,3 quality=32 sourceMs=183
+12-18 14:06:47.790 Lili DASH state=initialized ms=123000
+12-18 14:06:49.143 Lili episode fallback elapsedMs=1545
+12-18 14:06:49.145 Lili open cid=202978442 target=0 resume=123000 play=true
+12-18 14:06:49.166 Lili codec AVC available=1 quality=16 sourceMs=1568
+12-18 14:06:49.174 Lili MP4 state=initialized ms=123000
+12-18 14:06:51.123 Lili MP4 state=prepared ms=123000
+12-18 14:06:51.137 Lili frame MP4 480x360 firstMs=3539 actualMs=123000
+12-18 14:06:51.183 Lili MP4 state=playing ms=123000
+12-18 14:07:00.109 Lili benchmark complete

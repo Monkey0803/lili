@@ -4,23 +4,25 @@ interface NavInfo { isLogin: boolean; mid: number; uname: string; face: string }
 interface NavResponse { code: number; data?: NavInfo }
 interface Challenge { url: string; qrcode_key: string }
 interface QrReply { code: number; data?: Challenge }
-interface Status { code: number; url?: string }
+interface Status { refresh_token?: string; code: number; url?: string }
 interface PollReply { code: number; data?: Status }
 export interface Identity { uid: string; name: string; avatar: string }
-export interface Session { profile: Identity; cookie: string }
-export interface Poll { code: number; cookie: string }
+export interface Session { refreshToken?: string; pending?: string; checkedAt?: number; profile: Identity; cookie: string }
+export interface Poll { refreshToken?: string; code: number; cookie: string }
 
-// Accept only the web session fields. Do not navigate to the callback URL or persist QR/refresh tokens.
+// Accept only the web session fields. Do not navigate to the callback URL or persist QR keys.
 export function loginCookie(raw: string, callback: string): string {
   const fields = ['SESSDATA', 'bili_jct', 'DedeUserID', 'DedeUserID__ckMd5'];
   const result: string[] = [];
-  const parts = raw.split(/[,;\r\n]/).concat(callback.split(/[?&]/).slice(1));
+  const query = callback.split('#')[0].split(/[?&]/).slice(1);
+  const parts = raw.split(/[;\r\n]|,(?=\s*[\w.-]+=)/).concat(query);
   for (const key of fields) {
     for (const pair of parts) {
-      const field = pair.trim();
+      const field = pair.trim().replace(/^set-cookie:\s*/i, '');
       if (!field.startsWith(key + '=')) { continue; }
-      const value = field.substring(key.length + 1);
-      if (!/^[A-Za-z0-9%._~+=\/-]+$/.test(value)) { continue; }
+      const value = field.substring(key.length + 1).replace(/,/g, '%2C');
+      // Preserve already escaped bytes, and reject quotes, separators and controls.
+      if (!/^[\x21\x23-\x2B\x2D-\x3A\x3C-\x5B\x5D-\x7E]+$/.test(value)) { continue; }
       result.push(key + '=' + value);
       break;
     }
@@ -39,12 +41,28 @@ export async function generate(): Promise<Challenge> {
   return reply.data;
 }
 
+export function responseCookies(cookies: string, header?: Object): string {
+  const headers = (header ?? {}) as Record<string, string | string[]>;
+  const setCookie = headers['set-cookie'] ?? headers['Set-Cookie'] ?? '';
+  return String(cookies ?? '') + '\n' + (Array.isArray(setCookie) ? setCookie.join('\n') : setCookie);
+}
+
 export async function poll(key: string): Promise<Poll> {
   const response = await requestQr(key);
   const reply = JSON.parse(response.result as string) as PollReply;
   if (reply.code !== 0 || !reply.data) { throw new Error('查询失败'); }
   const code = reply.data.code;
-  return { code: code, cookie: code === 0 ? loginCookie(response.cookies ?? '', reply.data.url ?? '') : '' };
+  if (code !== 0) { return { code: code, cookie: '' }; }
+  // A successful poll consumes the QR challenge. Do not retry it on a parsing error.
+  const raw = responseCookies(response.cookies, response.header);
+  const callback = reply.data.url ?? '';
+  try {
+    return { code: code, cookie: loginCookie(raw, callback), refreshToken: reply.data.refresh_token };
+  } catch (_) {
+    console.warn('Lili QR missing session header=' + raw.includes('SESSDATA=') +
+      ' callback=' + callback.includes('SESSDATA='));
+    return { code: code, cookie: '' };
+  }
 }
 
 export async function identify(cookie: string): Promise<Identity | undefined> {

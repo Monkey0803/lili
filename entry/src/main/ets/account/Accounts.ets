@@ -1,5 +1,6 @@
-import { Identity, Session, identify, generate, poll } from './Passport';
+import { Identity, Session, identify, generate, poll, loginCookie } from './Passport';
 import { Vault } from './Vault';
+import { renew } from './Renewal';
 import { useSession } from '../data/Transport';
 
 interface AccountIndex { uids: string[]; current: string }
@@ -9,9 +10,13 @@ export class Accounts {
   profiles: Identity[] = [];
   current: string = '';
   message: string = '';
+  expired: boolean = false;
+  renewal: string = '';
+  private retryUid: string = '';
   busy: boolean = false;
   available: boolean = false;
   scanning: boolean = false;
+  sms: boolean = false;
   qr: string = '';
   status: string = '';
   remaining: number = 0;
@@ -24,9 +29,12 @@ export class Accounts {
   private verifiedAt: number = 0;
 
   private activate(session?: Session): void {
+    this.retryUid = '';
+    this.expired = false;
+    this.renewal = '';
     this.current = session?.profile.uid ?? '';
     this.verifiedAt = Date.now();
-    useSession(session?.cookie ?? '');
+    useSession(session?.cookie ?? '', () => this.resume(true));
     this.changed();
   }
 
@@ -70,8 +78,9 @@ export class Accounts {
         let checked: Identity | undefined;
         try { checked = await identify(active.cookie); }
         catch (_) {
-          this.message = '暂时无法验证登录，已保留账号，请联网后重新切换';
+          this.message = '暂时无法验证登录，已保留账号，联网后将重试';
           this.activate();
+          this.retryUid = active.profile.uid;
           return;
         }
         if (!checked || checked.uid !== active.profile.uid) {
@@ -83,6 +92,7 @@ export class Accounts {
         this.profiles = list.map((item: Identity) => item.uid === profile.uid ? profile : item);
       }
       this.activate(active);
+      if (active) { await this.refresh(active); }
       console.info('Lili accounts restored count=' + list.length + ' active=' + !!active);
     } catch (_) {
       this.available = false;
@@ -92,16 +102,19 @@ export class Accounts {
   }
 
   private async expire(uid: string): Promise<void> {
-    if (uid === this.current || !this.current) { this.activate(); }
+    if (uid === this.current || !this.current) {
+      this.activate();
+      this.expired = true;
+    }
+    this.message = '账号登录已过期，请重新登录';
+    console.info('Lili session expired');
     await this.vault.remove('account.' + uid);
-    this.removed(uid);
     this.profiles = this.profiles.filter((item: Identity) => item.uid !== uid);
     await this.writeIndex(this.profiles, this.current);
-    this.message = '账号登录已过期，请重新扫码';
   }
 
   async choose(uid: string): Promise<void> {
-    if (this.busy || this.scanning || !this.available) { return; }
+    if (this.busy || this.scanning || this.sms || !this.available) { return; }
     this.busy = true;
     this.message = '';
     try {
@@ -120,6 +133,7 @@ export class Accounts {
       await this.writeIndex(this.profiles, uid);
       this.profiles = this.profiles.map((item: Identity) => item.uid === uid ? profile : item);
       this.activate(record);
+      await this.refresh(record);
       this.message = '已切换至 ' + profile.name;
     } catch (_) {
       this.message = '账号验证或切换失败，请重试';
@@ -127,7 +141,7 @@ export class Accounts {
   }
 
   async remove(uid: string): Promise<void> {
-    if (this.busy || this.scanning || !this.available) { return; }
+    if (this.busy || this.scanning || this.sms || !this.available) { return; }
     this.busy = true;
     this.message = '';
     try {
@@ -141,8 +155,36 @@ export class Accounts {
     finally { this.busy = false; }
   }
 
-  resume(): void {
-    if (this.current && Date.now() - this.verifiedAt > 300000) { this.choose(this.current); }
+  async resume(force: boolean = false): Promise<void> {
+    if (this.busy || this.sms || this.scanning || !this.available) { return; }
+    if (!this.current && this.retryUid) { await this.choose(this.retryUid); return; }
+    const uid = this.current;
+    if (!uid || (!force && Date.now() - this.verifiedAt < 300000)) { return; }
+    this.busy = true;
+    try {
+      const record = await this.read(uid);
+      if (!record) { await this.expire(uid); return; }
+      const identity = await identify(record.cookie);
+      if (identity?.uid !== uid) { await this.expire(uid); return; }
+      this.verifiedAt = Date.now();
+      await this.refresh(record);
+    } catch (_) {
+      this.renewal = '暂时无法验证账号，稍后重试';
+    } finally { this.busy = false; }
+  }
+
+  private async refresh(record: Session): Promise<void> {
+    const uid = record.profile.uid;
+    try {
+      const next = await renew(record, async (updated: Session) => {
+        await this.vault.save('account.' + uid, JSON.stringify(updated));
+      });
+      if (next.cookie !== record.cookie) { useSession(next.cookie, () => this.resume(true)); }
+      this.renewal = next.pending ? '已更新登录，稍后确认' :
+        (next.refreshToken ? '已启用自动续期' : '此会话无续期凭据，到期前请重新扫码登录');
+    } catch (_) {
+      this.renewal = '暂时无法检查续期，已保留登录，稍后重试';
+    }
   }
 
   cancel(): void {
@@ -150,6 +192,7 @@ export class Accounts {
     clearTimeout(this.timer);
     clearInterval(this.countdown);
     this.scanning = false;
+    this.sms = false;
     this.qr = '';
     this.remaining = 0;
   }
@@ -157,6 +200,22 @@ export class Accounts {
   private failed(message: string): void {
     this.cancel();
     this.message = message;
+  }
+
+  startSms(): void {
+    if (this.busy || !this.available) { return; }
+    this.cancel();
+    this.message = '';
+    this.sms = true;
+  }
+
+  async finishSms(raw: string, refreshToken: string = ''): Promise<void> {
+    if (!this.sms || this.busy) { return; }
+    const cookie = loginCookie(raw, '');
+    if (!cookie.includes('; bili_jct=')) { return; }
+    this.busy = true;
+    try { await this.accept(cookie, this.epoch, refreshToken); }
+    finally { this.busy = false; }
   }
 
   async scan(): Promise<void> {
@@ -189,14 +248,15 @@ export class Accounts {
       const reply = await poll(key);
       if (token !== this.epoch) { return; }
       if (reply.code === 0) {
+        if (!reply.cookie) { this.failed('已确认登录，但未收到有效会话，请重新登录'); return; }
         clearInterval(this.countdown);
         this.qr = '';
         this.status = '正在验证账号';
-        await this.accept(reply.cookie, token);
+        await this.accept(reply.cookie, token, reply.refreshToken);
         return;
       }
       if (reply.code === 86038) { this.failed('二维码已过期，请重新获取'); return; }
-      if (reply.code !== 86101 && reply.code !== 86090) { this.failed('登录未完成，请重新扫码'); return; }
+      if (reply.code !== 86101 && reply.code !== 86090) { this.failed('登录未完成，请重新登录'); return; }
       const next = reply.code === 86090 ? '已扫码，请在手机上确认' : '等待扫码';
       if (this.status !== next || this.remaining === 180) { console.info('Lili QR state=' + reply.code); }
       this.status = next;
@@ -209,15 +269,16 @@ export class Accounts {
     }
   }
 
-  private async accept(cookie: string, token: number): Promise<void> {
+  private async accept(cookie: string, token: number, refreshToken: string = ''): Promise<void> {
+    const method = this.sms ? 'SMS' : 'QR';
     let saving = false;
     try {
       const profile = await identify(cookie);
       if (token !== this.epoch) { return; }
-      if (!profile) { this.failed('登录未生效，请重新扫码'); return; }
+      if (!profile) { this.failed('登录未生效，请重新登录'); return; }
       saving = true;
       this.busy = true;
-      const session: Session = { profile: profile, cookie: cookie };
+      const session: Session = { profile: profile, cookie: cookie, refreshToken: refreshToken };
       const existing = this.profiles.some((item: Identity) => item.uid === profile.uid);
       const list = this.profiles.filter((item: Identity) => item.uid !== profile.uid);
       list.unshift(profile);
@@ -231,10 +292,11 @@ export class Accounts {
       this.profiles = list;
       this.cancel();
       this.activate(session);
+      await this.refresh(session);
       this.message = '登录成功';
-      console.info('Lili QR login verified');
+      console.info('Lili ' + method + ' login verified');
     } catch (_) {
-      if (token === this.epoch) { this.failed('账号验证或安全保存失败，请重新扫码'); }
+      if (token === this.epoch) { this.failed('账号验证或安全保存失败，请重新登录'); }
     } finally { if (saving) { this.busy = false; } }
   }
 }

@@ -61,7 +61,7 @@ export struct MessagePage {
     }.width('100%').backgroundColor(Color.White).borderRadius(16)
     if (!this.model.uid) {
       Text('登录后查看通知和私信').fontColor(GRAY).fontSize(14).margin({ top: 20 })
-      Button('扫码登录').fontSize(15).height(40).backgroundColor(PINK).onClick(this.login)
+      Button('登录').fontSize(15).height(40).backgroundColor(PINK).onClick(this.login)
     }
   }
 

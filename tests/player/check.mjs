@@ -39,15 +39,15 @@ const tasks = {
 };
 const { SystemPlayer } = runInNewContext(stripTypeScriptTypes(read('player/SystemPlayer')) +
   '\n({SystemPlayer})', { tasks, console });
-const playback = { playing: true, setActive(value) { this.active = value; } };
-const system = new SystemPlayer(playback);
+const mockPlayback = { playing: true, setActive(value) { this.active = value; } };
+const system = new SystemPlayer(mockPlayback);
 system.visibility(false);
-assert.equal(playback.active, false);
+assert.equal(mockPlayback.active, false);
 system.context = {};
 system.agent = {};
 system.allow(true);
 system.sync();
-assert.equal(playback.active, true);
+assert.equal(mockPlayback.active, true);
 assert.deepEqual(calls, ['start']);
 system.dispose();
 started({continuousTaskId: 9});
@@ -55,3 +55,227 @@ await new Promise(resolve => setImmediate(resolve));
 assert.deepEqual(calls, ['start', 'stop:9']);
 assert.equal(system.canPlay(), false);
 console.log('PASS background gating and disposal during pending task start');
+
+const { selectVideo } = runInNewContext(stripTypeScriptTypes(read('data/Bili'), { mode: 'transform' }) +
+  '\n({selectVideo})');
+const track = (id, codecs, width = 1920) => ({ id, codecs, width, height: 1080, baseUrl: 'https://example.org/v' });
+const tracks = [track(120, 'hvc1', 3840), track(80, 'hev1'), track(80, 'av01'), track(80, 'avc1'),
+  track(32, 'avc1'), track(80, 'other')];
+assert.equal(selectVideo(tracks, 0, 0, () => true).quality, 120);
+assert.equal(selectVideo(tracks, 80, 3, () => true).track.codecs, 'av01');
+assert.equal(selectVideo(tracks, 80, 2, () => true).track.codecs, 'hev1');
+assert.equal(selectVideo(tracks, 120, 3, (codec, w) => codec === 1 && w <= 1920).codec, 1);
+assert.equal(selectVideo(tracks, 64, 0, () => true).quality, 32);
+assert.equal(selectVideo(tracks, 80, 3, () => true, 3).codec, 1);
+assert.throws(() => selectVideo(tracks, 80, 1, () => false), /没有可解码/);
+
+const timers = new Map();
+let timerId = 0;
+function schedule(fn, delay) { timers.set(++timerId, { fn, delay }); return timerId; }
+function advance(delay) {
+  const match = [...timers].find(([, t]) => t.delay === delay);
+  assert.ok(match, 'timer ' + delay);
+  timers.delete(match[0]);
+  match[1].fn();
+}
+let route = 101;
+const events = {};
+let released = 0;
+const connection = {
+  createNetConnection: () => ({
+    on: (name, fn) => { events[name] = fn; },
+    register: fn => fn(), unregister: () => { released++; }
+  }),
+  hasDefaultNetSync: () => route > 0, getDefaultNetSync: () => ({ netId: route })
+};
+const callbacks = [];
+const { Playback, LinkMonitor } = runInNewContext(stripTypeScriptTypes(
+  read('player/LinkMonitor') + '\n' + read('player/Playback')) + '\n({Playback, LinkMonitor})', {
+  connection, setTimeout: schedule, setInterval: schedule,
+  clearTimeout: id => timers.delete(id), clearInterval: id => timers.delete(id),
+  media: { PlaybackSpeed: {}, createAVPlayer: async () => undefined },
+  stream: async () => undefined
+});
+const monitor = new LinkMonitor();
+monitor.start(online => callbacks.push(online));
+route = 0;
+events.netLost();
+route = 102;
+events.netAvailable();
+advance(350);
+assert.deepEqual(callbacks, [true]);
+route = 0;
+events.netLost();
+advance(350);
+assert.deepEqual(callbacks, [true, false]);
+route = 103;
+events.netAvailable();
+monitor.stop();
+assert.equal(timers.size, 0);
+assert.equal(released, 1);
+const playback = new Playback();
+const opened = [];
+playback.open = (dash, position, autoplay) => opened.push({ position, autoplay });
+playback.start('BV', 5, 'surface', 42000, 0, false);
+playback.networkChanged(false);
+playback.networkChanged(true);
+assert.deepEqual(opened.pop(), { position: 42000, autoplay: false });
+playback.start('BV', 6, 'surface', 7500);
+playback.recover();
+advance(1000);
+assert.deepEqual(opened.pop(), { position: 7500, autoplay: true });
+playback.recover();
+advance(2000);
+playback.recover();
+advance(4000);
+playback.recover();
+assert.match(playback.error, /重试/);
+assert.equal(timers.size, 0);
+playback.networkChanged(false);
+playback.sleep();
+playback.networkChanged(true);
+assert.deepEqual(opened.pop(), { position: 7500, autoplay: false });
+playback.recover();
+playback.stop();
+assert.equal(timers.size, 0);
+console.log('PASS HEVC/AV1 selection, fallback, debounced network changes, resume, pause, sleep and bounded retry');
+
+const flush = () => new Promise(resolve => setImmediate(resolve));
+const sources = [];
+const engines = [];
+let backupUrl;
+const { Playback: TestPlayer } = runInNewContext(stripTypeScriptTypes(
+  read('player/LinkMonitor') + '\n' + read('player/Playback')) + '\n({Playback})', {
+  connection, setTimeout: schedule, setInterval: schedule,
+  clearTimeout: id => timers.delete(id), clearInterval: id => timers.delete(id),
+  CODECS: ['auto', 'AVC'], AGENT: '', REFERER: '', qualityLabel: String,
+  media: {
+    PlaybackSpeed: {}, SeekMode: { SEEK_CLOSEST: 3 }, VideoScaleType: {},
+    createMediaSourceWithUrl: url => url,
+    createAVPlayer: async () => {
+      const handlers = {};
+      const engine = {
+        events: [], handlers, duration: 300000,
+        on(name, fn) { handlers[name] = fn; },
+        async setMediaSource(url) { this.url = url; },
+        async setPlaybackRange(start, end, mode) { this.events.push(['range', start, end, mode]); },
+        async prepare() { this.events.push('prepare'); },
+        seek(ms) { this.events.push(['seek', ms]); },
+        async play() { this.events.push('play'); },
+        async getTrackDescription() { return []; },
+        async release() { this.events.push('release'); }
+      };
+      engines.push(engine);
+      return engine;
+    }
+  },
+  stream: async (bv, cid, dash) => {
+    sources.push(dash);
+    if (!dash) return backupUrl;
+    return { url: 'dash', quality: 32, codec: 1, codecs: [1], choices: [32] };
+  }
+});
+const test = new TestPlayer();
+async function begin() {
+  test.start('BV', 12, 'surface', 123000, 2);
+  await flush();
+  return engines.at(-1);
+}
+const mp4 = { url: 'fallback', quality: 16, codec: 1, codecs: [1], choices: [16] };
+async function beginMp4() {
+  backupUrl = mp4;
+  await begin();
+  advance(1250);
+  await flush();
+  assert.equal(test.format, 'MP4');
+  return test.engine;
+}
+const dashEngine = await begin();
+dashEngine.handlers.stateChange('initialized');
+await flush();
+dashEngine.handlers.stateChange('prepared');
+await flush();
+assert.deepEqual(dashEngine.events, ['prepare', ['seek', 123000], 'play']);
+const primary = await beginMp4();
+primary.handlers.stateChange('initialized');
+await flush();
+primary.handlers.stateChange('prepared');
+await flush();
+assert.deepEqual(primary.events, [['range', 123000, -1, 3], 'prepare', 'play']);
+assert.ok(![...timers.values()].some(t => t.delay === 1250));
+test.seek(30000);
+assert.deepEqual(primary.events.at(-1), ['seek', 30000]);
+const legacy = await beginMp4();
+legacy.setPlaybackRange = async () => { throw Error('unsupported'); };
+legacy.handlers.stateChange('initialized');
+await flush();
+legacy.handlers.stateChange('prepared');
+await flush();
+assert.deepEqual(legacy.events, ['prepare', ['seek', 123000], 'play']);
+for (const field of ['preferred', 'target', 'retries', 'preview', 'quality', 'epId']) {
+  const value = test[field];
+  test[field] = field === 'quality' ? 80 : field === 'epId' ? 0 : 1;
+  assert.equal(test.canSwitchEarly(), false);
+  test[field] = value;
+}
+backupUrl = { ...mp4, preview: true };
+const protectedDash = await begin();
+advance(1250);
+await flush();
+assert.equal(test.engine, protectedDash);
+let finishBackup;
+backupUrl = new Promise(resolve => { finishBackup = resolve; });
+const fastDash = await begin();
+advance(1250);
+fastDash.handlers.stateChange('prepared');
+finishBackup(mp4);
+await flush();
+assert.equal(test.engine, fastDash);
+const slowDash = await begin();
+advance(1250);
+await flush();
+assert.equal(test.engine.url, 'fallback');
+assert.ok(slowDash.events.includes('release'));
+assert.equal(test.position, 123000);
+test.engine.handlers.error({code: 1});
+await flush();
+assert.equal(test.engine.url, 'dash');
+assert.ok(![...timers.values()].some(t => t.delay === 1250));
+backupUrl = new Promise(resolve => { finishBackup = resolve; });
+const denied = await begin();
+advance(1250);
+denied.handlers.error({code: 5411006});
+finishBackup(mp4);
+await flush();
+assert.deepEqual(sources.slice(-3), [true, true, false]);
+assert.equal(test.engine.url, 'fallback');
+test.stop();
+assert.equal(timers.size, 0);
+console.log('PASS resume before prepare, seek fallback, episode deadline, late responses and retry');
+
+backupUrl = new Promise(resolve => { finishBackup = resolve; });
+await begin();
+advance(1250);
+test.stop();
+const engineCount = engines.length;
+finishBackup(mp4);
+await flush();
+assert.equal(engines.length, engineCount);
+assert.equal(timers.size, 0);
+const reconnect = await beginMp4();
+test.retries = 1;
+reconnect.handlers.stateChange('initialized');
+await flush();
+assert.deepEqual(reconnect.events, ['prepare']);
+test.stop();
+const shortClip = await beginMp4();
+shortClip.duration = 10000;
+shortClip.handlers.stateChange('initialized');
+await flush();
+shortClip.handlers.stateChange('prepared');
+await flush();
+assert.equal(test.position, 0);
+assert.deepEqual(shortClip.events.at(-2), ['seek', 0]);
+test.stop();
+assert.equal(timers.size, 0);
+console.log('PASS stop during backup, recovery and expired resume position');

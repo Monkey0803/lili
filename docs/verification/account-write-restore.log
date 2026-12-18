@@ -1,0 +1,35 @@
+Lili accounts restored active=false
+Lili QR state=86101
+Lili QR login verified
+Lili write inspecting like
+Lili write inspecting favorite
+Lili write inspecting later
+Lili write inspecting follow
+Lili write preflight clear
+Lili write api=like http=200 code=0
+Lili write like observed=true
+Lili write api=like http=200 code=0
+Lili write like restored
+Lili write api=batch-deal http=200 code=0
+Lili write favorite observed=true
+Lili write api=batch-deal http=200 code=0
+Lili write favorite restored
+Lili write api=add http=200 code=0
+Lili write later observed=true
+Lili write api=dels http=200 code=0
+Lili write later restored
+Lili write api=modify http=200 code=0
+Lili write follow observed=true
+Lili write api=modify http=200 code=0
+Lili write follow restored
+Lili write final like off=true
+Lili write final favorite off=true
+Lili write final later off=true
+Lili write final follow off=true
+Lili write complete
+Lili accounts restored active=true
+Lili write inspecting like
+Lili write inspecting favorite
+Lili write inspecting later
+Lili write inspecting follow
+Lili write preflight clear

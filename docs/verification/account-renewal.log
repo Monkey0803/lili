@@ -1,0 +1,72 @@
+HarmonyOS API 26 ARM64 模拟器，隔离测试包，日志只保留状态。
+
+真实扫码
+QR state=86101
+renewal current
+QR login verified
+我的账号显示「已启用自动续期」
+强停并重启
+accounts restored count=1 active=true
+我的账号仍显示「已启用自动续期」
+平台未要求更新，未强制轮换或注销真实会话。
+
+离线模拟，bash tests/account/build-fixture.sh --renew
+首次扫码后 renewal confirmed，QR login verified
+强停重启后模拟 nav 返回 -101，session expired
+首页显示「登录已失效」「重新登录」「稍后」
+点击「重新登录」，账号页显示扫码和手机号验证码两个入口
+再次模拟扫码后 renewal confirmed，QR login verified
+
+真实短信登录，独立测试包 com.monkey0803.lili.smsqa
+14:50:44 SMS login verified
+我的账号显示「登录成功」「此会话无续期凭据，到期前请重新扫码登录」
+强停并重启
+14:50:57 accounts restored count=1 active=true
+再次打开我的账号，仍显示「此会话无续期凭据，到期前请重新扫码登录」
+本次短信登录可恢复会话，当前接入未取得刷新凭据，未执行轮换。无法据此判定平台是否签发了刷新凭据。
+
+网页版短信续期对照
+原 H5 登录成功后直接跳转，未发现将刷新凭据写入 passport 域本地存储的步骤。
+官方网页版有将凭据交给 www 域的流程。应用等待 www 主页面与文档来源一致后读取可选续期字段。
+模拟器已验证默认短信页、切换回移动版、窄屏聚焦后验证码按钮和登录按钮可见。
+模拟数据验证了等待跳转、无凭据降级、并发防重、凭据保存与重启恢复。真实验证结果见下文。
+
+短信登录后未跳转的恢复验证（API 26，隔离离线包）
+用无网络权限的 Transport 测试替身模拟已登录的账号 A。登录页面与继续验证的目标均设为 about:blank，使用合成会话。
+15:08:55 SMS session received
+页面显示「已收到登录会话，请勿重复提交验证码」「继续验证登录」
+点击继续后仍未跳转，点击「先登录，暂不开启续期」
+15:09:06 SMS login verified
+账号列表显示「登录成功」并提示无续期凭据。已卸载离线包。
+此项仅覆盖会话已建立而跳转未完成的恢复路径，不证明真实短信请求已通过。
+
+网页短信登录布局（API 26 Mate 90 Pro 模拟器）
+原网页外层 min-width 为 1100 CSS px，可见宽度约 330 CSS px，仅缩放表单不会改变外层弹窗尺寸。
+改用设备宽度视口后，实测 innerWidth 与 visualViewport.width 均为 330，外层容器宽度为 330。
+空表单见 login-web-fit.jpg。聚焦手机号后检查了验证码按钮、登录按钮的可见范围。用户确认图形验证已清晰可见。
+
+真实网页版短信登录（API 26，com.monkey0803.lili.smsrenew）
+15:16:52 SMS external navigation blocked，SMS session received
+一次提交后收到会话，点击「继续验证登录」返回固定官方域名，未重复提交验证码。
+15:17:11 SMS web callback renewable=true，renewal current，SMS login verified
+账号页显示「登录成功」「已启用自动续期」。
+15:17:18 强停再启动，accounts restored count=1 active=true
+账号页仍显示「使用中」「已启用自动续期」。平台未要求轮换，本次没有实际替换真实凭据。
+
+自动继续验证（隔离离线包）
+模拟跳转被拦截、会话已收到，使用合成凭据和模拟官网回调。未点击继续按钮。
+15:18:04 SMS session received
+15:18:05 SMS web callback renewable=true，renewal confirmed，SMS login verified
+页面显示「已启用自动续期」「登录成功」。真实主应用验证见下文。
+
+2026-12-18 真实短信登录自动完成（Mate 90 Pro API 26 模拟器，主应用 com.monkey0803.lili）
+15:22:54.172 accounts restored count=0 active=false
+用户在官方网页版完成短信验证并提交。未操作「继续验证登录」或「先登录，暂不开启续期」。
+15:26:20.848 SMS session received
+15:26:22.152 SMS web callback renewable=true
+15:26:22.659 renewal current
+15:26:22.659 SMS login verified
+收到会话至验证通过共 1.811 秒，页面显示「登录成功」「使用中」「已启用自动续期」。
+强停后重启主应用
+15:26:29.626 accounts restored count=1 active=true
+再次打开「我的账号」，仍显示「使用中」「已启用自动续期」。平台未要求刷新，未实际轮换真实凭据。

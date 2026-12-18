@@ -76,7 +76,7 @@ export class Inbox {
       if (!more) { this.scroll(!!this.peer); }
       console.info('Lili inbox kind=' + this.kind + ' chat=' + !!this.peer + ' count=' + this.rows.length);
     } catch (e) {
-      if (stamp === this.token) { this.failedMore = more; this.error = (e as Error).message === '请重新扫码登录' ? '请重新扫码登录' : '加载失败'; }
+      if (stamp === this.token) { this.failedMore = more; this.error = (e as Error).message === '请重新登录' ? '请重新登录' : '加载失败'; }
     } finally { if (stamp === this.token) { this.busy = false; } }
   }
 

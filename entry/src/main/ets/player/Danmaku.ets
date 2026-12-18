@@ -15,6 +15,14 @@ export class DanmakuStyle {
   blocked: string[] = [];
 }
 
+export function resetDisplay(style: DanmakuStyle): DanmakuStyle {
+  const fresh = new DanmakuStyle();
+  fresh.blocked = style.blocked;
+  fresh.color = style.color;
+  fresh.small = style.small;
+  return fresh;
+}
+
 function bounded(value: number, min: number, max: number, fallback: number): number {
   return Number.isFinite(value) && value >= min && value <= max ? value : fallback;
 }

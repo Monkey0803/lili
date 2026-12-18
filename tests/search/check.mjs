@@ -76,3 +76,21 @@ assert.doesNotMatch(new Query(3, 1, 3, 2).path('x', 1), /order|duration|tids/);
 assert.equal(new Hit({ mid: 77, uname: '<em>Rust</em>' }, 1).title, 'Rust');
 for (const kind of [3, 4]) { assert.equal(new Hit({ season_id: 123 }, kind).season, true); }
 console.log('PASS history isolation, removal, limit, debounce, stale responses, encoding, filters, category links');
+
+d.bind(db, 'private');
+d.remember('existing');
+db.setSetting('private', 'searchLog', false);
+db.setSetting('private', 'suggest', false);
+const before = requests.length;
+d.input('unsubmitted');
+d.remember('secret');
+await new Promise(resolve => setTimeout(resolve, 320));
+assert.equal(requests.length, before);
+assert.equal(d.pending, false);
+assert.equal(d.history.join(), 'existing');
+assert.equal(db.terms('private').join(), 'existing');
+d.remove('');
+assert.equal(db.terms('private').length, 0);
+db.clear('private');
+assert.equal(db.setting('private', 'suggest', true), true);
+console.log('PASS search logging, suggestion opt-out and clear while disabled');

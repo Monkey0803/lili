@@ -12,7 +12,7 @@ function compile(path, names, context = {}) {
 }
 const { authenticatedForm } = compile('data/Form', 'authenticatedForm');
 const message = '你好 &=+%\n🎬';
-assert.throws(() => authenticatedForm('SESSDATA=x', {}), /扫码/);
+assert.throws(() => authenticatedForm('SESSDATA=x', {}), /登录/);
 const params = new URLSearchParams(authenticatedForm('SESSDATA=x; bili_jct=test', { message }));
 assert.equal(params.get('message'), message);
 assert.equal(params.get('csrf'), 'test');

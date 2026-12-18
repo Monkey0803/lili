@@ -229,7 +229,7 @@ export struct SeriesPage {
             }.layoutWeight(1).alignItems(HorizontalAlign.Start)
           }.width('100%')
           if (this.notice) { Text(this.notice + ' · 刷新').fontColor(PINK).onClick(() => this.changed()) }
-          if (this.history.length && this.history[0].progress > 0 &&
+          if (this.recent.setting(this.uid, 'resume', true) && this.history.length && this.history[0].progress > 0 &&
             v.parts.some((part: Part) => part.cid === this.history[0].cid)) {
             Text('继续播放  ·  ' + timeLabel(this.history[0].progress) + '  ' + this.history[0].note)
               .fontSize(14).fontColor(PINK).height(38).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })

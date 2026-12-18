@@ -1,0 +1,20 @@
+12-18 13:35:45.987 29207 29207 I A03D00/com.monkey0803.lili/JSAPP: Lili discovery suggestions=false count=31
+12-18 13:35:53.611 29207 29207 I A03D00/com.monkey0803.lili/JSAPP: Lili open cid=44523063872 target=32 resume=129000 play=false
+12-18 13:35:53.727 29207 29207 I A03D00/com.monkey0803.lili/JSAPP: Lili DASH state=initialized ms=129000
+12-18 13:35:54.312 29207 29207 I A03D00/com.monkey0803.lili/JSAPP: Lili DASH state=prepared ms=129000
+12-18 13:35:54.329 29207 29207 I A03D00/com.monkey0803.lili/JSAPP: Lili speedDone=6 rate=1.5
+12-18 13:35:54.991 29207 29207 I A03D00/com.monkey0803.lili/JSAPP: Lili seekDone=129000
+12-18 13:36:06.432 29207 29207 I A03D00/com.monkey0803.lili/JSAPP: Lili frame DASH 852x480
+12-18 13:36:06.462 29207 29207 I A03D00/com.monkey0803.lili/JSAPP: Lili DASH state=playing ms=129000
+12-18 13:36:16.684 29207 29207 I A03D00/com.monkey0803.lili/JSAPP: Lili personal 观看历史 folder=false count=10
+12-18 13:36:26.961 29207 29207 I A03D00/com.monkey0803.lili/JSAPP: Lili personal 观看历史 folder=false count=10
+12-18 13:36:28.250 29207 29207 I A03D00/com.monkey0803.lili/JSAPP: Lili open cid=44523063872 target=16 resume=0 play=true
+12-18 13:36:28.333 29207 29207 I A03D00/com.monkey0803.lili/JSAPP: Lili DASH state=initialized ms=0
+12-18 13:36:31.858 29207 29207 I A03D00/com.monkey0803.lili/JSAPP: Lili DASH state=error ms=0
+12-18 13:36:31.861 29207 29207 I A03D00/com.monkey0803.lili/JSAPP: Lili open cid=44523063872 target=16 resume=0 play=true
+12-18 13:36:31.957 29207 29207 I A03D00/com.monkey0803.lili/JSAPP: Lili MP4 state=initialized ms=0
+12-18 13:36:32.555 29207 29207 I A03D00/com.monkey0803.lili/JSAPP: Lili MP4 state=prepared ms=0
+12-18 13:36:32.563 29207 29207 I A03D00/com.monkey0803.lili/JSAPP: Lili speedDone=2 rate=1.25
+12-18 13:36:32.570 29207 29207 I A03D00/com.monkey0803.lili/JSAPP: Lili frame MP4 640x360
+12-18 13:36:32.592 29207 29207 I A03D00/com.monkey0803.lili/JSAPP: Lili MP4 state=playing ms=0
+12-18 13:36:47.244 29207 29207 I A03D00/com.monkey0803.lili/JSAPP: Lili personal 观看历史 folder=false count=10

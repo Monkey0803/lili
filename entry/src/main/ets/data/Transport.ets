@@ -4,10 +4,14 @@ import { http } from '@kit.NetworkKit';
 export const REFERER: string = 'https://www.bilibili.com/';
 export const AGENT: string = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 const API: string = 'https://api.bilibili.com/x/';
-const PASSPORT: string = 'https://passport.bilibili.com/x/passport-login/web/qrcode/';
+const PASSPORT: string = 'https://passport.bilibili.com/x/passport-login/web/';
 let session: string = '';
 
-export function useSession(cookie: string): void { session = cookie; }
+let rejected: (() => void) | undefined = undefined;
+export function useSession(cookie: string, onRejected?: () => void): void {
+  session = cookie;
+  rejected = onRejected;
+}
 
 export function requestApi(path: string, binary: boolean = false, cookie: string = session): Promise<http.HttpResponse> {
   return request(API + path, binary, cookie);
@@ -20,7 +24,7 @@ export async function coverBytes(url: string): Promise<ArrayBuffer> {
 
 export function requestQr(key: string = ''): Promise<http.HttpResponse> {
   const suffix = key ? 'poll?qrcode_key=' + encodeURIComponent(key) : 'generate';
-  return request(PASSPORT + suffix, false, '');
+  return request(PASSPORT + 'qrcode/' + suffix, false, '');
 }
 
 export function postApi(path: string, fields: Record<string, string>): Promise<http.HttpResponse> {
@@ -38,7 +42,7 @@ export async function uploadComment(bytes: ArrayBuffer): Promise<http.HttpRespon
 }
 
 export async function messageRequest(path: string, fields?: Record<string, string>): Promise<string> {
-  if (!session) { throw new Error('请重新扫码登录'); }
+  if (!session) { throw new Error('请重新登录'); }
   let url = API + path;
   if (path.startsWith('sys-msg/')) { url = 'https://message.bilibili.com/x/' + path; }
   if (path.startsWith('session_svr/') || path.startsWith('svr_sync/') || path.startsWith('web_im/')) {
@@ -73,6 +77,11 @@ async function request(url: string, binary: boolean, cookie: string, body?: stri
       expectDataType: binary ? http.HttpDataType.ARRAY_BUFFER : http.HttpDataType.STRING,
       connectTimeout: 8000, readTimeout: 12000
     });
+    if (cookie && cookie === session && !binary && !url.startsWith(PASSPORT) && !url.startsWith(REFERER) &&
+      url !== API + 'web-interface/nav' && (response.responseCode === 401 ||
+      /^\s*\{\s*"code"\s*:\s*(-101|-111)\s*[,}]/.test(response.result as string))) {
+      rejected?.();
+    }
     if (response.responseCode !== 200) { throw new Error('HTTP ' + response.responseCode); }
     return response;
   } catch (_) {
@@ -97,4 +106,9 @@ export async function subtitleText(path: string): Promise<string> {
   const url = path.startsWith('//') ? 'https:' + path : path.replace(/^http:/, 'https:');
   if (!/^https:\/\/[a-z0-9.-]+\.(hdslb|bilibili)\.com\//i.test(url)) { throw new Error('字幕地址无效'); }
   return (await request(url, false, '')).result as string;
+}
+
+export function passportRequest(path: string, cookie: string, fields?: Record<string, string>): Promise<http.HttpResponse> {
+  const url = path.startsWith('correspond/1/') ? REFERER + path : PASSPORT + path;
+  return request(url, false, cookie, fields ? authenticatedForm(cookie, fields) : undefined);
 }

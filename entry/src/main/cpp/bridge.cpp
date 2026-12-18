@@ -1,3 +1,4 @@
+#include <multimedia/player_framework/native_avcapability.h>
 #include <napi/native_api.h>
 #include <cstdint>
 
@@ -41,13 +42,32 @@ static napi_value Clock(napi_env env, napi_callback_info info) {
     return result;
 }
 
+static napi_value SupportsVideo(napi_env env, napi_callback_info info) {
+    napi_value args[3], result;
+    size_t count = 3;
+    int32_t codec, width, height;
+    bool supported = false;
+    if (napi_get_cb_info(env, info, &count, args, nullptr, nullptr) == napi_ok && count == 3 &&
+        napi_get_value_int32(env, args[0], &codec) == napi_ok && codec >= 1 && codec <= 3 &&
+        napi_get_value_int32(env, args[1], &width) == napi_ok && width > 0 &&
+        napi_get_value_int32(env, args[2], &height) == napi_ok && height > 0) {
+        const char* mime = codec == 1 ? OH_AVCODEC_MIMETYPE_VIDEO_AVC :
+                           codec == 2 ? OH_AVCODEC_MIMETYPE_VIDEO_HEVC : OH_AVCODEC_MIMETYPE_VIDEO_AV1;
+        auto capability = OH_AVCodec_GetCapability(mime, false);
+        supported = capability && OH_AVCapability_IsVideoSizeSupported(capability, width, height);
+    }
+    napi_get_boolean(env, supported, &result);
+    return result;
+}
+
 static napi_value Init(napi_env env, napi_value exports) {
     napi_property_descriptor methods[] = {
+        {"supportsVideo", nullptr, SupportsVideo, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"decode", nullptr, Parse<false>, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"manifest", nullptr, Parse<true>, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"clock", nullptr, Clock, nullptr, nullptr, nullptr, napi_default, nullptr}
     };
-    napi_define_properties(env, exports, 3, methods);
+    napi_define_properties(env, exports, sizeof(methods) / sizeof(methods[0]), methods);
     return exports;
 }
 static napi_module module = {1, 0, nullptr, Init, "lili", nullptr, {nullptr}};

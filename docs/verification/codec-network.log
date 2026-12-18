@@ -1,0 +1,30 @@
+12-18 13:45:54.830  7505  7505 I A03D00/com.monkey0803.lili.playerqa/JSAPP: Lili frame MP4 1920x1080 firstMs=21504
+12-18 13:45:54.895  7505  7505 I A03D00/com.monkey0803.lili.playerqa/JSAPP: Lili MP4 state=playing ms=14691
+12-18 13:45:55.905  7505  7505 I A03D00/com.monkey0803.lili.playerqa/JSAPP: Lili MP4 state=error ms=16192
+12-18 13:45:55.908  7505  7505 W A03D00/com.monkey0803.lili.playerqa/JSAPP: Lili MP4 failed 5400103
+12-18 13:45:55.909  7505  7505 I A03D00/com.monkey0803.lili.playerqa/JSAPP: Lili retry in=1000 ms=16192 play=true
+12-18 13:45:56.105  7505  7505 I A03D00/com.monkey0803.lili.playerqa/JSAPP: Lili open cid=10 target=0 resume=16192 play=true
+12-18 13:45:56.126  7505  7505 I A03D00/com.monkey0803.lili.playerqa/JSAPP: Lili open cid=10 target=0 resume=16192 play=true
+12-18 13:45:56.146  7505  7505 I A03D00/com.monkey0803.lili.playerqa/JSAPP: Lili codec AVC available=1 quality=80 sourceMs=41
+12-18 13:45:56.173  7505  7505 I A03D00/com.monkey0803.lili.playerqa/JSAPP: Lili MP4 state=initialized ms=16192
+12-18 13:45:56.200  7505  7505 I A03D00/com.monkey0803.lili.playerqa/JSAPP: Lili MP4 state=error ms=16192
+12-18 13:45:56.202  7505  7505 W A03D00/com.monkey0803.lili.playerqa/JSAPP: Lili MP4 failed 5400102
+12-18 13:45:56.203  7505  7505 I A03D00/com.monkey0803.lili.playerqa/JSAPP: Lili retry in=1000 ms=16192 play=true
+12-18 13:45:57.206  7505  7505 I A03D00/com.monkey0803.lili.playerqa/JSAPP: Lili open cid=10 target=0 resume=16192 play=true
+12-18 13:45:57.236  7505  7505 I A03D00/com.monkey0803.lili.playerqa/JSAPP: Lili open cid=10 target=0 resume=16192 play=true
+12-18 13:45:57.338  7505  7505 I A03D00/com.monkey0803.lili.playerqa/JSAPP: Lili codec AVC available=1 quality=80 sourceMs=133
+12-18 13:45:57.353  7505  7505 I A03D00/com.monkey0803.lili.playerqa/JSAPP: [a92ab6c89533b34 0 0]Lili MP4 state=initialized ms=16192
+12-18 13:45:57.450  7505  7505 I A03D00/com.monkey0803.lili.playerqa/JSAPP: [a92ab6c89533b34 0 0]Lili MP4 state=error ms=16192
+12-18 13:45:57.453  7505  7505 W A03D00/com.monkey0803.lili.playerqa/JSAPP: Lili MP4 failed 5400102
+12-18 13:45:57.454  7505  7505 I A03D00/com.monkey0803.lili.playerqa/JSAPP: Lili retry in=2000 ms=16192 play=true
+12-18 13:45:59.464  7505  7505 I A03D00/com.monkey0803.lili.playerqa/JSAPP: Lili open cid=10 target=0 resume=16192 play=true
+12-18 13:45:59.482  7505  7505 I A03D00/com.monkey0803.lili.playerqa/JSAPP: Lili open cid=10 target=0 resume=16192 play=true
+12-18 13:45:59.500  7505  7505 I A03D00/com.monkey0803.lili.playerqa/JSAPP: Lili codec AVC available=1 quality=80 sourceMs=38
+12-18 13:45:59.513  7505  7505 I A03D00/com.monkey0803.lili.playerqa/JSAPP: [a92ab7c89772dfd 0 0]Lili MP4 state=initialized ms=16192
+12-18 13:45:59.837  7505  7505 I A03D00/com.monkey0803.lili.playerqa/JSAPP: [a92ab7c89772dfd 0 0]Lili MP4 state=prepared ms=16192
+12-18 13:45:59.842  7505  7505 I A03D00/com.monkey0803.lili.playerqa/JSAPP: Lili tracks video/avc,audio/mp4a-latm
+12-18 13:45:59.848  7505  7505 I A03D00/com.monkey0803.lili.playerqa/JSAPP: Lili speedDone=6 rate=1.5
+12-18 13:46:03.092  7505  7505 I A03D00/com.monkey0803.lili.playerqa/JSAPP: Lili seekDone=16192
+12-18 13:46:03.200  7505  7505 I A03D00/com.monkey0803.lili.playerqa/JSAPP: Lili frame MP4 1920x1080 firstMs=3738
+12-18 13:46:03.466  7505  7505 I A03D00/com.monkey0803.lili.playerqa/JSAPP: Lili MP4 state=playing ms=16291
+12-18 13:46:03.521  7505  7505 I A03D00/com.monkey0803.lili.playerqa/JSAPP: Lili MP4 state=paused ms=16250

@@ -13,6 +13,7 @@ import { MessagePage } from '../messages/MessagePage';
 import { DynamicPage } from '../dynamic/DynamicPage';
 import { Timeline } from '../dynamic/Timeline';
 import { Post } from '../dynamic/Activity';
+import { SettingsPage, SETTINGS } from '../personal/SettingsPage';
 import { PersonalPage } from '../personal/PersonalPage';
 import { Recent } from '../personal/Recent';
 import { EntryItem } from '../personal/Library';
@@ -56,6 +57,7 @@ struct Index {
   private previous: FeedTab = FeedTab.Recommend;
   private channels: Scroller = new Scroller();
   private restoring: boolean = false;
+  private authTimer: number = -1;
   private restoreTimer: number = -1;
   @State selected: VideoInfo | undefined = undefined;
   @State fullscreen: boolean = false;
@@ -83,9 +85,11 @@ struct Index {
       this.previous = FeedTab.Recommend;
       this.switchTo(FeedTab.Recommend, 0);
     };
+    this.authTimer = setInterval(() => { if (this.active) { this.accounts.resume(); } }, 60000);
     this.accounts.restore();
   }
   aboutToDisappear(): void {
+    clearInterval(this.authTimer);
     this.discovery.close();
     this.accounts.cancel();
     clearTimeout(this.restoreTimer);
@@ -93,15 +97,25 @@ struct Index {
   onPageShow(): void {
     this.active = true;
     this.updates.check();
-    if (this.initialized && !this.selected) { this.accounts.resume(); }
+    if (this.initialized) { this.accounts.resume(); }
   }
   onPageHide(): void {
     this.active = false;
     if (this.accounts.scanning && !this.accounts.busy) { this.accounts.cancel(); }
   }
+  private openLogin(): void {
+    this.accounts.expired = false;
+    this.selection++;
+    this.loadingId = '';
+    this.panel = '';
+    this.fullscreen = false;
+    this.previousVideos = [];
+    this.selected = undefined;
+    this.showAccounts = true;
+  }
   private closeAccounts(): void {
     if (this.accounts.busy) { return; }
-    if (this.accounts.scanning) { this.accounts.cancel(); }
+    if (this.accounts.scanning || this.accounts.sms) { this.accounts.cancel(); }
     else { this.showAccounts = false; }
   }
   private avatar(): string {
@@ -475,7 +489,10 @@ struct Index {
             .hitTestBehavior(HitTestMode.None)
         }
       }
-      if (this.mine && !this.showAccounts) {
+      if (this.mine && !this.showAccounts && this.section === SETTINGS) {
+        SettingsPage({ uid: this.accounts.current, panel: $panel, recent: this.recent,
+          back: () => { this.onBackPress(); }, clearSearch: () => this.discovery.remove('') })
+      } else if (this.mine && !this.showAccounts) {
         PersonalPage({ accounts: this.accounts, section: $section, folder: $folder, recent: this.recent,
           watching: !!this.selected, back: () => { this.onBackPress(); },
           messages: () => { this.showInbox = true; this.inbox.reset(this.accounts.current); },
@@ -527,12 +544,16 @@ struct Index {
           uid: this.accounts.current, resume: this.resume, resumeCid: this.resumeCid, recent: this.recent,
           author: (uid: string, name: string) => this.timeline(uid, name),
           close: () => { this.onBackPress(); },
-          login: () => {
-            this.previousVideos = [];
-            this.selected = undefined;
-            this.showAccounts = true;
-          } })
+          login: () => this.openLogin() })
       }, (v: VideoInfo) => v.bvid + ':' + v.seasonId)
+      if (this.accounts.expired && !this.showAccounts) {
+        Row({ space: 8 }) {
+          Text('登录已失效').fontColor(Color.White).fontSize(15).layoutWeight(1)
+          Button('重新登录').backgroundColor(PINK).height(36).fontSize(14).onClick(() => this.openLogin())
+          Text('稍后').fontColor(Color.White).height(40).onClick(() => { this.accounts.expired = false; })
+        }.padding(12).width('94%').borderRadius(16).backgroundColor('#30313D')
+          .position({ x: '3%', y: 12 })
+      }
       if (this.selected && this.loadingId) {
         Column() {
           LoadingProgress().width(38).height(38).color(Color.White)

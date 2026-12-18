@@ -1,0 +1,12 @@
+12-18 13:50:03.296 13953 13953 I A03D00/com.monkey0803.lili/JSAPP: Lili open cid=44523063872 target=0 resume=204000 play=true
+12-18 13:50:03.495 13953 13953 I A03D00/com.monkey0803.lili/JSAPP: Lili codec AVC available=1 quality=32 sourceMs=199
+12-18 13:50:04.806 13953 13953 I A03D00/com.monkey0803.lili/JSAPP: Lili tracks video/avc,audio/mp4a-latm
+12-18 13:50:05.486 13953 13953 I A03D00/com.monkey0803.lili/JSAPP: Lili frame DASH 852x480 firstMs=2190
+12-18 13:50:11.160 13953 13953 I A03D00/com.monkey0803.lili/JSAPP: Lili open cid=44523063872 target=0 resume=208000 play=true
+12-18 13:50:11.261 13953 13953 I A03D00/com.monkey0803.lili/JSAPP: Lili codec AVC available=1 quality=32 sourceMs=101
+12-18 13:50:11.856 13953 13953 I A03D00/com.monkey0803.lili/JSAPP: Lili tracks video/avc,audio/mp4a-latm
+12-18 13:50:12.783 13953 13953 I A03D00/com.monkey0803.lili/JSAPP: Lili frame DASH 852x480 firstMs=1622
+12-18 13:50:21.430 13953 13953 I A03D00/com.monkey0803.lili/JSAPP: Lili open cid=44523063872 target=0 resume=213000 play=true
+12-18 13:50:21.572 13953 13953 I A03D00/com.monkey0803.lili/JSAPP: Lili codec AVC available=1 quality=32 sourceMs=142
+12-18 13:50:22.405 13953 13953 I A03D00/com.monkey0803.lili/JSAPP: Lili tracks video/avc,audio/mp4a-latm
+12-18 13:50:23.108 13953 13953 I A03D00/com.monkey0803.lili/JSAPP: Lili frame DASH 852x480 firstMs=1678

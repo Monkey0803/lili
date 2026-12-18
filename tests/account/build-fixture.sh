@@ -1,22 +1,60 @@
 #!/bin/bash
-# Build only in a fresh directory with a distinct package and no network permission.
+# Offline by default. The optional real-account run uses a separate package.
 set -eu
 cd "$(dirname "$0")/../.."
 source scripts/env.sh
+mode=${1:-offline}
+case "$mode" in
+  offline|--renew|--read-only) ;;
+  *) echo "Usage: $0 [--renew|--read-only]" >&2; exit 2 ;;
+esac
 work=$(mktemp -d)
 mkdir -p "$work/entry"
 cp -R AppScope hvigor hvigorfile.ts oh-package.json5 build-profile.json5 "$work/"
 cp -R entry/{build-profile.json5,hvigorfile.ts,oh-package.json5,src} "$work/entry/"
 ln -s "$PWD/rust" "$work/rust"
-cp tests/account/Transport.ets "$work/entry/src/main/ets/data/"
+if [ "$mode" != --read-only ]; then
+  cp tests/account/Transport.ets "$work/entry/src/main/ets/data/"
+else
+  cp tests/account/ReadOnly.ets "$work/entry/src/main/ets/account/"
+fi
 cd "$work"
-node <<'JS'
+node - "$mode" <<'JS'
 const fs = require('fs');
+const online = process.argv[2] === '--read-only';
+const renew = process.argv[2] === '--renew';
+if (renew) {
+  const transport = 'entry/src/main/ets/data/Transport.ets';
+  const source = fs.readFileSync(transport, 'utf8');
+  fs.writeFileSync(transport, source.replace('const expireOnRestart: boolean = false', 'const expireOnRestart: boolean = true'));
+}
+if (online) {
+  const page = 'entry/src/main/ets/pages/Index.ets';
+  const marker = 'this.accounts.changed = () => {';
+  const source = fs.readFileSync(page, 'utf8');
+  if (!source.includes(marker)) throw Error('Missing account change hook');
+  fs.writeFileSync(page, "import { checkAccount } from '../account/ReadOnly';\n" +
+    source.replace(marker, marker + '\n      if (this.accounts.current) { checkAccount(this.accounts.current); }'));
+  const transport = 'entry/src/main/ets/data/Transport.ets';
+  const api = fs.readFileSync(transport, 'utf8');
+  const request = 'const client = http.createHttp();';
+  if (api.split(request).length !== 2) throw Error('Check the test transport guard');
+  const status = 'if (response.responseCode !== 200)';
+  if (!api.includes(status)) throw Error('Missing response check');
+  fs.writeFileSync(transport, api.replace(request,
+    "if (body !== undefined || parts !== undefined) { throw new Error('联调包禁用写入'); }\n  " + request)
+    .replace(status, `if (messaging && !body) {
+      const code = (response.result as string).match(/"code"\\s*:\\s*(-?[0-9]+)/);
+      const key = url.includes('/single_unread?') ? 'session' : 'notice';
+      console.info('Lili QA ' + key + ' http=' + response.responseCode + ' code=' + (code ? code[1] : 'none'));
+    }
+    ` + status));
+}
 for (const path of ['AppScope/app.json5', 'AppScope/resources/base/element/string.json', 'entry/src/main/module.json5']) {
   const obj = JSON.parse(fs.readFileSync(path));
-  if (obj.app) obj.app.bundleName = 'com.monkey0803.lili.accountfixture';
-  if (obj.string) obj.string[0].value = 'Lili 测试';
-  if (obj.module) obj.module.requestPermissions = [];
+  if (obj.app) obj.app.bundleName = online ? 'com.monkey0803.lili.accountqa' : renew ? 'com.monkey0803.lili.renewqa' : 'com.monkey0803.lili.accountfixture';
+  if (obj.string) obj.string[0].value = online ? 'Lili 联调' : 'Lili 测试';
+  if (obj.module && !online) obj.module.requestPermissions = [];
   fs.writeFileSync(path, JSON.stringify(obj));
 }
 JS
