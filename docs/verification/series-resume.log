@@ -1,0 +1,26 @@
+12-18 12:27:20.329 26005 26005 I A03D00/com.monkey0803.lili/JSAPP: Lili open cid=202978240 target=0 resume=0 play=true
+12-18 12:27:23.802 26005 26005 I A03D00/com.monkey0803.lili/JSAPP: Lili open cid=202978240 target=0 resume=0 play=true
+12-18 12:27:24.961 26005 26005 I A03D00/com.monkey0803.lili/JSAPP: Lili frame MP4 480x360
+12-18 12:27:24.977 26005 26005 I A03D00/com.monkey0803.lili/JSAPP: Lili MP4 state=playing ms=0
+12-18 12:27:28.874 26005 26005 I A03D00/com.monkey0803.lili/JSAPP: Lili seekDone=3271
+12-18 12:27:33.700 26005 26005 I A03D00/com.monkey0803.lili/JSAPP: Lili seekDone=179000
+12-18 12:27:46.874 26090 26090 I A03D00/com.monkey0803.lili/JSAPP: Lili personal 观看历史 folder=false count=3
+12-18 12:27:50.924 26090 26090 I A03D00/com.monkey0803.lili/JSAPP: Lili open cid=202978240 target=0 resume=183000 play=true
+12-18 12:27:54.596 26090 26090 I A03D00/com.monkey0803.lili/JSAPP: Lili open cid=202978240 target=0 resume=183000 play=true
+12-18 12:27:56.206 26090 26090 I A03D00/com.monkey0803.lili/JSAPP: Lili seekDone=183000
+12-18 12:27:56.218 26090 26090 I A03D00/com.monkey0803.lili/JSAPP: Lili frame MP4 480x360
+12-18 12:27:56.263 26090 26090 I A03D00/com.monkey0803.lili/JSAPP: Lili MP4 state=playing ms=183000
+12-18 12:28:04.334 26090 26090 I A03D00/com.monkey0803.lili/JSAPP: Lili seekDone=1385000
+12-18 12:28:20.368 26090 26090 I A03D00/com.monkey0803.lili/JSAPP: Lili MP4 state=completed ms=1401024
+12-18 12:28:20.369 26090 26090 I A03D00/com.monkey0803.lili/JSAPP: Lili open cid=202978442 target=0 resume=0 play=true
+12-18 12:28:23.889 26090 26090 I A03D00/com.monkey0803.lili/JSAPP: Lili open cid=202978442 target=0 resume=0 play=true
+12-18 12:28:24.971 26090 26090 I A03D00/com.monkey0803.lili/JSAPP: Lili frame MP4 480x360
+12-18 12:28:24.984 26090 26090 I A03D00/com.monkey0803.lili/JSAPP: Lili MP4 state=playing ms=0
+12-18 12:28:26.291 26090 26090 I A03D00/com.monkey0803.lili/JSAPP: Lili seekDone=90000
+12-18 12:30:18.432 30037 30037 I A03D00/com.monkey0803.lili/JSAPP: Lili personal 观看历史 folder=false count=4
+12-18 12:30:23.324 30037 30037 I A03D00/com.monkey0803.lili/JSAPP: Lili open cid=202978442 target=0 resume=93000 play=true
+12-18 12:30:26.838 30037 30037 I A03D00/com.monkey0803.lili/JSAPP: Lili open cid=202978442 target=0 resume=93000 play=true
+12-18 12:30:28.787 30037 30037 I A03D00/com.monkey0803.lili/JSAPP: Lili seekDone=93000
+12-18 12:30:28.793 30037 30037 I A03D00/com.monkey0803.lili/JSAPP: Lili frame MP4 480x360
+12-18 12:30:28.805 30037 30037 I A03D00/com.monkey0803.lili/JSAPP: Lili MP4 state=playing ms=93000
+12-18 12:30:36.043 30037 30037 I A03D00/com.monkey0803.lili/JSAPP: Lili personal 观看历史 folder=false count=4

@@ -1,0 +1,22 @@
+12-18 11:11:27.953 26846 26846 I A03D00/monkey0803.lili.accountfixture/JSAPP: AccountFixture feed as 0
+12-18 11:11:27.953 26846 26846 I A03D00/monkey0803.lili.accountfixture/JSAPP: Lili accounts restored count=0 active=false
+12-18 11:11:27.953 26846 26846 I A03D00/monkey0803.lili.accountfixture/JSAPP: AccountFixture feed as 0
+12-18 11:11:32.967 26846 26846 I A03D00/monkey0803.lili.accountfixture/JSAPP: Lili QR state=86090
+12-18 11:11:35.513 26846 26846 I A03D00/monkey0803.lili.accountfixture/JSAPP: AccountFixture feed as 10001
+12-18 11:11:35.514 26846 26846 I A03D00/monkey0803.lili.accountfixture/JSAPP: Lili QR login verified
+12-18 11:11:35.514 26846 26846 I A03D00/monkey0803.lili.accountfixture/JSAPP: AccountFixture feed as 10001
+12-18 11:11:40.248 26846 26846 I A03D00/monkey0803.lili.accountfixture/JSAPP: Lili QR state=86090
+12-18 11:11:42.814 26846 26846 I A03D00/monkey0803.lili.accountfixture/JSAPP: AccountFixture feed as 10002
+12-18 11:11:42.814 26846 26846 I A03D00/monkey0803.lili.accountfixture/JSAPP: Lili QR login verified
+12-18 11:11:42.814 26846 26846 I A03D00/monkey0803.lili.accountfixture/JSAPP: AccountFixture feed as 10002
+12-18 11:11:47.477 26846 26846 I A03D00/monkey0803.lili.accountfixture/JSAPP: AccountFixture feed as 10001
+12-18 11:11:47.477 26846 26846 I A03D00/monkey0803.lili.accountfixture/JSAPP: AccountFixture feed as 10001
+12-18 11:11:48.831 26846 26846 I A03D00/monkey0803.lili.accountfixture/JSAPP: Lili QR state=86090
+12-18 11:11:59.511 26901 26901 I A03D00/monkey0803.lili.accountfixture/JSAPP: AccountFixture feed as 10001
+12-18 11:11:59.511 26901 26901 I A03D00/monkey0803.lili.accountfixture/JSAPP: Lili accounts restored count=2 active=true
+12-18 11:11:59.511 26901 26901 I A03D00/monkey0803.lili.accountfixture/JSAPP: AccountFixture feed as 10001
+12-18 11:12:05.246 26901 26901 I A03D00/monkey0803.lili.accountfixture/JSAPP: AccountFixture feed as 0
+12-18 11:12:05.247 26901 26901 I A03D00/monkey0803.lili.accountfixture/JSAPP: AccountFixture feed as 0
+12-18 11:12:13.620 27372 27372 I A03D00/monkey0803.lili.accountfixture/JSAPP: AccountFixture feed as 0
+12-18 11:12:13.620 27372 27372 I A03D00/monkey0803.lili.accountfixture/JSAPP: Lili accounts restored count=1 active=false
+12-18 11:12:13.620 27372 27372 I A03D00/monkey0803.lili.accountfixture/JSAPP: AccountFixture feed as 0

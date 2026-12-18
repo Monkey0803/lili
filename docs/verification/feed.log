@@ -1,0 +1,25 @@
+12-18 11:03:38.720 21461 21461 I A03D00/com.monkey0803.lili/JSAPP: Lili feed section=0 rid=0 mode=0 page=1 fresh=1 added=20 total=20 more=true fallback=false
+12-18 11:03:48.381 21461 21461 I A03D00/com.monkey0803.lili/JSAPP: Lili feed section=0 rid=0 mode=1 page=1 fresh=2 added=20 total=20 more=true fallback=false
+12-18 11:03:49.982 21461 21461 I A03D00/com.monkey0803.lili/JSAPP: Lili feed section=0 rid=0 mode=2 page=2 fresh=3 added=20 total=40 more=true fallback=false
+12-18 11:03:52.669 21461 21461 I A03D00/com.monkey0803.lili/JSAPP: Lili feed section=0 rid=0 mode=2 page=3 fresh=4 added=20 total=60 more=true fallback=false
+12-18 11:03:55.243 21461 21461 I A03D00/com.monkey0803.lili/JSAPP: Lili feed section=1 rid=0 mode=0 page=1 fresh=1 added=20 total=20 more=true fallback=false
+12-18 11:03:56.829 21461 21461 I A03D00/com.monkey0803.lili/JSAPP: Lili feed section=1 rid=0 mode=2 page=2 fresh=2 added=20 total=40 more=true fallback=false
+12-18 11:03:58.493 21461 21461 I A03D00/com.monkey0803.lili/JSAPP: Lili feed section=2 rid=0 mode=0 page=1 fresh=1 added=100 total=100 more=false fallback=false
+12-18 11:03:59.584 21461 21461 I A03D00/com.monkey0803.lili/JSAPP: Lili feed section=3 rid=1008 mode=0 page=1 fresh=1 added=100 total=100 more=false fallback=false
+12-18 11:04:01.835 21461 21461 I A03D00/com.monkey0803.lili/JSAPP: Lili feed section=3 rid=1012 mode=0 page=1 fresh=1 added=100 total=100 more=false fallback=false
+12-18 11:04:23.577 21461 21461 I A03D00/com.monkey0803.lili/JSAPP: Lili detail BV1TomRzzEQQ cid=44518474003
+12-18 11:04:23.616 21461 21461 I A03D00/com.monkey0803.lili/JSAPP: Lili open cid=44518474003 target=0 resume=0 play=true
+12-18 11:04:23.715 21461 21461 I A03D00/com.monkey0803.lili/JSAPP: Lili DASH state=initialized ms=0
+12-18 11:04:23.750 21461 21461 I A03D00/com.monkey0803.lili/JSAPP: Lili Rust decoded=41 placed=41 segment=1
+12-18 11:04:27.282 21461 21461 I A03D00/com.monkey0803.lili/JSAPP: Lili DASH state=error ms=0
+12-18 11:04:27.283 21461 21461 W A03D00/com.monkey0803.lili/JSAPP: Lili DASH failed 5411006
+12-18 11:04:27.283 21461 21461 I A03D00/com.monkey0803.lili/JSAPP: Lili open cid=44518474003 target=0 resume=0 play=true
+12-18 11:04:27.372 21461 21461 I A03D00/com.monkey0803.lili/JSAPP: [a92ab2a2bb58abd 0 0]Lili MP4 state=initialized ms=0
+12-18 11:04:28.089 21461 21461 I A03D00/com.monkey0803.lili/JSAPP: Lili MP4 state=prepared ms=0
+12-18 11:04:28.091 21461 21461 I A03D00/com.monkey0803.lili/JSAPP: Lili tracks video/avc,audio/mp4a-latm
+12-18 11:04:28.106 21461 21461 I A03D00/com.monkey0803.lili/JSAPP: Lili frame MP4 640x360
+12-18 11:04:28.118 21461 21461 I A03D00/com.monkey0803.lili/JSAPP: Lili MP4 state=playing ms=0
+12-18 11:04:31.054 21461 21461 I A03D00/com.monkey0803.lili/JSAPP: Lili danmaku visible at 3213
+12-18 11:04:40.579 21461 21461 I A03D00/com.monkey0803.lili/JSAPP: Lili feed section=4 rid=0 mode=0 page=1 fresh=1 added=18 total=18 more=true fallback=false
+12-18 11:04:42.550 21461 21461 I A03D00/com.monkey0803.lili/JSAPP: Lili feed section=4 rid=0 mode=2 page=2 fresh=2 added=18 total=36 more=true fallback=false
+12-18 11:04:58.765 21461 21461 I A03D00/com.monkey0803.lili/JSAPP: Lili feed section=0 rid=0 mode=1 page=1 fresh=5 added=20 total=20 more=true fallback=false

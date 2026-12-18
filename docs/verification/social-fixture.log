@@ -1,0 +1,16 @@
+12-18 11:41:09.078  9932  9932 I A03D00/monkey0803.lili.accountfixture/JSAPP: SocialFixture like=true
+12-18 11:41:09.241  9932  9932 I A03D00/monkey0803.lili.accountfixture/JSAPP: SocialFixture follow=true
+12-18 11:41:15.858  9932  9932 I A03D00/monkey0803.lili.accountfixture/JSAPP: SocialFixture coins=2
+12-18 11:41:24.365  9932  9932 I A03D00/monkey0803.lili.accountfixture/JSAPP: SocialFixture folders=11
+12-18 11:41:25.971  9932  9932 I A03D00/monkey0803.lili.accountfixture/JSAPP: SocialFixture folders=22
+12-18 11:41:29.859  9932  9932 I A03D00/monkey0803.lili.accountfixture/JSAPP: SocialFixture vote=1 rpid=51
+12-18 11:41:33.469  9932  9932 I A03D00/monkey0803.lili.accountfixture/JSAPP: SocialFixture vote=1 rpid=52
+12-18 11:41:43.677  9932  9932 I A03D00/monkey0803.lili.accountfixture/JSAPP: SocialFixture comment root=51 parent=52
+12-18 11:42:18.709 11961 11961 I A03D00/monkey0803.lili.accountfixture/JSAPP: SocialFixture vote=1 rpid=51
+12-18 11:42:20.236 11961 11961 I A03D00/monkey0803.lili.accountfixture/JSAPP: SocialFixture vote=1 rpid=52
+12-18 11:42:31.181 11961 11961 I A03D00/monkey0803.lili.accountfixture/JSAPP: SocialFixture comment root=51 parent=52
+12-18 11:42:37.887 11961 11961 I A03D00/monkey0803.lili.accountfixture/JSAPP: SocialFixture comment root=0 parent=0
+12-18 11:42:39.990 11961 11961 I A03D00/monkey0803.lili.accountfixture/JSAPP: SocialFixture like=true
+12-18 11:42:40.160 11961 11961 I A03D00/monkey0803.lili.accountfixture/JSAPP: SocialFixture like=false
+12-18 11:42:40.334 11961 11961 I A03D00/monkey0803.lili.accountfixture/JSAPP: SocialFixture follow=true
+12-18 11:42:40.659 11961 11961 I A03D00/monkey0803.lili.accountfixture/JSAPP: SocialFixture follow=false

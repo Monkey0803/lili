@@ -1,0 +1,187 @@
+import { Point } from './VideoDetails';
+import { call } from '../social/Api';
+import { subtitleText } from '../data/Transport';
+
+export const RATIOS: string[] = ['原始', '裁切填满', '拉伸', '16:9', '4:3', '1:1'];
+export const TINTS: string[] = ['#FFFFFF', '#FFE56B', '#80F0FF', '#ADFFB4'];
+
+export interface Caption { from: number; to: number; content: string }
+interface Body { body?: Caption[] }
+interface Language { lan: string; lan_doc: string; subtitle_url: string }
+interface Languages { subtitles?: Language[] }
+interface Info { view_points?: Point[]; subtitle?: Languages; need_login_subtitle?: boolean }
+export interface Track { id: string; label: string; url: string; local?: Caption[] }
+
+@Observed
+export class CaptionStyle {
+  size: number = 17;
+  color: string = TINTS[0];
+  shade: number = 60;
+  bottom: number = 8;
+  bold: boolean = false;
+}
+
+export function readStyle(text: string): CaptionStyle {
+  const style = new CaptionStyle();
+  if (!text) { return style; }
+  try {
+    const raw = JSON.parse(text) as CaptionStyle;
+    if (raw.size >= 12 && raw.size <= 30) { style.size = raw.size; }
+    if (raw.shade >= 0 && raw.shade <= 100) { style.shade = raw.shade; }
+    if (raw.bottom >= 0 && raw.bottom <= 50) { style.bottom = raw.bottom; }
+    if (TINTS.includes(raw.color)) { style.color = raw.color; }
+    style.bold = raw.bold === true;
+  } catch (_) { return new CaptionStyle(); }
+  return style;
+}
+
+function seconds(text: string): number {
+  const units = text.replace(',', '.').split(':');
+  return units.reduce((sum: number, value: string) => sum * 60 + Number(value), 0);
+}
+
+export function normalize(rows: Caption[]): Caption[] {
+  const result = rows.filter((c: Caption) => !!c && Number.isFinite(c.from) && Number.isFinite(c.to) &&
+    c.from >= 0 && c.to > c.from && typeof c.content === 'string' && !!c.content.trim())
+    .sort((a: Caption, b: Caption) => a.from - b.from);
+  if (!result.length) { throw new Error('没有可显示的字幕'); }
+  return result;
+}
+
+export function parseLocal(text: string): Caption[] {
+  const rows: Caption[] = [];
+  const blocks = text.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').split(/\n[ \t]*\n+/);
+  blocks.forEach((block: string) => {
+    const lines = block.trim().split('\n');
+    const i = lines[0].includes('-->') ? 0 : 1;
+    const match = (lines[i] || '').match(/^((?:\d+:)?\d{2}:\d{2}[.,]\d+)\s+-->\s+((?:\d+:)?\d{2}:\d{2}[.,]\d+)/);
+    if (!match) { return; }
+    const content = lines.slice(i + 1).join('\n').replace(/<[^>]+>/g, '').replace(/&lt;/g, '<')
+      .replace(/&gt;/g, '>').replace(/&amp;/g, '&').trim();
+    rows.push({ from: seconds(match[1]), to: seconds(match[2]), content: content });
+  });
+  return normalize(rows);
+}
+
+export function captionAt(rows: Caption[], ms: number): string {
+  const time = ms / 1000;
+  let l = 0;
+  let r = rows.length;
+  while (l < r) {
+    const mid = Math.floor((l + r) / 2);
+    if (rows[mid].from <= time) { l = mid + 1; } else { r = mid; }
+  }
+  return l && rows[l - 1].to > time ? rows[l - 1].content : '';
+}
+
+export class Channel {
+  id: string = '';
+  rows: Caption[] = [];
+  loading: boolean = false;
+  error: string = '';
+}
+
+@Observed
+export class Captions {
+  onChapters: (points: Point[], failed: boolean) => void = () => {};
+  tracks: Track[] = [];
+  message: string = '';
+  primary: Channel = new Channel();
+  secondary: Channel = new Channel();
+  first: string = '';
+  second: string = '';
+  offset: number = 0;
+  generation: number = 0;
+  private cid: number = 0;
+  private aid: number = 0;
+  private bvid: string = '';
+  private preferred: string = '';
+  private alternate: string = '';
+  private requested: boolean = false;
+
+  reset(aid: number = 0, cid: number = 0, bvid: string = ''): void {
+    this.generation++;
+    this.requested = false;
+    this.tracks = [];
+    this.message = '';
+    this.primary = new Channel();
+    this.secondary = new Channel();
+    this.first = '';
+    this.second = '';
+    this.offset = 0;
+    this.aid = aid;
+    this.cid = cid;
+    this.bvid = bvid;
+    if (cid && (this.preferred || this.alternate)) { this.discover(); }
+  }
+
+  async discover(retry: boolean = false): Promise<void> {
+    if (!this.cid || (this.requested && !retry)) { return; }
+    this.requested = true;
+    const version = ++this.generation;
+    this.message = '正在获取字幕…';
+    try {
+      const query = (this.aid ? 'aid=' + this.aid : 'bvid=' + encodeURIComponent(this.bvid)) + '&cid=' + this.cid;
+      const data = await call<Info>('player/v2?' + query);
+      if (version !== this.generation) { return; }
+      this.onChapters(data?.view_points ?? [], false);
+      const remote: Track[] = [];
+      (data?.subtitle?.subtitles ?? []).forEach((v: Language) => {
+        if (!v.lan || !v.subtitle_url || remote.some((t: Track) => t.id === v.lan)) { return; }
+        remote.push({ id: v.lan, label: v.lan_doc || v.lan, url: v.subtitle_url });
+      });
+      this.tracks = remote.concat(this.tracks.filter((t: Track) => !!t.local));
+      if (this.preferred && !this.primary.id) {
+        const selected = remote.find((t: Track) => t.id === this.preferred);
+        if (selected) { this.select(selected, false); }
+      }
+      if (this.alternate && !this.secondary.id) {
+        const selected = remote.find((t: Track) => t.id === this.alternate);
+        if (selected) { this.select(selected, true); }
+      }
+      this.message = remote.length ? '' : data?.need_login_subtitle ? '平台字幕需要登录' : '当前视频暂无在线字幕';
+    } catch (_) {
+      if (version === this.generation) {
+        this.message = '在线字幕获取失败';
+        this.onChapters([], true);
+      }
+    }
+  }
+
+  async select(track: Track | undefined, second: boolean): Promise<void> {
+    const language = track && !track.local ? track.id : '';
+    if (second) { this.alternate = language; }
+    else { this.preferred = language; }
+    const pending = new Channel();
+    pending.id = track?.id || '';
+    pending.loading = !!track && !track.local;
+    if (second) { this.secondary = pending; this.second = ''; }
+    else { this.primary = pending; this.first = ''; }
+    if (!track) { return; }
+    const result = new Channel();
+    result.id = track.id;
+    try {
+      result.rows = track.local ?? normalize((JSON.parse(await subtitleText(track.url)) as Body).body ?? []);
+    } catch (_) { result.error = '加载失败，点击轨道重试'; }
+    if ((second ? this.secondary : this.primary) !== pending) { return; }
+    if (second) { this.secondary = result; } else { this.primary = result; }
+  }
+
+  tick(ms: number): void {
+    const a = captionAt(this.primary.rows, ms - this.offset);
+    const b = captionAt(this.secondary.rows, ms - this.offset);
+    if (a !== this.first) { this.first = a; }
+    if (b !== this.second) { this.second = b; }
+  }
+}
+
+function fixedAspect(mode: number): number {
+  return mode === 3 ? 16 / 9 : mode === 4 ? 4 / 3 : 1;
+}
+
+export function frameWidth(mode: number, w: number, h: number): number {
+  return mode < 3 ? w : Math.min(w, h * fixedAspect(mode));
+}
+export function frameHeight(mode: number, w: number, h: number): number {
+  return mode < 3 ? h : Math.min(h, w / fixedAspect(mode));
+}

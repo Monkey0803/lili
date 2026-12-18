@@ -1,0 +1,41 @@
+12-18 13:01:42.910 31726 31726 I A03D00/com.monkey0803.lili/JSAPP: Lili detail BV1ZnCyzUEUg cid=44419580994
+12-18 13:01:42.945 31726 31726 I A03D00/com.monkey0803.lili/JSAPP: Lili open cid=44419580994 target=0 resume=512000 play=true
+12-18 13:01:42.982 31726 31726 I A03D00/com.monkey0803.lili/JSAPP: Lili session active
+12-18 13:01:45.365 31726 31726 I A03D00/com.monkey0803.lili/JSAPP: Lili seekDone=512000
+12-18 13:01:45.391 31726 31726 I A03D00/com.monkey0803.lili/JSAPP: Lili frame DASH 852x480
+12-18 13:01:45.425 31726 31726 I A03D00/com.monkey0803.lili/JSAPP: Lili DASH state=playing ms=512000
+12-18 13:02:45.853 31726 31726 I A03D00/com.monkey0803.lili/JSAPP: Lili detail BV1MFCgzKEcs cid=44231492538
+12-18 13:02:45.980 31726 31726 I A03D00/com.monkey0803.lili/JSAPP: Lili open cid=44231492538 target=0 resume=0 play=true
+12-18 13:02:46.040 31726 31726 I A03D00/com.monkey0803.lili/JSAPP: Lili session active
+12-18 13:02:48.988 31726 31726 I A03D00/com.monkey0803.lili/JSAPP: Lili frame DASH 852x479
+12-18 13:02:49.025 31726 31726 I A03D00/com.monkey0803.lili/JSAPP: Lili DASH state=playing ms=0
+12-18 13:02:52.940 31726 31726 I A03D00/com.monkey0803.lili/JSAPP: Lili open cid=44419580994 target=0 resume=518877 play=true
+12-18 13:02:53.039 31726 31726 I A03D00/com.monkey0803.lili/JSAPP: Lili session active
+12-18 13:02:55.539 31726 31726 I A03D00/com.monkey0803.lili/JSAPP: Lili seekDone=518877
+12-18 13:02:55.578 31726 31726 I A03D00/com.monkey0803.lili/JSAPP: Lili frame DASH 852x480
+12-18 13:02:55.625 31726 31726 I A03D00/com.monkey0803.lili/JSAPP: Lili DASH state=playing ms=518877
+12-18 13:03:10.705 31726 31726 I A03D00/com.monkey0803.lili/JSAPP: Lili detail BV1zcktzeED2 cid=44170151660
+12-18 13:03:10.781 31726 31726 I A03D00/com.monkey0803.lili/JSAPP: Lili open cid=44170151660 target=0 resume=0 play=true
+12-18 13:03:10.821 31726 31726 I A03D00/com.monkey0803.lili/JSAPP: Lili session active
+12-18 13:03:16.503 31726 31726 I A03D00/com.monkey0803.lili/JSAPP: Lili open cid=44419580994 target=0 resume=539508 play=true
+12-18 13:03:16.515 31726 31726 I A03D00/com.monkey0803.lili/JSAPP: Lili session active
+12-18 13:03:19.243 31726 31726 I A03D00/com.monkey0803.lili/JSAPP: Lili seekDone=539508
+12-18 13:03:19.247 31726 31726 I A03D00/com.monkey0803.lili/JSAPP: Lili frame DASH 852x480
+12-18 13:03:19.277 31726 31726 I A03D00/com.monkey0803.lili/JSAPP: Lili DASH state=playing ms=539508
+12-18 13:03:43.710 31726 31726 I A03D00/com.monkey0803.lili/JSAPP: Lili detail BV1uZmoz2EKQ cid=44523063872
+12-18 13:03:43.760 31726 31726 I A03D00/com.monkey0803.lili/JSAPP: Lili open cid=44523063872 target=0 resume=0 play=true
+12-18 13:03:43.791 31726 31726 I A03D00/com.monkey0803.lili/JSAPP: Lili session active
+12-18 13:03:44.468 31726 31726 I A03D00/com.monkey0803.lili/JSAPP: Lili frame DASH 852x480
+12-18 13:03:44.500 31726 31726 I A03D00/com.monkey0803.lili/JSAPP: Lili DASH state=playing ms=0
+12-18 13:04:06.966 31726 31726 I A03D00/com.monkey0803.lili/JSAPP: Lili seekDone=98000
+12-18 13:04:17.367 31726 31726 I A03D00/com.monkey0803.lili/JSAPP: Lili detail BV17zC8zgE4V cid=44292770699
+12-18 13:04:17.483 31726 31726 I A03D00/com.monkey0803.lili/JSAPP: Lili open cid=44292770699 target=0 resume=0 play=true
+12-18 13:04:17.543 31726 31726 I A03D00/com.monkey0803.lili/JSAPP: Lili session active
+12-18 13:04:21.082 31726 31726 I A03D00/com.monkey0803.lili/JSAPP: Lili open cid=44292770699 target=0 resume=0 play=true
+12-18 13:04:21.982 31726 31726 I A03D00/com.monkey0803.lili/JSAPP: Lili frame MP4 640x360
+12-18 13:04:22.007 31726 31726 I A03D00/com.monkey0803.lili/JSAPP: Lili MP4 state=playing ms=0
+12-18 13:04:30.836 31726 31726 I A03D00/com.monkey0803.lili/JSAPP: Lili open cid=44523063872 target=0 resume=111898 play=true
+12-18 13:04:30.862 31726 31726 I A03D00/com.monkey0803.lili/JSAPP: Lili session active
+12-18 13:04:32.094 31726 31726 I A03D00/com.monkey0803.lili/JSAPP: Lili seekDone=111898
+12-18 13:04:32.105 31726 31726 I A03D00/com.monkey0803.lili/JSAPP: Lili frame DASH 852x480
+12-18 13:04:32.122 31726 31726 I A03D00/com.monkey0803.lili/JSAPP: Lili DASH state=playing ms=111898

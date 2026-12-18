@@ -1,0 +1,33 @@
+12-18 12:13:31.214 10354 10354 I A03D00/com.monkey0803.lili/JSAPP: Lili accounts restored count=0 active=false
+12-18 12:13:36.161 10354 10354 I A03D00/com.monkey0803.lili/JSAPP: Lili discovery suggestions=false count=31
+12-18 12:13:42.257 10354 10354 I A03D00/com.monkey0803.lili/JSAPP: Lili discovery suggestions=true count=10
+12-18 12:13:44.003 10354 10354 I A03D00/com.monkey0803.lili/JSAPP: Lili feed section=4 rid=0 mode=0 page=1 fresh=1 added=18 total=18 more=true fallback=false
+12-18 12:13:54.790 10354 10354 I A03D00/com.monkey0803.lili/JSAPP: Lili feed section=4 rid=0 mode=0 page=1 fresh=1 added=20 total=20 more=true fallback=false
+12-18 12:14:01.417 10354 10354 I A03D00/com.monkey0803.lili/JSAPP: Lili feed section=4 rid=0 mode=0 page=1 fresh=1 added=20 total=20 more=true fallback=false
+12-18 12:14:07.843 10354 10354 I A03D00/com.monkey0803.lili/JSAPP: Lili feed section=4 rid=0 mode=0 page=1 fresh=1 added=20 total=20 more=true fallback=false
+12-18 12:14:09.485 10354 10354 I A03D00/com.monkey0803.lili/JSAPP: Lili category kind=1 page=1 total=20
+12-18 12:14:14.492 10354 10354 I A03D00/com.monkey0803.lili/JSAPP: Lili category kind=1 page=1 total=20
+12-18 12:14:16.095 10354 10354 I A03D00/com.monkey0803.lili/JSAPP: Lili space profile loaded
+12-18 12:14:21.835 10354 10354 I A03D00/com.monkey0803.lili/JSAPP: Lili category kind=2 page=1 total=4
+12-18 12:14:23.489 10354 10354 I A03D00/com.monkey0803.lili/JSAPP: Lili category kind=3 page=1 total=20
+12-18 12:14:24.960 10354 10354 I A03D00/com.monkey0803.lili/JSAPP: Lili category kind=4 page=1 total=0
+12-18 12:14:26.555 10354 10354 I A03D00/com.monkey0803.lili/JSAPP: Lili category kind=5 page=1 total=1
+12-18 12:14:51.906 10354 10354 I A03D00/com.monkey0803.lili/JSAPP: Lili discovery suggestions=false count=31
+12-18 12:14:57.204 10354 10354 I A03D00/com.monkey0803.lili/JSAPP: Lili discovery suggestions=true count=10
+12-18 12:15:02.263 10354 10354 I A03D00/com.monkey0803.lili/JSAPP: Lili discovery suggestions=true count=4
+12-18 12:15:02.266 10354 10354 I A03D00/com.monkey0803.lili/JSAPP: Lili feed section=4 rid=0 mode=0 page=1 fresh=1 added=20 total=20 more=true fallback=false
+12-18 12:15:03.889 10354 10354 I A03D00/com.monkey0803.lili/JSAPP: Lili feed section=4 rid=0 mode=0 page=1 fresh=1 added=20 total=20 more=true fallback=false
+12-18 12:15:14.478 12902 12902 I A03D00/com.monkey0803.lili/JSAPP: Lili accounts restored count=0 active=false
+12-18 12:15:24.850 12902 12902 I A03D00/com.monkey0803.lili/JSAPP: Lili discovery suggestions=false count=31
+12-18 12:15:29.370 12902 12902 I A03D00/com.monkey0803.lili/JSAPP: Lili feed section=4 rid=0 mode=0 page=1 fresh=1 added=20 total=20 more=true fallback=false
+12-18 12:15:31.074 12902 12902 I A03D00/com.monkey0803.lili/JSAPP: Lili category kind=4 page=1 total=4
+12-18 12:15:43.533 12902 12902 I A03D00/com.monkey0803.lili/JSAPP: Lili discovery suggestions=false count=31
+12-18 12:15:56.747 12902 12902 I A03D00/com.monkey0803.lili/JSAPP: Lili feed section=4 rid=0 mode=0 page=1 fresh=1 added=20 total=20 more=true fallback=false
+12-18 12:15:58.066 12902 12902 I A03D00/com.monkey0803.lili/JSAPP: Lili discovery suggestions=false count=31
+12-18 12:15:59.205 12902 12902 I A03D00/com.monkey0803.lili/JSAPP: Lili discovery suggestions=true count=10
+12-18 12:16:04.949 12902 12902 I A03D00/com.monkey0803.lili/JSAPP: Lili feed section=4 rid=0 mode=0 page=1 fresh=1 added=17 total=17 more=true fallback=false
+12-18 12:16:10.174 12902 12902 I A03D00/com.monkey0803.lili/JSAPP: Lili feed section=4 rid=0 mode=2 page=2 fresh=2 added=19 total=36 more=true fallback=false
+12-18 12:16:30.422 13229 13229 I A03D00/com.monkey0803.lili/JSAPP: Lili accounts restored count=0 active=false
+12-18 12:16:32.636 13229 13229 I A03D00/com.monkey0803.lili/JSAPP: Lili discovery suggestions=false count=31
+12-18 12:17:11.296 15377 15377 I A03D00/com.monkey0803.lili/JSAPP: Lili accounts restored count=0 active=false
+12-18 12:17:26.007 15377 15377 I A03D00/com.monkey0803.lili/JSAPP: Lili discovery suggestions=false count=31

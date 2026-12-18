@@ -1,0 +1,54 @@
+#include <napi/native_api.h>
+#include <cstdint>
+
+extern "C" char* lili_parse(const uint8_t*, size_t, bool);
+extern "C" void lili_free(char*);
+extern "C" double lili_clock(double, bool, double);
+
+template<bool Dash>
+static napi_value Parse(napi_env env, napi_callback_info info) {
+    napi_value arg, result;
+    size_t count = 1, len = 0;
+    void* data = nullptr;
+    if (napi_get_cb_info(env, info, &count, &arg, nullptr, nullptr) != napi_ok || count != 1 ||
+        napi_get_arraybuffer_info(env, arg, &data, &len) != napi_ok || !data || len > 8388608) {
+        napi_throw_type_error(env, nullptr, "Expected a media buffer up to 8 MiB");
+        return nullptr;
+    }
+    auto text = lili_parse(static_cast<const uint8_t*>(data), len, Dash);
+    if (!text) {
+        napi_throw_error(env, nullptr, "Invalid media response");
+        return nullptr;
+    }
+    auto status = napi_create_string_utf8(env, text, NAPI_AUTO_LENGTH, &result);
+    lili_free(text);
+    return status == napi_ok ? result : nullptr;
+}
+
+static napi_value Clock(napi_env env, napi_callback_info info) {
+    napi_value args[3], result;
+    size_t count = 3;
+    double position, rate;
+    bool playing;
+    if (napi_get_cb_info(env, info, &count, args, nullptr, nullptr) != napi_ok || count != 3 ||
+        napi_get_value_double(env, args[0], &position) != napi_ok ||
+        napi_get_value_bool(env, args[1], &playing) != napi_ok ||
+        napi_get_value_double(env, args[2], &rate) != napi_ok || !(rate > 0 && rate <= 4)) {
+        napi_throw_type_error(env, nullptr, "Expected position, playback state and speed");
+        return nullptr;
+    }
+    napi_create_double(env, lili_clock(position, playing, rate), &result);
+    return result;
+}
+
+static napi_value Init(napi_env env, napi_value exports) {
+    napi_property_descriptor methods[] = {
+        {"decode", nullptr, Parse<false>, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"manifest", nullptr, Parse<true>, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"clock", nullptr, Clock, nullptr, nullptr, nullptr, napi_default, nullptr}
+    };
+    napi_define_properties(env, exports, 3, methods);
+    return exports;
+}
+static napi_module module = {1, 0, nullptr, Init, "lili", nullptr, {nullptr}};
+extern "C" __attribute__((constructor)) void RegisterLili() { napi_module_register(&module); }

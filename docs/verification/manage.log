@@ -1,0 +1,35 @@
+12-18 13:25:29.318 19105 19105 I A03D00/monkey0803.lili.accountfixture/JSAPP: Lili personal 观看历史 folder=false count=1
+12-18 13:25:30.694 19105 19105 I A03D00/monkey0803.lili.accountfixture/JSAPP: SocialFixture v2/history/delete
+12-18 13:25:31.897 19105 19105 I A03D00/monkey0803.lili.accountfixture/JSAPP: Lili personal 观看历史 folder=false count=0
+12-18 13:25:32.231 19105 19105 I A03D00/monkey0803.lili.accountfixture/JSAPP: Lili personal 稍后再看 folder=false count=2
+12-18 13:25:33.554 19105 19105 I A03D00/monkey0803.lili.accountfixture/JSAPP: SocialFixture v2/history/toview/del
+12-18 13:25:33.554 19105 19105 I A03D00/monkey0803.lili.accountfixture/JSAPP: Lili personal 稍后再看 folder=false count=1
+12-18 13:25:40.416 19105 19105 I A03D00/monkey0803.lili.accountfixture/JSAPP: SocialFixture v2/history/toview/clear
+12-18 13:25:40.417 19105 19105 I A03D00/monkey0803.lili.accountfixture/JSAPP: Lili personal 稍后再看 folder=false count=0
+12-18 13:25:42.022 19105 19105 I A03D00/monkey0803.lili.accountfixture/JSAPP: Lili personal 我的收藏 folder=false count=2
+12-18 13:25:45.669 19105 19105 I A03D00/monkey0803.lili.accountfixture/JSAPP: SocialFixture v3/fav/folder/add
+12-18 13:25:45.669 19105 19105 I A03D00/monkey0803.lili.accountfixture/JSAPP: Lili personal 我的收藏 folder=false count=3
+12-18 13:25:50.255 19105 19105 I A03D00/monkey0803.lili.accountfixture/JSAPP: Lili personal 我的收藏 folder=true count=1
+12-18 13:25:54.757 19105 19105 I A03D00/monkey0803.lili.accountfixture/JSAPP: SocialFixture folders=61
+12-18 13:25:54.758 19105 19105 I A03D00/monkey0803.lili.accountfixture/JSAPP: Lili personal 我的收藏 folder=true count=0
+12-18 13:25:55.960 19105 19105 I A03D00/monkey0803.lili.accountfixture/JSAPP: Lili personal 我的收藏 folder=false count=3
+12-18 13:25:56.149 19105 19105 I A03D00/monkey0803.lili.accountfixture/JSAPP: Lili personal 我的收藏 folder=true count=1
+12-18 13:25:57.367 19105 19105 I A03D00/monkey0803.lili.accountfixture/JSAPP: Lili personal 我的收藏 folder=false count=3
+12-18 13:26:04.303 19105 19105 I A03D00/monkey0803.lili.accountfixture/JSAPP: SocialFixture v3/fav/folder/edit
+12-18 13:26:04.303 19105 19105 I A03D00/monkey0803.lili.accountfixture/JSAPP: Lili personal 我的收藏 folder=false count=3
+12-18 13:26:10.678 19105 19105 I A03D00/monkey0803.lili.accountfixture/JSAPP: SocialFixture v3/fav/folder/del
+12-18 13:26:10.679 19105 19105 I A03D00/monkey0803.lili.accountfixture/JSAPP: Lili personal 我的收藏 folder=false count=2
+12-18 13:26:12.006 19105 19105 I A03D00/monkey0803.lili.accountfixture/JSAPP: Lili personal 我的关注 folder=false count=1
+12-18 13:26:19.982 19105 19105 I A03D00/monkey0803.lili.accountfixture/JSAPP: SocialFixture relation/tag/create
+12-18 13:26:19.983 19105 19105 I A03D00/monkey0803.lili.accountfixture/JSAPP: Lili personal 我的关注 folder=false count=1
+12-18 13:26:27.338 19105 19105 I A03D00/monkey0803.lili.accountfixture/JSAPP: SocialFixture relation/tags/addUsers tags=7,62
+12-18 13:26:27.338 19105 19105 I A03D00/monkey0803.lili.accountfixture/JSAPP: Lili personal 我的关注 folder=false count=1
+12-18 13:26:28.504 19105 19105 I A03D00/monkey0803.lili.accountfixture/JSAPP: Lili personal 我的关注 folder=false count=1
+12-18 13:26:36.793 19105 19105 I A03D00/monkey0803.lili.accountfixture/JSAPP: SocialFixture relation/tag/update
+12-18 13:26:36.794 19105 19105 I A03D00/monkey0803.lili.accountfixture/JSAPP: Lili personal 我的关注 folder=false count=1
+12-18 13:26:40.482 19105 19105 I A03D00/monkey0803.lili.accountfixture/JSAPP: SocialFixture relation/tag/del
+12-18 13:26:40.483 19105 19105 I A03D00/monkey0803.lili.accountfixture/JSAPP: Lili personal 我的关注 folder=false count=1
+12-18 13:26:44.502 19105 19105 I A03D00/monkey0803.lili.accountfixture/JSAPP: Lili personal 观看历史 folder=false count=0
+12-18 13:26:53.936 19105 19105 I A03D00/monkey0803.lili.accountfixture/JSAPP: Lili personal 观看历史 folder=false count=0
+12-18 13:27:01.221 19105 19105 I A03D00/monkey0803.lili.accountfixture/JSAPP: SocialFixture v2/history/clear
+12-18 13:27:01.223 19105 19105 I A03D00/monkey0803.lili.accountfixture/JSAPP: Lili personal 观看历史 folder=false count=0

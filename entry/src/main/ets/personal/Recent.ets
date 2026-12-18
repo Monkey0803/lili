@@ -1,0 +1,130 @@
+import { preferences } from '@kit.ArkData';
+import { EntryItem, merge } from './Library';
+import { Part, VideoInfo } from '../data/Bili';
+
+export class Recent {
+  private store?: preferences.Preferences;
+
+  init(context: Context): void {
+    try { this.store = preferences.getPreferencesSync(context, { name: 'lili_recent' }); }
+    catch (_) { console.warn('Lili history unavailable'); }
+  }
+
+  terms(uid: string): string[] {
+    try { return JSON.parse(this.store?.getSync('terms.' + (uid || 'guest'), '[]') as string) as string[]; }
+    catch (_) { return []; }
+  }
+
+  saveTerms(uid: string, terms: string[]): void {
+    this.write('terms.' + (uid || 'guest'), JSON.stringify(terms));
+  }
+
+  read(uid: string): EntryItem[] {
+    try { return JSON.parse(this.store?.getSync(uid || 'guest', '[]') as string) as EntryItem[]; }
+    catch (_) { return []; }
+  }
+
+  async removeHistory(uid: string, id: string = ''): Promise<void> {
+    if (!this.store) { throw new Error('本机历史不可用'); }
+    const rows = id ? this.read(uid).filter((v: EntryItem) => v.id !== id) : [];
+    this.store.putSync(uid || 'guest', JSON.stringify(rows));
+    await this.store.flush();
+  }
+
+  episodes(uid: string, seasonId: number): EntryItem[] {
+    return this.read(uid).filter((v: EntryItem) => v.seasonId === seasonId);
+  }
+
+  playbackMode(uid: string, series: boolean): number {
+    const fallback = series && this.setting(uid, 'auto', true) ? 1 : 0;
+    try { return this.store?.getSync((series ? 'seriesMode.' : 'mode.') + (uid || 'guest'), fallback) as number ?? fallback; }
+    catch (_) { return fallback; }
+  }
+
+  saveMode(uid: string, series: boolean, mode: number): void {
+    this.write((series ? 'seriesMode.' : 'mode.') + (uid || 'guest'), mode);
+  }
+
+  setting(uid: string, name: string, fallback: boolean): boolean {
+    try { return this.store?.getSync(name + '.' + (uid || 'guest'), fallback) as boolean ?? fallback; }
+    catch (_) { return fallback; }
+  }
+
+  setSetting(uid: string, name: string, value: boolean): void {
+    this.write(name + '.' + (uid || 'guest'), value);
+  }
+
+  save(uid: string, video: VideoInfo, cid: number, position: number): void {
+    const item = new EntryItem(video.bvid, video.title.slice(0, 120), video.pic, video.author, video.aid,
+      cid, position, Math.floor(Date.now() / 1000));
+    if (video.seasonId) {
+      const part = video.parts.find((v: Part) => v.cid === cid);
+      if (!part?.epId) { return; }
+      item.id = 'ep' + part.epId;
+      item.seasonId = video.seasonId;
+      item.epId = part.epId;
+      item.note = part.part.slice(0, 80);
+      item.aid = part.aid ?? 0;
+    }
+    const rows = merge([item], this.read(uid)).slice(0, 30);
+    this.write(uid || 'guest', JSON.stringify(rows));
+  }
+
+  captionStyle(uid: string): string {
+    try { return this.store?.getSync('captions.' + (uid || 'guest'), '') as string || ''; }
+    catch (_) { return ''; }
+  }
+
+  saveCaptionStyle(uid: string, value: string): void {
+    this.write('captions.' + (uid || 'guest'), value);
+  }
+
+  danmaku(uid: string): string {
+    try { return this.store?.getSync('dm.' + (uid || 'guest'), '') as string || ''; }
+    catch (_) { return ''; }
+  }
+
+  saveDanmaku(uid: string, value: string): void {
+    this.write('dm.' + (uid || 'guest'), value);
+  }
+
+  markers(uid: string): Map<number, number> {
+    const result = new Map<number, number>();
+    try {
+      const rows = this.store?.getSync('updates.' + uid, []) as string[];
+      rows?.forEach((row: string) => {
+        const pair = row.split(':');
+        result.set(Number(pair[0]), Number(pair[1]));
+      });
+    } catch (_) { console.warn('Lili updates unavailable'); }
+    return result;
+  }
+
+  saveMarkers(uid: string, values: Map<number, number>): void {
+    const rows: string[] = [];
+    values.forEach((ep: number, id: number) => rows.push(id + ':' + ep));
+    this.write('updates.' + uid, rows);
+  }
+
+  private write(key: string, data: string | string[] | boolean | number): void {
+    try {
+      this.store?.putSync(key, data);
+      this.store?.flush().catch(() => console.warn('Lili history flush failed'));
+    } catch (_) { console.warn('Lili history save failed'); }
+  }
+
+  clear(uid: string): void {
+    try {
+      this.store?.deleteSync(uid || 'guest');
+      this.store?.deleteSync('captions.' + (uid || 'guest'));
+      this.store?.deleteSync('dm.' + (uid || 'guest'));
+      this.store?.deleteSync('updates.' + uid);
+      this.store?.deleteSync('seriesMode.' + (uid || 'guest'));
+      this.store?.deleteSync('mode.' + (uid || 'guest'));
+      this.store?.deleteSync('auto.' + (uid || 'guest'));
+      this.store?.deleteSync('skip.' + (uid || 'guest'));
+      this.store?.deleteSync('terms.' + (uid || 'guest'));
+    } catch (_) { console.warn('Lili history clear failed'); }
+    this.store?.flush().catch(() => console.warn('Lili history clear failed'));
+  }
+}

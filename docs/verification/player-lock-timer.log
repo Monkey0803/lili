@@ -1,0 +1,14 @@
+12-18 12:47:47.625 16955 16955 I A03D00/com.monkey0803.lili/JSAPP: Lili open cid=202978691 target=0 resume=0 play=true
+12-18 12:47:47.637 16955 16955 I A03D00/com.monkey0803.lili/JSAPP: Lili session active
+12-18 12:47:49.791 16955 16955 I A03D00/com.monkey0803.lili/JSAPP: Lili visible=true background=true pip=false
+12-18 12:47:51.190 16955 16955 I A03D00/com.monkey0803.lili/JSAPP: Lili open cid=202978691 target=0 resume=0 play=true
+12-18 12:47:51.295 16955 16955 I A03D00/com.monkey0803.lili/JSAPP: [a92ab2baf74654f 0 0]Lili MP4 state=initialized ms=0
+12-18 12:47:52.068 16955 16955 I A03D00/com.monkey0803.lili/JSAPP: Lili MP4 state=prepared ms=0
+12-18 12:47:52.089 16955 16955 I A03D00/com.monkey0803.lili/JSAPP: Lili frame MP4 480x360
+12-18 12:47:52.112 16955 16955 I A03D00/com.monkey0803.lili/JSAPP: Lili MP4 state=playing ms=0
+12-18 12:47:52.127 16955 16955 I A03D00/com.monkey0803.lili/JSAPP: Lili background started 5
+12-18 12:47:58.821 16955 16955 I A03D00/com.monkey0803.lili/JSAPP: Lili visible=false background=true pip=false
+12-18 12:48:09.215 16955 16955 I A03D00/com.monkey0803.lili/JSAPP: Lili seekDone=32246
+12-18 12:48:58.721 16955 16955 I A03D00/com.monkey0803.lili/JSAPP: Lili sleep timer stopped ms=82110
+12-18 12:48:58.745 16955 16955 I A03D00/com.monkey0803.lili/JSAPP: Lili MP4 state=paused ms=82110
+12-18 12:48:58.754 16955 16955 I A03D00/com.monkey0803.lili/JSAPP: Lili background stopped 5

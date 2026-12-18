@@ -1,0 +1,184 @@
+import { Query } from '../search/Query';
+import { Hit, lookup } from '../search/Lookup';
+import { browse, FeedTab, VideoInfo } from './Bili';
+
+export interface Channel { id: number; name: string }
+export const CHANNELS: Channel[] = [
+  { id: 1008, name: '游戏' }, { id: 1003, name: '音乐' }, { id: 1005, name: '动画' },
+  { id: 1010, name: '知识' }, { id: 1012, name: '科技' }, { id: 1020, name: '美食' },
+  { id: 1001, name: '影视' }, { id: 1004, name: '舞蹈' }, { id: 1018, name: '运动' },
+  { id: 1024, name: '动物' }, { id: 1013, name: '汽车' }, { id: 1014, name: '时尚' },
+  { id: 1002, name: '娱乐' }, { id: 1007, name: '鬼畜' }
+];
+
+export class VideoSource implements IDataSource {
+  private listeners: DataChangeListener[] = [];
+  private items: VideoInfo[] = [];
+  private revision: number = 0;
+
+  totalCount(): number { return this.items.length; }
+  getData(index: number): VideoInfo { return this.items[index]; }
+  key(item: VideoInfo): string { return this.revision + ':' + item.bvid; }
+  registerDataChangeListener(listener: DataChangeListener): void {
+    if (!this.listeners.includes(listener)) { this.listeners.push(listener); }
+  }
+  unregisterDataChangeListener(listener: DataChangeListener): void {
+    this.listeners = this.listeners.filter((l: DataChangeListener) => l !== listener);
+  }
+  replace(items: VideoInfo[]): void {
+    this.revision++;
+    this.items = items;
+    this.listeners.forEach((l: DataChangeListener) => l.onDataReloaded());
+  }
+  append(batch: VideoInfo[]): void {
+    batch.forEach((v: VideoInfo) => {
+      const index = this.items.push(v) - 1;
+      this.listeners.forEach((l: DataChangeListener) => l.onDataAdd(index));
+    });
+  }
+}
+
+class Timeline {
+  items: VideoInfo[] = [];
+  seen: Set<string> = new Set<string>();
+  page: number = 0;
+  fresh: number = 0;
+  offset: number = 0;
+  more: boolean = true;
+  fallback: boolean = false;
+}
+
+export enum Load { Initial, Refresh, More }
+
+@Observed
+export class Feed {
+  filters: Query = new Query();
+  hits: Hit[] = [];
+  source: VideoSource = new VideoSource();
+  section: FeedTab = FeedTab.Recommend;
+  channel: number = 0;
+  query: string = '';
+  size: number = 0;
+  busy: boolean = false;
+  refreshing: boolean = false;
+  error: string = '';
+  more: boolean = true;
+  fallback: boolean = false;
+  private retryMode: Load = Load.Initial;
+  private generation: number = 0;
+  private current: Timeline = new Timeline();
+  private history: Map<number, Timeline> = new Map<number, Timeline>();
+
+  clearAccount(): void {
+    this.generation++;
+    this.history.clear();
+    this.current = new Timeline();
+    this.source.replace([]);
+    this.sync();
+  }
+
+  select(section: FeedTab, channel: number, query: string, offset: number, filters: Query = new Query()): number {
+    this.generation++;
+    this.current.offset = offset;
+    this.section = section;
+    this.channel = channel;
+    this.query = query;
+    this.filters = filters;
+    this.hits = [];
+    this.error = '';
+    this.refreshing = false;
+    this.busy = false;
+    const key = section === FeedTab.Channel ? CHANNELS[channel].id : section;
+    const previous = this.history.get(key);
+    this.current = previous ?? new Timeline();
+    if (section !== FeedTab.Search) { this.history.set(key, this.current); }
+    this.source.replace(this.current.items);
+    this.sync();
+    if (!this.current.page) { this.load(Load.Initial); }
+    return this.current.offset;
+  }
+
+  private sync(): void {
+    this.size = this.current.items.length;
+    this.more = this.current.more;
+    this.fallback = this.current.fallback;
+  }
+
+  retry(): void { this.load(this.retryMode); }
+
+  async load(mode: Load): Promise<void> {
+    const append = mode === Load.More;
+    if ((append && (!this.more || this.busy)) || this.refreshing) { return; }
+    const token = ++this.generation;
+    const timeline = this.current;
+    this.busy = true;
+    this.refreshing = mode === Load.Refresh;
+    this.error = '';
+    this.retryMode = mode;
+    const rid = CHANNELS[this.channel].id;
+    let page = append ? timeline.page + 1 : 1;
+    let fresh = timeline.fresh + 1;
+    try {
+      if (this.section === FeedTab.Search && this.filters.kind !== 0) {
+        const result = await lookup(this.query, page, this.filters);
+        if (token !== this.generation) { return; }
+        const old: Hit[] = append ? this.hits : [];
+        const seen = new Set<string>(old.map((v: Hit) => v.id));
+        this.hits = old.concat(result.rows.filter((v: Hit) => {
+          if (seen.has(v.id)) { return false; }
+          seen.add(v.id);
+          return true;
+        }));
+        timeline.page = page;
+        this.more = result.more && result.rows.length > 0;
+        this.size = this.hits.length;
+        console.info('Lili category kind=' + this.filters.kind + ' page=' + page + ' total=' + this.size);
+        return;
+      }
+      // A recommendation page may consist entirely of previously seen BVs.
+      for (let attempt = 0; attempt < 3; attempt++) {
+        const result = await browse(this.section, this.query, rid, page, fresh, append && timeline.fallback, this.filters);
+        if (token !== this.generation) { return; }
+        const ids = new Set<string>();
+        const batch = result.videos.filter((v: VideoInfo) => {
+          if ((append && timeline.seen.has(v.bvid)) || ids.has(v.bvid)) { return false; }
+          ids.add(v.bvid);
+          return true;
+        });
+        if (append && !batch.length && result.hasMore && attempt < 2) {
+          page++;
+          fresh++;
+          continue;
+        }
+        timeline.page = page;
+        timeline.fresh = fresh;
+        timeline.more = result.hasMore && batch.length > 0;
+        timeline.fallback = result.fallback;
+        if (append) {
+          batch.forEach((v: VideoInfo) => { timeline.seen.add(v.bvid); });
+          this.source.append(batch);
+        } else {
+          timeline.offset = 0;
+          timeline.seen = ids;
+          timeline.items = batch;
+          this.source.replace(timeline.items);
+        }
+        this.sync();
+        console.info('Lili feed section=' + this.section + ' rid=' + (this.section === FeedTab.Channel ? rid : 0) +
+          ' mode=' + mode + ' page=' + page + ' fresh=' + fresh + ' added=' + batch.length +
+          ' total=' + this.size + ' more=' + this.more + ' fallback=' + this.fallback);
+        return;
+      }
+    } catch (err) {
+      if (token === this.generation) {
+        this.error = this.refreshing ? '刷新失败，已保留原列表' : '加载失败，请稍后重试';
+        console.warn('Lili feed request failed section=' + this.section);
+      }
+    } finally {
+      if (token === this.generation) {
+        this.refreshing = false;
+        this.busy = false;
+      }
+    }
+  }
+}

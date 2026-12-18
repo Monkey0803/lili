@@ -1,0 +1,10 @@
+12-18 12:38:13.903  6490  6490 I A03D00/com.monkey0803.lili/JSAPP: Lili open cid=202978442 target=0 resume=116000 play=true
+12-18 12:38:14.142  6490  6490 I A03D00/com.monkey0803.lili/JSAPP: Lili Rust decoded=648 placed=532 segment=1
+12-18 12:38:14.142  6490  6490 I A03D00/com.monkey0803.lili/JSAPP: Lili danmaku visible at 116000
+12-18 12:38:17.421  6490  6490 I A03D00/com.monkey0803.lili/JSAPP: Lili open cid=202978442 target=0 resume=116000 play=true
+12-18 12:38:19.234  6490  6490 I A03D00/com.monkey0803.lili/JSAPP: Lili MP4 state=playing ms=116000
+12-18 12:38:29.880  6490  6490 I A03D00/com.monkey0803.lili/JSAPP: Lili open cid=202978573 target=0 resume=0 play=true
+12-18 12:38:30.056  6490  6490 I A03D00/com.monkey0803.lili/JSAPP: Lili Rust decoded=432 placed=383 segment=1
+12-18 12:38:33.319  6490  6490 I A03D00/com.monkey0803.lili/JSAPP: Lili open cid=202978573 target=0 resume=0 play=true
+12-18 12:38:34.865  6490  6490 I A03D00/com.monkey0803.lili/JSAPP: Lili MP4 state=playing ms=0
+12-18 12:38:35.146  6490  6490 I A03D00/com.monkey0803.lili/JSAPP: Lili danmaku visible at 150

@@ -1,0 +1,11 @@
+12-18 10:48:01.949  9026  9026 I A03D00/com.monkey0803.lili/JSAPP: Lili browse page=1 results=20
+12-18 10:48:05.096  9026  9026 I A03D00/com.monkey0803.lili/JSAPP: Lili browse page=1 results=18
+12-18 10:48:06.892  9026  9026 I A03D00/com.monkey0803.lili/JSAPP: Lili detail BV1uZmoz2EKQ cid=44523063872
+12-18 10:48:07.058  9026  9026 I A03D00/com.monkey0803.lili/JSAPP: Lili Rust decoded=22 placed=22 segment=1
+12-18 10:48:07.059  9026  9026 I A03D00/com.monkey0803.lili/JSAPP: [a92ab19ee704e55 0 0]Lili DASH state=initialized ms=0
+12-18 10:48:09.028  9026  9026 I A03D00/com.monkey0803.lili/JSAPP: Lili DASH state=prepared ms=0
+12-18 10:48:09.072  9026  9026 I A03D00/com.monkey0803.lili/JSAPP: Lili tracks video/avc,audio/mp4a-latm
+12-18 10:48:09.112  9026  9026 I A03D00/com.monkey0803.lili/JSAPP: Lili frame DASH 852x480
+12-18 10:48:09.147  9026  9026 I A03D00/com.monkey0803.lili/JSAPP: Lili DASH state=playing ms=0
+12-18 10:48:09.541  9026  9026 I A03D00/com.monkey0803.lili/JSAPP: Lili danmaku visible at 680
+12-18 10:48:10.373  9026  9026 I A03D00/com.monkey0803.lili/JSAPP: Lili DASH state=paused ms=1430

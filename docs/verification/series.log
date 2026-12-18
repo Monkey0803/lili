@@ -1,0 +1,17 @@
+12-18 12:23:05.446 21334 21334 I A03D00/com.monkey0803.lili/JSAPP: Lili Rust decoded=1996 placed=819 segment=1
+12-18 12:23:14.471 21334 21334 I A03D00/com.monkey0803.lili/JSAPP: Lili open cid=26835486927 target=0 resume=0 play=true
+12-18 12:23:14.898 21334 21334 I A03D00/com.monkey0803.lili/JSAPP: Lili Rust decoded=643 placed=536 segment=1
+12-18 12:23:17.873 21334 21334 W A03D00/com.monkey0803.lili/JSAPP: Lili DASH failed 5411006
+12-18 12:23:17.873 21334 21334 I A03D00/com.monkey0803.lili/JSAPP: Lili open cid=26835486927 target=0 resume=0 play=true
+12-18 12:23:18.704 21334 21334 I A03D00/com.monkey0803.lili/JSAPP: Lili tracks video/avc,audio/mp4a-latm
+12-18 12:23:18.713 21334 21334 I A03D00/com.monkey0803.lili/JSAPP: Lili frame MP4 480x360
+12-18 12:23:18.723 21334 21334 I A03D00/com.monkey0803.lili/JSAPP: Lili MP4 state=playing ms=0
+12-18 12:23:18.901 21334 21334 I A03D00/com.monkey0803.lili/JSAPP: Lili danmaku visible at 154
+12-18 12:23:26.749 21334 21334 I A03D00/com.monkey0803.lili/JSAPP: Lili open cid=26772178176 target=0 resume=0 play=true
+12-18 12:23:27.287 21334 21334 I A03D00/com.monkey0803.lili/JSAPP: Lili Rust decoded=460 placed=439 segment=1
+12-18 12:23:30.245 21334 21334 W A03D00/com.monkey0803.lili/JSAPP: Lili DASH failed 5411006
+12-18 12:23:30.246 21334 21334 I A03D00/com.monkey0803.lili/JSAPP: Lili open cid=26772178176 target=0 resume=0 play=true
+12-18 12:23:31.241 21334 21334 I A03D00/com.monkey0803.lili/JSAPP: Lili tracks video/avc,audio/mp4a-latm
+12-18 12:23:31.248 21334 21334 I A03D00/com.monkey0803.lili/JSAPP: Lili frame MP4 480x360
+12-18 12:23:31.259 21334 21334 I A03D00/com.monkey0803.lili/JSAPP: Lili MP4 state=playing ms=0
+12-18 12:23:32.333 21334 21334 I A03D00/com.monkey0803.lili/JSAPP: Lili danmaku visible at 1174

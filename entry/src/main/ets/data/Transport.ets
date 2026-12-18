@@ -1,0 +1,100 @@
+import { authenticatedForm, csrfToken } from './Form';
+import { http } from '@kit.NetworkKit';
+
+export const REFERER: string = 'https://www.bilibili.com/';
+export const AGENT: string = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+const API: string = 'https://api.bilibili.com/x/';
+const PASSPORT: string = 'https://passport.bilibili.com/x/passport-login/web/qrcode/';
+let session: string = '';
+
+export function useSession(cookie: string): void { session = cookie; }
+
+export function requestApi(path: string, binary: boolean = false, cookie: string = session): Promise<http.HttpResponse> {
+  return request(API + path, binary, cookie);
+}
+
+export async function coverBytes(url: string): Promise<ArrayBuffer> {
+  if (!/^https:\/\/[a-z0-9.-]+\.hdslb\.com\//i.test(url)) { throw new Error('封面不可用'); }
+  return (await request(url + '@360w_360h_1c.webp', true, '')).result as ArrayBuffer;
+}
+
+export function requestQr(key: string = ''): Promise<http.HttpResponse> {
+  const suffix = key ? 'poll?qrcode_key=' + encodeURIComponent(key) : 'generate';
+  return request(PASSPORT + suffix, false, '');
+}
+
+export function postApi(path: string, fields: Record<string, string>): Promise<http.HttpResponse> {
+  return request(API + path, false, session, authenticatedForm(session, fields));
+}
+
+export async function uploadComment(bytes: ArrayBuffer): Promise<http.HttpResponse> {
+  const parts: http.MultiFormData[] = [
+    { name: 'csrf', contentType: 'text/plain', data: csrfToken(session) },
+    { name: 'biz', contentType: 'text/plain', data: 'new_dyn' },
+    { name: 'category', contentType: 'text/plain', data: 'daily' },
+    { name: 'file_up', contentType: 'image/jpeg', remoteFileName: 'comment.jpg', data: bytes }
+  ];
+  return request(API + 'dynamic/feed/draw/upload_bfs', false, session, undefined, false, parts);
+}
+
+export async function messageRequest(path: string, fields?: Record<string, string>): Promise<string> {
+  if (!session) { throw new Error('请重新扫码登录'); }
+  let url = API + path;
+  if (path.startsWith('sys-msg/')) { url = 'https://message.bilibili.com/x/' + path; }
+  if (path.startsWith('session_svr/') || path.startsWith('svr_sync/') || path.startsWith('web_im/')) {
+    url = 'https://api.vc.bilibili.com/' + path;
+  }
+  const response = await request(url, false, session, fields ? authenticatedForm(session, fields, true) : undefined, true);
+  return response.result as string;
+}
+
+async function request(url: string, binary: boolean, cookie: string, body?: string, messaging: boolean = false, parts?: http.MultiFormData[]): Promise<http.HttpResponse> {
+  const client = http.createHttp();
+  try {
+    const headers: Record<string, string> = { 'User-Agent': AGENT, 'Referer': REFERER };
+    if (url.startsWith(API + 'polymer/web-dynamic/v1/feed/space?')) {
+      const mid = url.match(/[?&]host_mid=(\d+)/);
+      if (mid) {
+        headers['Origin'] = 'https://space.bilibili.com';
+        headers['Referer'] = 'https://space.bilibili.com/' + mid[1] + '/dynamic';
+      }
+    }
+    if (messaging) {
+      headers['Referer'] = 'https://message.bilibili.com/';
+      headers['Origin'] = 'https://message.bilibili.com';
+      headers['Accept'] = 'application/json';
+    }
+    if (cookie) { headers['Cookie'] = cookie; }
+    if (body) { headers['Content-Type'] = 'application/x-www-form-urlencoded'; }
+    if (parts) { headers['Content-Type'] = 'multipart/form-data'; }
+    const response = await client.request(url, {
+      multiFormDataList: parts, method: body || parts ? http.RequestMethod.POST : http.RequestMethod.GET, extraData: body,
+      header: headers, maxRedirects: 0, usingCache: false,
+      expectDataType: binary ? http.HttpDataType.ARRAY_BUFFER : http.HttpDataType.STRING,
+      connectTimeout: 8000, readTimeout: 12000
+    });
+    if (response.responseCode !== 200) { throw new Error('HTTP ' + response.responseCode); }
+    return response;
+  } catch (_) {
+    if (parts) { throw new Error('图片上传失败，请稍后再试'); }
+    throw new Error(body ? '操作结果未确认，请刷新核对后再试' : '网络请求失败，请稍后重试');
+  } finally { client.destroy(); }
+}
+
+export async function pgc<T>(path: string, fields?: Record<string, string>): Promise<T> {
+  const response = await request('https://api.bilibili.com/pgc/' + path, false, session,
+    fields ? authenticatedForm(session, fields) : undefined);
+  const reply = JSON.parse(response.result as string) as PgcReply<T>;
+  const value = reply.result ?? reply.data;
+  if (reply.code !== 0 || !value) {
+    throw new Error(reply.code === -101 ? '请重新登录' : reply.message || '剧集服务暂不可用');
+  }
+  return value;
+}
+interface PgcReply<T> { code: number; message?: string; data?: T; result?: T }
+
+export async function subtitleText(path: string): Promise<string> {
+  const url = path.startsWith('//') ? 'https:' + path : path.replace(/^http:/, 'https:');
+  if (!/^https:\/\/[a-z0-9.-]+\.(hdslb|bilibili)\.com\//i.test(url)) { throw new Error('字幕地址无效'); }
+  return (await request(url, false, '')).result as string;
+}

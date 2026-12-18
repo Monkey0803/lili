@@ -1,0 +1,22 @@
+12-18 11:47:15.663 17167 17167 I A03D00/monkey0803.lili.accountfixture/JSAPP: Lili accounts restored count=0 active=false
+12-18 11:47:22.564 17167 17167 I A03D00/monkey0803.lili.accountfixture/JSAPP: Lili QR state=86090
+12-18 11:47:25.083 17167 17167 I A03D00/monkey0803.lili.accountfixture/JSAPP: Lili QR login verified
+12-18 11:47:30.720 17167 17167 I A03D00/monkey0803.lili.accountfixture/JSAPP: Lili personal 个人资料 folder=false count=7
+12-18 11:47:32.362 17167 17167 I A03D00/monkey0803.lili.accountfixture/JSAPP: Lili personal 我的关注 folder=false count=1
+12-18 11:47:33.982 17167 17167 I A03D00/monkey0803.lili.accountfixture/JSAPP: Lili personal 我的收藏 folder=false count=2
+12-18 11:47:35.392 17167 17167 I A03D00/monkey0803.lili.accountfixture/JSAPP: Lili personal 我的收藏 folder=true count=1
+12-18 11:47:40.771 17167 17167 I A03D00/monkey0803.lili.accountfixture/JSAPP: Lili open cid=600 target=0 resume=0 play=true
+12-18 11:47:40.771 17167 17167 I A03D00/monkey0803.lili.accountfixture/JSAPP: Lili open cid=600 target=0 resume=0 play=true
+12-18 11:47:40.963 17167 17167 I A03D00/monkey0803.lili.accountfixture/JSAPP: SocialFixture later added
+12-18 11:47:46.241 17167 17167 I A03D00/monkey0803.lili.accountfixture/JSAPP: Lili personal 我的收藏 folder=true count=1
+12-18 11:47:46.537 17167 17167 I A03D00/monkey0803.lili.accountfixture/JSAPP: Lili personal 我的收藏 folder=false count=2
+12-18 11:47:47.112 17167 17167 I A03D00/monkey0803.lili.accountfixture/JSAPP: Lili personal 稍后再看 folder=false count=1
+12-18 11:47:55.266 17167 17167 I A03D00/monkey0803.lili.accountfixture/JSAPP: Lili personal 稍后再看 folder=false count=1
+12-18 11:47:57.807 17167 17167 I A03D00/monkey0803.lili.accountfixture/JSAPP: Lili personal 观看历史 folder=false count=1
+12-18 11:48:04.836 17167 17167 I A03D00/monkey0803.lili.accountfixture/JSAPP: Lili personal 稍后再看 folder=false count=1
+12-18 11:48:07.263 17167 17167 I A03D00/monkey0803.lili.accountfixture/JSAPP: SocialFixture later removed
+12-18 11:48:12.483 17167 17167 I A03D00/monkey0803.lili.accountfixture/JSAPP: Lili personal 稍后再看 folder=false count=0
+12-18 11:48:13.546 17167 17167 I A03D00/monkey0803.lili.accountfixture/JSAPP: Lili QR state=86090
+12-18 11:48:16.135 17167 17167 I A03D00/monkey0803.lili.accountfixture/JSAPP: Lili QR login verified
+12-18 11:48:21.779 17167 17167 I A03D00/monkey0803.lili.accountfixture/JSAPP: Lili personal 观看历史 folder=false count=1
+12-18 11:48:23.573 17167 17167 I A03D00/monkey0803.lili.accountfixture/JSAPP: Lili personal 我的关注 folder=false count=1

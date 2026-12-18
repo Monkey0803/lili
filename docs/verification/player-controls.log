@@ -1,0 +1,66 @@
+12-18 10:55:39.575 15100 15100 I A03D00/com.monkey0803.lili/JSAPP: Lili browse page=1 results=20
+12-18 10:55:41.914 15100 15100 I A03D00/com.monkey0803.lili/JSAPP: Lili browse page=1 results=18
+12-18 10:55:43.216 15100 15100 I A03D00/com.monkey0803.lili/JSAPP: Lili detail BV1uZmoz2EKQ cid=44523063872
+12-18 10:55:43.244 15100 15100 I A03D00/com.monkey0803.lili/JSAPP: Lili open cid=44523063872 target=0 resume=0 play=true
+12-18 10:55:43.336 15100 15100 I A03D00/com.monkey0803.lili/JSAPP: [a92ab1a0af4f8e7 0 0]Lili DASH state=initialized ms=0
+12-18 10:55:43.346 15100 15100 I A03D00/com.monkey0803.lili/JSAPP: Lili Rust decoded=23 placed=23 segment=1
+12-18 10:55:43.780 15100 15100 I A03D00/com.monkey0803.lili/JSAPP: Lili DASH state=prepared ms=0
+12-18 10:55:43.784 15100 15100 I A03D00/com.monkey0803.lili/JSAPP: Lili tracks video/avc,audio/mp4a-latm
+12-18 10:55:43.795 15100 15100 I A03D00/com.monkey0803.lili/JSAPP: Lili frame DASH 852x480
+12-18 10:55:43.832 15100 15100 I A03D00/com.monkey0803.lili/JSAPP: Lili DASH state=playing ms=0
+12-18 10:55:44.225 15100 15100 I A03D00/com.monkey0803.lili/JSAPP: Lili danmaku visible at 611
+12-18 10:55:51.724 15100 15100 I A03D00/com.monkey0803.lili/JSAPP: Lili speedDone=6 rate=1.5
+12-18 10:55:53.027 15100 15100 I A03D00/com.monkey0803.lili/JSAPP: Lili open cid=44523063872 target=16 resume=9925 play=true
+12-18 10:55:53.124 15100 15100 I A03D00/com.monkey0803.lili/JSAPP: [a92ab2a0b91ba8f 0 0]Lili DASH state=initialized ms=9925
+12-18 10:55:56.680 15100 15100 I A03D00/com.monkey0803.lili/JSAPP: Lili DASH state=error ms=9925
+12-18 10:55:56.680 15100 15100 W A03D00/com.monkey0803.lili/JSAPP: Lili DASH failed 5411006
+12-18 10:55:56.681 15100 15100 I A03D00/com.monkey0803.lili/JSAPP: Lili open cid=44523063872 target=16 resume=9925 play=true
+12-18 10:55:56.761 15100 15100 I A03D00/com.monkey0803.lili/JSAPP: [a92ab3a0bcb7cb8 0 0]Lili MP4 state=initialized ms=9925
+12-18 10:55:57.503 15100 15100 I A03D00/com.monkey0803.lili/JSAPP: Lili MP4 state=prepared ms=9925
+12-18 10:55:57.505 15100 15100 I A03D00/com.monkey0803.lili/JSAPP: Lili tracks video/avc,audio/mp4a-latm
+12-18 10:55:57.508 15100 15100 I A03D00/com.monkey0803.lili/JSAPP: Lili speedDone=6 rate=1.5
+12-18 10:55:57.836 15100 15100 I A03D00/com.monkey0803.lili/JSAPP: Lili seekDone=9925
+12-18 10:55:57.844 15100 15100 I A03D00/com.monkey0803.lili/JSAPP: Lili frame MP4 640x360
+12-18 10:55:57.872 15100 15100 I A03D00/com.monkey0803.lili/JSAPP: Lili MP4 state=playing ms=9925
+12-18 10:56:02.269 15100 15100 I A03D00/com.monkey0803.lili/JSAPP: Lili fullscreen=true
+12-18 10:56:08.576 15100 15100 I A03D00/com.monkey0803.lili/JSAPP: Lili speedDone=4 rate=2
+12-18 10:56:09.444 15100 15100 I A03D00/com.monkey0803.lili/JSAPP: Lili gesture 01:08 / 04:34
+12-18 10:56:09.667 15100 15100 I A03D00/com.monkey0803.lili/JSAPP: Lili seekDone=68152
+12-18 10:56:10.716 15100 15100 I A03D00/com.monkey0803.lili/JSAPP: Lili gesture 亮度 79%
+12-18 10:56:11.270 15100 15100 I A03D00/com.monkey0803.lili/JSAPP: Lili gesture 音量 67%
+12-18 10:56:11.752 15100 15100 I A03D00/com.monkey0803.lili/JSAPP: Lili MP4 state=paused ms=72221
+12-18 10:56:15.883 15100 15100 I A03D00/com.monkey0803.lili/JSAPP: Lili fullscreen=false
+12-18 10:56:17.243 15100 15100 I A03D00/com.monkey0803.lili/JSAPP: Lili open cid=44523063872 target=32 resume=72221 play=false
+12-18 10:56:17.365 15100 15100 I A03D00/com.monkey0803.lili/JSAPP: Lili DASH state=initialized ms=72221
+12-18 10:56:17.790 15100 15100 I A03D00/com.monkey0803.lili/JSAPP: Lili DASH state=prepared ms=72221
+12-18 10:56:17.793 15100 15100 I A03D00/com.monkey0803.lili/JSAPP: Lili tracks video/avc,audio/mp4a-latm
+12-18 10:56:17.795 15100 15100 I A03D00/com.monkey0803.lili/JSAPP: Lili speedDone=4 rate=2
+12-18 10:56:18.276 15100 15100 I A03D00/com.monkey0803.lili/JSAPP: Lili seekDone=72221
+12-18 10:56:24.719 15100 15100 I A03D00/com.monkey0803.lili/JSAPP: Lili frame DASH 852x480
+12-18 10:56:24.820 15100 15100 I A03D00/com.monkey0803.lili/JSAPP: Lili DASH state=playing ms=72400
+12-18 10:56:26.644 15100 15100 I A03D00/com.monkey0803.lili/JSAPP: Lili detail BV1hp4y1k7SV cid=248053346
+12-18 10:56:26.695 15100 15100 I A03D00/com.monkey0803.lili/JSAPP: Lili open cid=248053346 target=0 resume=0 play=true
+12-18 10:56:26.900 15100 15100 I A03D00/com.monkey0803.lili/JSAPP: Lili DASH state=initialized ms=0
+12-18 10:56:27.003 15100 15100 I A03D00/com.monkey0803.lili/JSAPP: Lili Rust decoded=181 placed=181 segment=1
+12-18 10:56:30.490 15100 15100 I A03D00/com.monkey0803.lili/JSAPP: Lili DASH state=error ms=0
+12-18 10:56:30.491 15100 15100 W A03D00/com.monkey0803.lili/JSAPP: Lili DASH failed 5411006
+12-18 10:56:30.491 15100 15100 I A03D00/com.monkey0803.lili/JSAPP: Lili open cid=248053346 target=0 resume=0 play=true
+12-18 10:56:30.588 15100 15100 I A03D00/com.monkey0803.lili/JSAPP: [a92ab6a0de8aba0 0 0]Lili MP4 state=initialized ms=0
+12-18 10:56:31.715 15100 15100 I A03D00/com.monkey0803.lili/JSAPP: Lili MP4 state=prepared ms=0
+12-18 10:56:31.724 15100 15100 I A03D00/com.monkey0803.lili/JSAPP: Lili tracks video/avc,audio/mp4a-latm
+12-18 10:56:31.761 15100 15100 I A03D00/com.monkey0803.lili/JSAPP: Lili frame MP4 664x359
+12-18 10:56:31.824 15100 15100 I A03D00/com.monkey0803.lili/JSAPP: Lili MP4 state=playing ms=0
+12-18 10:56:33.690 15100 15100 I A03D00/com.monkey0803.lili/JSAPP: Lili danmaku visible at 1941
+12-18 10:56:34.106 15100 15100 I A03D00/com.monkey0803.lili/JSAPP: Lili open cid=248053380 target=0 resume=0 play=true
+12-18 10:56:34.197 15100 15100 I A03D00/com.monkey0803.lili/JSAPP: Lili DASH state=initialized ms=0
+12-18 10:56:34.250 15100 15100 I A03D00/com.monkey0803.lili/JSAPP: Lili Rust decoded=58 placed=58 segment=1
+12-18 10:56:37.602 15100 15100 I A03D00/com.monkey0803.lili/JSAPP: Lili DASH state=error ms=0
+12-18 10:56:37.607 15100 15100 W A03D00/com.monkey0803.lili/JSAPP: Lili DASH failed 5411006
+12-18 10:56:37.608 15100 15100 I A03D00/com.monkey0803.lili/JSAPP: Lili open cid=248053380 target=0 resume=0 play=true
+12-18 10:56:37.745 15100 15100 I A03D00/com.monkey0803.lili/JSAPP: Lili MP4 state=initialized ms=0
+12-18 10:56:39.118 15100 15100 I A03D00/com.monkey0803.lili/JSAPP: Lili MP4 state=prepared ms=0
+12-18 10:56:39.246 15100 15100 I A03D00/com.monkey0803.lili/JSAPP: Lili tracks video/avc,audio/mp4a-latm
+12-18 10:56:39.267 15100 15100 I A03D00/com.monkey0803.lili/JSAPP: Lili frame MP4 664x359
+12-18 10:56:39.460 15100 15100 I A03D00/com.monkey0803.lili/JSAPP: Lili MP4 state=playing ms=67
+12-18 10:56:39.810 15100 15100 I A03D00/com.monkey0803.lili/JSAPP: Lili danmaku visible at 580
+12-18 10:56:43.873 15100 15100 I A03D00/com.monkey0803.lili/JSAPP: Lili MP4 state=paused ms=4688

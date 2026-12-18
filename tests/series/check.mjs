@@ -1,0 +1,98 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { stripTypeScriptTypes } from 'node:module';
+import { runInNewContext } from 'node:vm';
+
+const read = name => readFileSync(new URL('../../entry/src/main/ets/' + name + '.ets', import.meta.url), 'utf8')
+  .replace(/^import .*$/gm, '').replace(/^export /gm, '');
+const requests = [];
+let response;
+const request = async (path, fields) => {
+  requests.push({ path, fields });
+  return response;
+};
+const { posters, follow, toVideo, stream } = runInNewContext(
+  stripTypeScriptTypes([read('data/Bili'), read('series/Series'),
+    '({ posters, follow, toVideo, stream })'].join('\n'), { mode: 'transform' }),
+  { call: request, pgc: request, plain: String });
+await posters(2, 2, 3, '');
+assert.match(requests.pop().path, /season_type=2&order=4.*page=3$/);
+await assert.rejects(posters(6, 0, 1, ''), /登录/);
+response = { list: [] };
+for (const kind of [6, 7]) {
+  await posters(kind, 0, 1, '77');
+  assert.ok(requests.pop().path.includes('vmid=77&type=' + (kind - 5)));
+}
+for (const add of [true, false]) {
+  await follow(88, add);
+  const { path, fields } = requests.pop();
+  assert.equal(path, 'web/follow/' + (add ? 'add' : 'del'));
+  assert.equal(fields.season_id, '88');
+}
+const video = toVideo({ title: '剧名', cover: 'http://example.org', episodes: [
+  { id: 3, cid: 22, show_title: '第一集', duration: 122000 },
+  { id: 4, cid: 0 },
+  { id: 5, cid: 44, title: '第二集', badge: '会员' }
+] });
+assert.equal(video.parts.length, 2);
+assert.equal(video.parts[0].duration, 122);
+const part = video.parts[1];
+assert.equal(part.part, '第二集 · 会员');
+response = { is_preview: 1, durl: [{ url: 'https://example.org/v' }], quality: 16 };
+assert.ok((await stream('', part.cid, false, 16, part.epId)).preview);
+assert.match(requests.pop().path, /ep_id=5&cid=44&qn=16/);
+response = { durl: [] };
+await assert.rejects(stream('', 44, false, 16, 5), /片源/);
+console.log('PASS series index, follows, episode routing, preview and missing media');
+
+const { inRange, nextEpisode, Updates } = runInNewContext(stripTypeScriptTypes(
+  read('series/Progress') + '\n' + read('series/Updates').replace('@Observed', '') +
+  '\n({ inRange, nextEpisode, Updates })'
+), { Recent: class {}, posters: (...args) => fetchPage(...args) });
+const credits = { start: 89, end: 179 };
+assert.ok(inRange(credits, 89000, 200000));
+assert.ok(!inRange(credits, 179000, 200000));
+assert.ok(!inRange(credits, 100000, 120000));
+assert.ok(!inRange(undefined, 0, 100000));
+assert.ok(nextEpisode(0, 2, true, false));
+assert.ok(!nextEpisode(1, 2, true, false));
+assert.ok(!nextEpisode(0, 2, false, false));
+assert.ok(!nextEpisode(0, 2, true, true));
+
+const markers = new Map();
+const recent = {
+  markers: uid => new Map(markers.get(uid)),
+  saveMarkers: (uid, rows) => markers.set(uid, rows)
+};
+let latest = 5;
+let fetchPage = async (kind, order, page) => ({
+  list: kind === 6 && page === 2 ? [{ season_id: 12, new_ep: { id: latest } }] : [{ season_id: 13 }],
+  total: kind === 6 ? 19 : 1
+});
+const settle = () => new Promise(resolve => setImmediate(resolve));
+const updates = new Updates();
+updates.bind('a', recent);
+await settle();
+assert.equal(updates.pending.length, 0);
+assert.equal(markers.get('a').get(12), 5);
+latest++;
+await updates.check(true);
+assert.equal(updates.pending.length, 1);
+updates.bind('b', recent);
+await settle();
+assert.equal(updates.pending.length, 0);
+updates.bind('a', recent);
+await settle();
+assert.equal(updates.pending[0].new_ep.id, 6);
+updates.seen(12, 6);
+await updates.check(true);
+assert.equal(updates.pending.length, 0);
+let resolveOld;
+fetchPage = () => new Promise(resolve => { resolveOld = resolve; });
+const check = updates.check(true);
+updates.bind('', recent);
+resolveOld({ list: [{ season_id: 12, new_ep: { id: 7 } }] });
+await check;
+assert.equal(updates.pending.length, 0);
+assert.equal(markers.get('a').get(12), 6);
+console.log('PASS skip markers, autoplay boundaries, reminders, pagination, read state and stale responses');

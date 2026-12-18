@@ -1,0 +1,11 @@
+.DS_Store
+.idea/
+.hvigor/
+.deveco-flow/
+oh_modules/
+build/
+.cxx/
+local.properties
+rust/target/
+*.p12
+*.p7b

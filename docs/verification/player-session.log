@@ -1,0 +1,40 @@
+12-18 12:45:38.556 13915 13915 I A03D00/com.monkey0803.lili/JSAPP: Lili open cid=202978573 target=0 resume=71000 play=true
+12-18 12:45:38.566 13915 13915 I A03D00/com.monkey0803.lili/JSAPP: Lili session active
+12-18 12:45:40.707 13915 13915 I A03D00/com.monkey0803.lili/JSAPP: Lili visible=true background=true pip=false
+12-18 12:45:41.915 13915 13915 I A03D00/com.monkey0803.lili/JSAPP: Lili open cid=202978573 target=0 resume=71000 play=true
+12-18 12:45:42.017 13915 13915 I A03D00/com.monkey0803.lili/JSAPP: [a92ab2ba76026db 0 0]Lili MP4 state=initialized ms=71000
+12-18 12:45:43.595 13915 13915 I A03D00/com.monkey0803.lili/JSAPP: Lili MP4 state=prepared ms=71000
+12-18 12:45:44.215 13915 13915 I A03D00/com.monkey0803.lili/JSAPP: Lili seekDone=71000
+12-18 12:45:44.222 13915 13915 I A03D00/com.monkey0803.lili/JSAPP: Lili frame MP4 480x360
+12-18 12:45:44.237 13915 13915 I A03D00/com.monkey0803.lili/JSAPP: Lili MP4 state=playing ms=71000
+12-18 12:45:44.245 13915 13915 I A03D00/com.monkey0803.lili/JSAPP: Lili background started 1
+12-18 12:45:48.849 13915 13915 I A03D00/com.monkey0803.lili/JSAPP: Lili visible=false background=true pip=false
+12-18 12:46:03.096 13915 13915 I A03D00/com.monkey0803.lili/JSAPP: Lili media command play=false
+12-18 12:46:03.110 13915 13915 I A03D00/com.monkey0803.lili/JSAPP: Lili MP4 state=paused ms=90215
+12-18 12:46:03.126 13915 13915 I A03D00/com.monkey0803.lili/JSAPP: Lili background stopped 1
+12-18 12:46:04.658 13915 13915 I A03D00/com.monkey0803.lili/JSAPP: Lili media command play=true
+12-18 12:46:04.681 13915 13915 I A03D00/com.monkey0803.lili/JSAPP: Lili MP4 state=playing ms=90215
+12-18 12:46:04.693 13915 13915 I A03D00/com.monkey0803.lili/JSAPP: Lili background started 2
+12-18 12:46:09.871 13915 13915 I A03D00/com.monkey0803.lili/JSAPP: Lili open cid=202978691 target=0 resume=0 play=true
+12-18 12:46:09.875 13915 13915 I A03D00/com.monkey0803.lili/JSAPP: Lili background stopped 2
+12-18 12:46:13.425 13915 13915 I A03D00/com.monkey0803.lili/JSAPP: Lili open cid=202978691 target=0 resume=0 play=true
+12-18 12:46:13.541 13915 13915 I A03D00/com.monkey0803.lili/JSAPP: [a92ab4ba95827b5 0 0]Lili MP4 state=initialized ms=0
+12-18 12:46:14.330 13915 13915 I A03D00/com.monkey0803.lili/JSAPP: [a92ab4ba95827b5 0 0]Lili MP4 state=prepared ms=0
+12-18 12:46:14.340 13915 13915 I A03D00/com.monkey0803.lili/JSAPP: Lili frame MP4 480x360
+12-18 12:46:14.360 13915 13915 I A03D00/com.monkey0803.lili/JSAPP: Lili MP4 state=playing ms=0
+12-18 12:46:14.367 13915 13915 I A03D00/com.monkey0803.lili/JSAPP: Lili background started 3
+12-18 12:46:31.165 13915 13915 I A03D00/com.monkey0803.lili/JSAPP: Lili seekDone=1397568
+12-18 12:46:34.667 13915 13915 I A03D00/com.monkey0803.lili/JSAPP: Lili MP4 state=completed ms=1401045
+12-18 12:46:34.668 13915 13915 I A03D00/com.monkey0803.lili/JSAPP: Lili open cid=202978691 target=0 resume=0 play=true
+12-18 12:46:34.682 13915 13915 I A03D00/com.monkey0803.lili/JSAPP: Lili background stopped 3
+12-18 12:46:38.192 13915 13915 I A03D00/com.monkey0803.lili/JSAPP: Lili open cid=202978691 target=0 resume=0 play=true
+12-18 12:46:38.309 13915 13915 I A03D00/com.monkey0803.lili/JSAPP: [a92ab6baae4a22c 0 0]Lili MP4 state=initialized ms=0
+12-18 12:46:39.192 13915 13915 I A03D00/com.monkey0803.lili/JSAPP: [a92ab6baae4a22c 0 0]Lili MP4 state=prepared ms=0
+12-18 12:46:39.240 13915 13915 I A03D00/com.monkey0803.lili/JSAPP: Lili frame MP4 480x360
+12-18 12:46:39.285 13915 13915 I A03D00/com.monkey0803.lili/JSAPP: Lili MP4 state=playing ms=0
+12-18 12:46:39.302 13915 13915 I A03D00/com.monkey0803.lili/JSAPP: Lili background started 4
+12-18 12:46:53.677 13915 13915 I A03D00/com.monkey0803.lili/JSAPP: Lili visible=true background=true pip=false
+12-18 12:47:03.419 13915 13915 I A03D00/com.monkey0803.lili/JSAPP: Lili seekDone=1397695
+12-18 12:47:06.788 13915 13915 I A03D00/com.monkey0803.lili/JSAPP: Lili MP4 state=completed ms=1401045
+12-18 12:47:06.789 13915 13915 I A03D00/com.monkey0803.lili/JSAPP: Lili sleep timer stopped ms=1401045
+12-18 12:47:06.798 13915 13915 I A03D00/com.monkey0803.lili/JSAPP: Lili background stopped 4

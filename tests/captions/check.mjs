@@ -1,0 +1,80 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { stripTypeScriptTypes } from 'node:module';
+import { runInNewContext } from 'node:vm';
+import { setImmediate as settle } from 'node:timers/promises';
+
+const read = name => readFileSync(new URL(name, import.meta.url), 'utf8');
+const source = read('../../entry/src/main/ets/player/Captions.ets')
+  .replace(/^import .*$/gm, '').replace(/^export /gm, '').replace(/^@Observed$/gm, '');
+const requests = [];
+const files = [];
+const { Captions, readStyle, parseLocal, captionAt, frameWidth, frameHeight } = runInNewContext(
+  stripTypeScriptTypes(source) + '\n({ Captions, readStyle, parseLocal, captionAt, frameWidth, frameHeight })',
+  { call: path => new Promise(resolve => requests.push({path, resolve})),
+    subtitleText: url => new Promise(resolve => files.push({url, resolve})) });
+const zh = parseLocal(read('LiliTest-ZH.srt').replaceAll('\n', '\r\n'));
+const en = parseLocal(read('LiliTest-EN.vtt'));
+assert.equal(captionAt(zh, 60000), zh[1].content);
+assert.equal(captionAt(en, 60000), en[0].content);
+assert.equal(captionAt(en, 1440000), '');
+assert.equal(captionAt(zh, -1), '');
+assert.throws(() => parseLocal('bad'), /字幕/);
+const player = new Captions();
+player.reset(21, 33);
+await player.select({id:'one', local:zh}, false);
+await player.select({id:'two', local:en}, true);
+player.tick(68705);
+assert.equal(player.first, zh[1].content);
+assert.equal(player.second, en[1].content);
+player.offset = 9900;
+player.tick(68705);
+assert.equal(player.first, zh[0].content);
+assert.equal(player.second, en[0].content);
+player.offset = -500;
+player.tick(59600);
+assert.equal(player.first, zh[1].content);
+player.reset(42, 51);
+assert.equal(player.offset, 0);
+assert.equal(player.first + player.second, '');
+const old = player.discover();
+player.reset(43, 52);
+requests.shift().resolve({need_login_subtitle:true});
+await old;
+assert.equal(player.message, '');
+const catalog = player.discover();
+const req = requests.shift();
+assert.equal(req.path, 'player/v2?aid=43&cid=52');
+const listing = {subtitle:{subtitles:[
+  {lan:'zh',lan_doc:'中文',subtitle_url:'//example/zh'},
+  {lan:'en',lan_doc:'英语',subtitle_url:'//example/en'}
+]}};
+req.resolve(listing);
+await catalog;
+const first = player.select(player.tracks[0], false);
+const second = player.select(player.tracks[1], true);
+files[1].resolve(JSON.stringify({body:en}));
+files[0].resolve(JSON.stringify({body:zh}));
+await Promise.all([first,second]);
+player.tick(60000);
+assert.equal(player.first, zh[1].content);
+assert.equal(player.second, en[0].content);
+files.length = 0;
+player.reset(44, 53);
+requests.shift().resolve(listing);
+await settle();
+assert.deepEqual(files.map(f=>f.url), ['//example/zh','//example/en']);
+await player.select(undefined, false);
+files[0].resolve(JSON.stringify({body:zh}));
+files[1].resolve(JSON.stringify({body:en}));
+await settle();
+player.tick(60000);
+assert.equal(player.first, '');
+assert.equal(player.second, en[0].content);
+assert.equal(readStyle('{"size":200}').size, 17);
+assert.equal(readStyle('{"size":22}').size, 22);
+assert.equal(frameWidth(4, 360, 180), 240);
+assert.equal(frameHeight(3, 320, 300), 180);
+assert.equal(frameHeight(5, 240, 300), 240);
+assert.equal(frameWidth(0, 360, 180), 360);
+console.log('PASS SRT/VTT, dual tracks, seek, offset, online fixtures, stale requests, style and aspect ratios');

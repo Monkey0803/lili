@@ -1,0 +1,13 @@
+12-18 11:38:44.914  8443  8443 I A03D00/com.monkey0803.lili/JSAPP: Lili accounts restored count=0 active=false
+12-18 11:38:45.113  8443  8443 I A03D00/com.monkey0803.lili/JSAPP: Lili feed section=0 rid=0 mode=0 page=1 fresh=1 added=20 total=20 more=true fallback=false
+12-18 11:38:52.073  8443  8443 I A03D00/com.monkey0803.lili/JSAPP: Lili feed section=4 rid=0 mode=0 page=1 fresh=1 added=18 total=18 more=true fallback=false
+12-18 11:38:53.363  8443  8443 I A03D00/com.monkey0803.lili/JSAPP: Lili detail BV1uZmoz2EKQ cid=44523063872
+12-18 11:38:54.403  8443  8443 I A03D00/com.monkey0803.lili/JSAPP: Lili frame DASH 852x480
+12-18 11:38:57.978  8443  8443 I A03D00/com.monkey0803.lili/JSAPP: Lili comments count=19 newest=false
+12-18 11:39:03.514  8443  8443 I A03D00/com.monkey0803.lili/JSAPP: Lili replies count=7
+12-18 11:39:10.632  8443  8443 I A03D00/com.monkey0803.lili/JSAPP: Lili comments count=20 newest=true
+12-18 11:39:33.174  8443  8443 I A03D00/com.monkey0803.lili/JSAPP: Lili comments count=34 newest=true
+12-18 11:42:50.470 12874 12874 I A03D00/com.monkey0803.lili/JSAPP: Lili accounts restored count=0 active=false
+12-18 11:42:56.268 12874 12874 I A03D00/com.monkey0803.lili/JSAPP: Lili detail BV1uZmoz2EKQ cid=44523063872
+12-18 11:42:57.022 12874 12874 I A03D00/com.monkey0803.lili/JSAPP: Lili frame DASH 852x480
+12-18 11:43:04.854 12874 12874 I A03D00/com.monkey0803.lili/JSAPP: Lili comments count=19 newest=false

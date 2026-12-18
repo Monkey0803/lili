@@ -1,0 +1,78 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { stripTypeScriptTypes } from 'node:module';
+import { runInNewContext } from 'node:vm';
+import { setImmediate as settle } from 'node:timers/promises';
+
+const read = name => readFileSync(new URL('../../entry/src/main/ets/' + name + '.ets', import.meta.url), 'utf8')
+  .replace(/^import .*$/gm, '').replace(/^export /gm, '').replace(/^@Observed$/gm, '');
+const storage = new Map();
+const requests = [];
+const env = {
+  preferences: { getPreferencesSync: () => ({
+    getSync: (k, d) => storage.get(k) ?? d,
+    putSync: (k, v) => storage.set(k, v),
+    deleteSync: k => storage.delete(k),
+    flush: async () => {}
+  }) },
+  count: String, clearTimeout, setTimeout,
+  call: path => new Promise(resolve => requests.push({ path, resolve }))
+};
+const files = ['personal/Recent', 'search/Query', 'search/Discovery', 'search/Lookup'];
+const { Recent, Discovery, Query, Hit, TYPES } = runInNewContext(stripTypeScriptTypes(files.map(read).join('\n')) +
+  '\n({ Recent, Discovery, Query, Hit, TYPES })', env);
+const db = new Recent();
+db.init({});
+const d = new Discovery();
+d.bind(db, '');
+d.remember('   ');
+d.remember(' Rust ');
+d.remember('rust');
+assert.equal(d.history.length, 1);
+d.bind(db, '100');
+for (let i = 0; i < 24; i++) d.remember('test' + i);
+assert.equal(d.history.length, 20);
+assert.equal(d.history[0], 'test23');
+d.remove('test23');
+assert.equal(db.terms('100').length, 19);
+d.bind(db, '101');
+assert.equal(d.history.length, 0);
+d.remember('hidden');
+db.clear('101');
+assert.equal(db.terms('101').length, 0);
+d.bind(db, '100');
+d.remove('');
+assert.equal(db.terms('100').length, 0);
+assert.equal(db.terms('')[0], 'rust');
+d.input('');
+requests[0].resolve({ top_list: [{keyword:'A'}], list:[{keyword:'A'}, {show_name:'B'}] });
+await settle();
+assert.equal(d.hot.join(','), 'A,B');
+d.input('a');
+d.input('ab');
+await new Promise(resolve => setTimeout(resolve, 310));
+assert.equal(requests.length, 2);
+assert.match(requests[1].path, /term=ab&/);
+d.input('abc');
+await new Promise(resolve => setTimeout(resolve, 310));
+requests[2].resolve({result:{tag:[{term:'new'}]}});
+requests[1].resolve({result:{tag:[{term:'old'}]}});
+await settle();
+assert.equal(d.hints.join(), 'new');
+d.close();
+assert.equal(d.hints.length + d.hot.length, 0);
+const path = new Query(0, 2, 3, 5).path('A+B & 中文', 2);
+assert.equal(new URLSearchParams(path.split('?')[1]).get('keyword'), 'A+B & 中文');
+assert.match(path, /page=2&order=pubdate&duration=3&tids=36/);
+assert.match(new Query(1, 2, 1).path('x', 1), /order=fans&order_sort=1&user_type=1/);
+assert.equal(TYPES.join(','), '视频,用户,专栏,番剧,影视');
+const categories = ['video', 'bili_user', 'article', 'media_bangumi', 'media_ft'];
+categories.forEach((name, index) => {
+  assert.equal(new URLSearchParams(new Query(index).path('x', 1).split('?')[1]).get('search_type'), name);
+});
+assert.match(new Query(2, 3).path('x', 1), /order=attention/);
+assert.equal(new Hit({ id: 234 }, 2).link, 'https://www.bilibili.com/read/cv234');
+assert.doesNotMatch(new Query(3, 1, 3, 2).path('x', 1), /order|duration|tids/);
+assert.equal(new Hit({ mid: 77, uname: '<em>Rust</em>' }, 1).title, 'Rust');
+for (const kind of [3, 4]) { assert.equal(new Hit({ season_id: 123 }, kind).season, true); }
+console.log('PASS history isolation, removal, limit, debounce, stale responses, encoding, filters, category links');

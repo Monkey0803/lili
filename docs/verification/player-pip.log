@@ -1,0 +1,21 @@
+12-18 12:44:31.918 12265 12265 I A03D00/com.monkey0803.lili/JSAPP: Lili pip state=1
+12-18 12:44:31.939 12265 12265 I A03D00/com.monkey0803.lili/JSAPP: Lili pip state=2
+12-18 12:44:37.357 12265 12265 I A03D00/com.monkey0803.lili/JSAPP: Lili visible=false background=false pip=true
+12-18 12:45:30.261 12265 12265 I A03D00/com.monkey0803.lili/JSAPP: Lili sleep timer stopped ms=71351
+12-18 12:45:30.317 12265 12265 I A03D00/com.monkey0803.lili/JSAPP: Lili MP4 state=paused ms=71453
+12-18 12:45:30.371 12265 12265 I A03D00/com.monkey0803.lili/JSAPP: Lili pip state=3
+12-18 12:45:30.606 12265 12265 I A03D00/com.monkey0803.lili/JSAPP: Lili pip state=4
+12-18 12:49:09.199 16955 16955 I A03D00/com.monkey0803.lili/JSAPP: Lili visible=true background=true pip=false
+12-18 12:49:10.325 16955 16955 I A03D00/com.monkey0803.lili/JSAPP: Lili MP4 state=playing ms=82110
+12-18 12:49:10.331 16955 16955 I A03D00/com.monkey0803.lili/JSAPP: Lili background started 6
+12-18 12:49:10.674 16955 16955 I A03D00/com.monkey0803.lili/JSAPP: Lili visible=true background=false pip=false
+12-18 12:49:10.679 16955 16955 I A03D00/com.monkey0803.lili/JSAPP: Lili background stopped 6
+12-18 12:49:10.884 16955 16955 I A03D00/com.monkey0803.lili/JSAPP: Lili pip state=1
+12-18 12:49:10.905 16955 16955 I A03D00/com.monkey0803.lili/JSAPP: Lili pip state=2
+12-18 12:49:15.054 16955 16955 I A03D00/com.monkey0803.lili/JSAPP: Lili visible=false background=false pip=true
+12-18 12:49:32.107 16955 16955 I A03D00/com.monkey0803.lili/JSAPP: Lili media command play=false
+12-18 12:49:32.197 16955 16955 I A03D00/com.monkey0803.lili/JSAPP: Lili MP4 state=paused ms=104129
+12-18 12:49:37.611 16955 16955 I A03D00/com.monkey0803.lili/JSAPP: Lili pip state=5
+12-18 12:49:37.708 16955 16955 I A03D00/com.monkey0803.lili/JSAPP: Lili visible=true background=false pip=true
+12-18 12:49:38.091 16955 16955 I A03D00/com.monkey0803.lili/JSAPP: Lili pip state=3
+12-18 12:49:38.391 16955 16955 I A03D00/com.monkey0803.lili/JSAPP: Lili pip state=4
