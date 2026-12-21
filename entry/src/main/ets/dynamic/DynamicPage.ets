@@ -20,7 +20,6 @@ export struct DynamicPage {
   @State list: TimelineList = new TimelineList();
   @State submissions: TimelineList = new TimelineList();
   @State compact: boolean = false;
-  @State viewport: number = 0;
   @State progress: number = 0;
   private headerHeight: number = 0;
   private uploads: Scroller = new Scroller();
@@ -186,39 +185,40 @@ export struct DynamicPage {
               this.headerHeight = Number(size.height);
               this.updateHeader();
             })
-          Stack({ alignContent: Alignment.BottomStart }) {
-            Row() {
-              this.tab('视频投稿', 0)
-              this.tab('动态', 1)
-            }
-            Row() {
-              Row().height($r('app.float.hui_indicator_height')).width($r('app.float.hui_size_26'))
-                .backgroundColor(this.ui.accent).borderRadius($r('app.float.hui_radius_indicator'))
-            }.width($r('app.float.creator_tab_width')).justifyContent(FlexAlign.Center)
-              .hitTestBehavior(HitTestMode.None)
-              .translate({ x: huiExtent(this.getUIContext(), $r('app.float.creator_tab_width')) * this.progress })
-          }.width('100%').height($r('app.float.creator_tab_height')).backgroundColor($r('app.color.surface'))
-          Swiper(this.swiper) {
-            CreatorUploads({ list: this.submissions, scroller: this.uploads, active: this.model.videos,
-              clearance: this.clearance, play: this.play, more: () => {
-                if (this.model.videos) { this.model.load(!!this.submissions.next); }
-              } })
-            this.feed()
-          }.width('100%')
-            .height(Math.max(1, this.viewport - huiExtent(this.getUIContext(), $r('app.float.creator_tab_height'))))
-            .backgroundColor($r('app.color.surface'))
-            .index(this.model.videos ? 0 : 1).loop(false).indicator(false).cachedCount(1)
-            .onContentDidScroll((_selected: number, index: number, position: number) => {
-              this.progress = Math.max(0, Math.min(1, index - position));
-            })
-            .onChange((index: number) => {
-              this.model.switchTab(index === 0);
-              this.progress = index;
-            })
+          // Size the tabs and pager together so rotation keeps the header collapsed.
+          Column() {
+            Stack({ alignContent: Alignment.BottomStart }) {
+              Row() {
+                this.tab('视频投稿', 0)
+                this.tab('动态', 1)
+              }
+              Row() {
+                Row().height($r('app.float.hui_indicator_height')).width($r('app.float.hui_size_26'))
+                  .backgroundColor(this.ui.accent).borderRadius($r('app.float.hui_radius_indicator'))
+              }.width($r('app.float.creator_tab_width')).justifyContent(FlexAlign.Center)
+                .hitTestBehavior(HitTestMode.None)
+                .translate({ x: huiExtent(this.getUIContext(), $r('app.float.creator_tab_width')) * this.progress })
+            }.width('100%').height($r('app.float.creator_tab_height')).backgroundColor($r('app.color.surface'))
+            Swiper(this.swiper) {
+              CreatorUploads({ list: this.submissions, scroller: this.uploads, active: this.model.videos,
+                clearance: this.clearance, play: this.play, more: () => {
+                  if (this.model.videos) { this.model.load(!!this.submissions.next); }
+                } })
+              this.feed()
+            }.width('100%').layoutWeight(1)
+              .backgroundColor($r('app.color.surface'))
+              .index(this.model.videos ? 0 : 1).loop(false).indicator(false).cachedCount(1)
+              .onContentDidScroll((_selected: number, index: number, position: number) => {
+                this.progress = Math.max(0, Math.min(1, index - position));
+              })
+              .onChange((index: number) => {
+                this.model.switchTab(index === 0);
+                this.progress = index;
+              })
+          }.width('100%').height('100%')
         }.width('100%')
       }.width('100%').layoutWeight(1).scrollBar(BarState.Off)
         .edgeEffect(EdgeEffect.Spring, SHORT_SCROLL)
-        .onSizeChange((_old: SizeOptions, size: SizeOptions) => { this.viewport = Number(size.height); })
         .onDidScroll(() => this.updateHeader())
     }.width('100%').height('100%').padding({ top: Math.max(0, this.topInset - TITLE_HEIGHT) })
       .linearGradient({ angle: 160, colors: [[this.ui.tint, 0], [$r('app.color.surface'), 0.54]] })

@@ -6,6 +6,7 @@ import { TimelineList } from './Timeline';
 export struct TimelineFooter {
   @Consume ui: HuiTheme;
   @ObjectLink list: TimelineList;
+  @Prop emptyMessage: string = '暂无内容';
   @Prop detail: boolean = false;
   retry: () => void = () => {};
 
@@ -16,7 +17,7 @@ export struct TimelineFooter {
       } else if (this.list.error) {
         RetryAction({ message: this.list.error, run: this.retry })
       } else if (!this.detail && !this.list.next) {
-        HuiEmptyState({ message: this.list.rows.length ? '已到末尾' : '暂无内容' }).height($r('app.float.hui_control_small'))
+        HuiEmptyState({ message: this.list.rows.length ? '已到末尾' : this.emptyMessage }).height($r('app.float.hui_control_small'))
       }
     }.width('100%').justifyContent(FlexAlign.Center)
   }

@@ -68,7 +68,10 @@ export struct CreatorUploads {
         ForEach(this.list.rows, (v: Post) => {
           GridItem() { this.tile(v) }
         }, (v: Post) => v.id)
-        GridItem() { TimelineFooter({ list: this.list, retry: this.more }) }.columnStart(0).columnEnd(this.columns - 1)
+        GridItem() {
+          TimelineFooter({ list: this.list, retry: this.more,
+            emptyMessage: this.list.partial ? '未找到匹配的投稿' : '暂无投稿' })
+        }.columnStart(0).columnEnd(this.columns - 1)
       }.width('100%').layoutWeight(1).columnsTemplate('1fr '.repeat(this.columns).trim())
         .rowsGap($r('app.float.hui_space_l')).columnsGap($r('app.float.hui_space_m'))
         .scrollBar(BarState.Off).contentEndOffset(this.clearance)
