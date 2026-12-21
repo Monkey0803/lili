@@ -61,8 +61,13 @@ export struct WatchPage {
   @Link @Watch('modeChanged') fullscreen: boolean;
   page: NavigationPage = new NavigationPage();
   @Link @Watch('panelChanged') panel: string;
+  // Keep the outgoing card's content mounted until HuiSheet finishes sliding out.
+  @State sheetKind: string = '';
   panelChanged(): void {
-    if (this.panel) { this.cancelGesture(); } else { this.reveal(); }
+    if (this.panel) {
+      this.sheetKind = this.panel;
+      this.cancelGesture();
+    } else { this.reveal(); }
   }
   savePosition: (cid: number, ms: number) => void = () => {};
   @State player: Playback = new Playback();
@@ -103,6 +108,7 @@ export struct WatchPage {
   private resumeEnabled: boolean = true;
 
   aboutToAppear(): void {
+    this.sheetKind = this.panel;
     this.player.preferred = this.recent.option(this.uid, 'codec', [0, 1, 2, 3], 0);
     this.player.defaults(this.recent.option(this.uid, 'quality', QUALITIES, 0), this.recent.option(this.uid, 'rate', RATES, 1));
     this.showDanmaku = this.recent.setting(this.uid, 'showDm', true);
@@ -599,15 +605,15 @@ export struct WatchPage {
   @Builder
   picker() {
     Column() {
-      HuiSheetHeader({ theme: this.ui, title: this.panel === '视频合集' ? this.video.collectionTitle :
-        this.panel === '选集' ? '选集 · ' + this.video.parts.length : this.panel,
+      HuiSheetHeader({ theme: this.ui, title: this.sheetKind === '视频合集' ? this.video.collectionTitle :
+        this.sheetKind === '选集' ? '选集 · ' + this.video.parts.length : this.sheetKind,
         close: () => { this.panel = ''; this.reveal(); } })
       List({ initialIndex: this.initialRow() }) {
-        if (this.panel === '倍速') {
+        if (this.sheetKind === '倍速') {
           ForEach(RATES, (rate: number) => {
             ListItem() { this.choice(rate + '×', this.player.rate === rate, () => this.player.setRate(rate)) }
           })
-        } else if (this.panel === '视频章节') {
+        } else if (this.sheetKind === '视频章节') {
           ForEach(this.points, (p: Point) => {
             ListItem() {
               this.choice(timeLabel(p.from) + '   ' + p.content,
@@ -618,7 +624,7 @@ export struct WatchPage {
                 })
             }
           }, (p: Point) => String(p.from))
-        } else if (this.panel === '视频合集') {
+        } else if (this.sheetKind === '视频合集') {
           ForEach(this.video.collection, (item: CollectionItem, i: number) => {
             ListItem() {
               Column() {
@@ -631,7 +637,7 @@ export struct WatchPage {
               }.alignItems(HorizontalAlign.Start)
             }
           }, (item: CollectionItem) => item.bvid + ':' + item.cid)
-        } else if (this.panel === '选集') {
+        } else if (this.sheetKind === '选集') {
           ForEach(this.video.parts, (item: Part, index: number) => {
             ListItem() {
               this.choice((item.epId ? '' : 'P' + item.page + '   ') + item.part + '   ·   ' + timeLabel(item.duration), index === this.part, () => {
@@ -842,19 +848,20 @@ export struct WatchPage {
       }
       HuiSheet({ theme: this.ui, keyboardMode: SheetKeyboardAvoidMode.TRANSLATE_AND_RESIZE,
         visible: !!this.panel && this.panel !== '评论图片', side: this.fullscreen, sideWidth: PANEL_WIDTH,
+        floatingSide: true, sideInsets: this.insets,
         initialSize: this.panelHeight(), showClose: false, locked: this.panelLocked(),
         onDismiss: () => { this.panel = ''; } }) {
         Column() {
-          if (this.panel === '倍速' || this.panel === '视频合集' || this.panel === '视频章节' || this.panel === '画质' || this.panel === '选集') {
+          if (this.sheetKind === '倍速' || this.sheetKind === '视频合集' || this.sheetKind === '视频章节' || this.sheetKind === '画质' || this.sheetKind === '选集') {
             this.picker()
-          } else if (this.panel === '字幕与画面') {
+          } else if (this.sheetKind === '字幕与画面') {
             CaptionSheet({ captions: this.captions, look: this.look,
               panel: this.$panel, ratio: $ratio, apply: () => {
                 clearTimeout(this.captionTimer);
                 this.captionTimer = setTimeout(() => this.saveCaptionStyle(), 250);
               }
             })
-          } else if (this.panel === '播放设置') {
+          } else if (this.sheetKind === '播放设置') {
             PlaySheet({ panel: this.$panel, plan: this.plan, backgroundPlay: $backgroundPlay,
               multiple: this.video.parts.length > 1, choose: (mode: number) => {
                 this.plan.mode = mode;
@@ -866,8 +873,9 @@ export struct WatchPage {
                 else { this.system.enter(this.surface); }
               }
             })
-          } else if (this.panel === '发弹幕' || this.panel === '弹幕设置') {
+          } else if (this.sheetKind === '发弹幕' || this.sheetKind === '弹幕设置') {
             DanmakuSheet({ model: this.dm, composer: this.composer, panel: this.$panel,
+              title: this.sheetKind, inlineSend: this.fullscreen,
               uid: this.uid, login: () => { this.fullscreen = false; this.login(); },
               apply: () => this.updateStyle(),
               reset: () => {
@@ -879,12 +887,10 @@ export struct WatchPage {
                 this.feedback('弹幕已发送');
               }
             })
-          } else if (this.panel && this.panel !== '评论图片') {
+          } else if (this.sheetKind && this.sheetKind !== '评论图片') {
             ActionSheet({ model: this.social, panel: this.$panel, login: this.login })
           }
         }.width('100%').height('100%')
-          .padding(this.fullscreen ? { top: this.insets.top, bottom: this.insets.bottom,
-            left: Math.max(0, this.insets.left - Math.max(0, this.widthVp - PANEL_WIDTH)), right: this.insets.right } : 0)
       }
     }.width('100%').height('100%')
   }

@@ -11,6 +11,8 @@ export struct DanmakuSheet {
   @ObjectLink composer: Composer;
   @Prop uid: string;
   @Link panel: string;
+  @Prop title: string = '弹幕设置';
+  @Prop inlineSend: boolean = false;
   @State keyword: string = '';
   @State warning: string = '';
   apply: () => void = () => {};
@@ -89,9 +91,19 @@ export struct DanmakuSheet {
   }
 
   @Builder
+  sendButton() {
+    IconAction({ glass: false, label: '发送', symbol: $r('sys.symbol.paperplane_fill'), busy: this.composer.busy,
+      disabled: !this.composer.draft.trim(), run: () => this.send() })
+  }
+
+  @Builder
   compose() {
-    HuiTextInput({ theme: this.ui, text: this.composer.draft, placeholder: '在 ' + timeLabel(this.composer.at / 1000) + ' 发送弹幕',
-      limit: 100, disabled: this.composer.busy, onChange: (s: string) => { this.composer.draft = s; this.composer.error = ''; } })
+    Row({ space: $r('app.float.hui_space_s') }) {
+      HuiTextInput({ theme: this.ui, text: this.composer.draft, placeholder: '在 ' + timeLabel(this.composer.at / 1000) + ' 发送弹幕',
+        limit: 100, disabled: this.composer.busy, onChange: (s: string) => { this.composer.draft = s; this.composer.error = ''; } })
+        .layoutWeight(1)
+      if (this.inlineSend && this.uid) { this.sendButton() }
+    }.width('100%').enabled(!this.composer.busy)
     Text(this.composer.draft || '弹幕预览').fontColor(this.model.color).fontSize(this.model.small ? 14 : 18)
       .fontWeight(FontWeight.Bold).backgroundColor($r('app.color.hui_overlay_danmaku_preview')).height($r('app.float.hui_tap_target_size')).width('100%').borderRadius($r('app.float.hui_radius_media'))
       .maxLines(1).padding({ left: $r('app.float.hui_space_m'), right: $r('app.float.hui_space_m') }).textOverflow({ overflow: TextOverflow.Ellipsis })
@@ -110,8 +122,7 @@ export struct DanmakuSheet {
       Blank()
       Text(timeLabel(this.composer.at / 1000)).fontColor($r('app.color.secondary')).fontSize($r('app.float.hui_font_size_caption'))
       if (this.uid) {
-        IconAction({ glass: false, label: '发送', symbol: $r('sys.symbol.paperplane_fill'), busy: this.composer.busy,
-              disabled: !this.composer.draft.trim(), run: () => this.send() })
+        if (!this.inlineSend) { this.sendButton() }
       } else {
         HuiButton({ theme: this.ui, label: '去登录',
           compact: true, onTap: () => { this.panel = ''; this.login(); } })
@@ -125,11 +136,11 @@ export struct DanmakuSheet {
 
   build() {
     Column() {
-      HuiSheetHeader({ theme: this.ui, title: this.panel, locked: this.composer.busy,
+      HuiSheetHeader({ theme: this.ui, title: this.title, locked: this.composer.busy,
         close: () => { this.panel = ''; } })
       Scroll() {
         Column({ space: $r('app.float.hui_space_compact') }) {
-          if (this.panel === '发弹幕') { this.compose() }
+          if (this.title === '发弹幕') { this.compose() }
           else { this.settings() }
         }.width('100%').padding({ bottom: $r('app.float.hui_space_m') })
       }.layoutWeight(1).width('100%').align(Alignment.Top)
