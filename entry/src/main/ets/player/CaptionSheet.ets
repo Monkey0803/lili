@@ -12,6 +12,7 @@ export struct CaptionSheet {
   @ObjectLink captions: Captions;
   @ObjectLink look: CaptionStyle;
   @Prop defaultsOnly: boolean = false;
+  back: () => void = () => {};
   @Link panel: string;
   @Link ratio: number;
   @State warning: string = '';
@@ -116,9 +117,10 @@ export struct CaptionSheet {
   build() {
     Column() {
       HuiSheetHeader({ theme: this.ui, title: this.defaultsOnly ? '字幕样式' : '字幕与画面',
-        close: () => { this.panel = ''; } }) {
+        showBack: !this.defaultsOnly, back: this.back, close: () => { this.panel = ''; } }) {
         if (!this.defaultsOnly) {
-          HuiButton({ theme: this.ui, compact: true, label: '导入字幕', variant: AppButtonVariant.TEXT,
+          HuiButton({ theme: this.ui, compact: true, label: '导入', accessibilityLabel: '导入字幕',
+            variant: AppButtonVariant.TEXT,
             showIcon: true, icon: $r('sys.symbol.plus'), disabled: this.picking, onTap: () => this.pick() })
         }
       }

@@ -59,6 +59,9 @@ export struct PlaySheet {
           Divider().color($r('app.color.subtle'))
           this.preference(false)
           this.preference(true)
+          HuiSettingRow({ title: '字幕与画面', clickable: true, onAction: () => { this.panel = '字幕与画面'; } }) {
+            SymbolGlyph($r('sys.symbol.chevron_right')).fontSize($r('app.float.hui_icon_14')).fontColor([$r('app.color.secondary')])
+          }
         }.width('100%').alignItems(HorizontalAlign.Start).padding({ bottom: $r('app.float.hui_space_m') })
       }.scrollBar(BarState.Off).layoutWeight(1).align(Alignment.Top)
         .edgeEffect(EdgeEffect.Spring, SHORT_SCROLL)

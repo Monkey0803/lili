@@ -258,11 +258,18 @@ struct Index {
     this.pendingPlayerId = player?.target && !player.video ? player.id : -1;
   }
 
+  private backFromCaptions(): boolean {
+    if (this.panel !== '字幕与画面') { return false; }
+    this.panel = '播放设置';
+    return true;
+  }
+
   onBackPress(): boolean {
     const name = this.route();
     if (name === 'accounts') { this.closeAccounts(); return true; }
     if (this.panel) {
-      if (name !== 'player' || !this.currentPage().blocksDismiss?.()) { this.panel = ''; }
+      if (name === 'player' && (this.currentPage().blocksDismiss?.() || this.backFromCaptions())) { return true; }
+      this.panel = '';
       return true;
     }
     if (this.fullscreen) {
@@ -906,8 +913,6 @@ struct Index {
     } else if (name === 'player' && this.pendingPlayerId !== page.id && page.video) {
       Row({ space: $r('app.float.hui_space_dense') }) {
         Blank()
-        Text('字幕与画面').fontColor(this.ui.accent).fontSize($r('app.float.hui_font_size_compact')).height($r('app.float.hui_tap_target_size'))
-          .onClick(() => { this.panel = '字幕与画面'; })
         IconAction({ compact: true, label: '播放设置', symbol: $r('sys.symbol.gearshape'), run: () => { this.panel = '播放设置'; } })
       }.height(TITLE_HEIGHT).width('100%').padding({ right: $r('app.float.hui_space_l') }).hitTestBehavior(HitTestMode.Transparent)
     } else if (name === 'inbox' && page.inbox) {
@@ -987,7 +992,8 @@ struct Index {
           if (this.playerId === page.id && this.pendingPlayerId === page.id && page.target) {
             PlayerLoading({ target: page.target, ready: (video: VideoInfo) => this.videoReady(page, video) })
           } else if (this.playerId === page.id && page.video) {
-            WatchPage({ clearance: this.pageClearance(), updates: this.updates, invalidate: () => { this.revision++; },
+            WatchPage({ backFromCaptions: () => this.backFromCaptions(),
+              clearance: this.pageClearance(), updates: this.updates, invalidate: () => { this.revision++; },
               page: page, insets: this.edges, fullscreen: $fullscreen, panel: this.$panel, video: page.video, active: this.active,
               navigate: (target: VideoTarget, fromCid: number, ms: number) => {
                 page.cid = fromCid; page.ms = ms;

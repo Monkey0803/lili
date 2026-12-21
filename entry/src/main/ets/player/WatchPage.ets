@@ -61,6 +61,7 @@ export struct WatchPage {
   @Link @Watch('modeChanged') fullscreen: boolean;
   page: NavigationPage = new NavigationPage();
   @Link @Watch('panelChanged') panel: string;
+  backFromCaptions: () => boolean = () => false;
   // Keep the outgoing card's content mounted until HuiSheet finishes sliding out.
   @State sheetKind: string = '';
   panelChanged(): void {
@@ -848,14 +849,14 @@ export struct WatchPage {
       }
       HuiSheet({ theme: this.ui, keyboardMode: SheetKeyboardAvoidMode.TRANSLATE_AND_RESIZE,
         visible: !!this.panel && this.panel !== '评论图片', side: this.fullscreen, sideWidth: PANEL_WIDTH,
-        floatingSide: true, sideInsets: this.insets,
+        floatingSide: true, sideInsets: this.insets, onBack: this.backFromCaptions,
         initialSize: this.panelHeight(), showClose: false, locked: this.panelLocked(),
         onDismiss: () => { this.panel = ''; } }) {
         Column() {
           if (this.sheetKind === '倍速' || this.sheetKind === '视频合集' || this.sheetKind === '视频章节' || this.sheetKind === '画质' || this.sheetKind === '选集') {
             this.picker()
           } else if (this.sheetKind === '字幕与画面') {
-            CaptionSheet({ captions: this.captions, look: this.look,
+            CaptionSheet({ captions: this.captions, look: this.look, back: this.backFromCaptions,
               panel: this.$panel, ratio: $ratio, apply: () => {
                 clearTimeout(this.captionTimer);
                 this.captionTimer = setTimeout(() => this.saveCaptionStyle(), 250);
