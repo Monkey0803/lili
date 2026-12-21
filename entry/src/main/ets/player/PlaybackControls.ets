@@ -14,11 +14,13 @@ export struct PlaybackControls {
   @Link controlsHeight: number;
   @Prop insets: HuiEdges;
   @Prop title: string;
-  @Prop part: number;
+  @Prop multiple: boolean = false;
+  @Prop previousEnabled: boolean = false;
+  @Prop nextEnabled: boolean = false;
   @Prop total: number;
   @BuilderParam barrageActions: () => void;
   reveal: () => void = () => {};
-  next: () => void = () => {};
+  change: (delta: number) => void = () => {};
 
   @Builder
   action(label: () => string, callback: () => void) {
@@ -29,9 +31,17 @@ export struct PlaybackControls {
   @Builder
   timeBar() {
     Row({ space: $r('app.float.hui_space_xs') }) {
+      if (this.fullscreen && this.multiple) {
+        IconAction({ label: '上一集', symbol: $r('sys.symbol.backward_end_fill'), overVideo: true,
+          disabled: !this.previousEnabled, run: () => { this.reveal(); this.change(-1); } })
+      }
       IconAction({ label: this.player.playing ? '暂停' : '播放', overVideo: true,
         symbol: this.player.playing ? $r('sys.symbol.pause_fill') : $r('sys.symbol.play_fill'),
         run: () => { this.reveal(); this.player.toggle(); } })
+      if (this.fullscreen && this.multiple) {
+        IconAction({ label: '下一集', symbol: $r('sys.symbol.forward_end_fill'), overVideo: true,
+          disabled: !this.nextEnabled, run: () => { this.reveal(); this.change(1); } })
+      }
       HuiVideoSeekBar({ theme: this.ui, preview: this.drag, currentTime: this.player.ready ? this.player.position : 0,
         duration: this.player.duration, config: { selectedColor: this.ui.accent, trackColor: $r('app.color.hui_overlay_track'),
           blockColor: Color.White, immersive: this.ui.immersive, enabled: this.player.ready && this.player.duration > 0 },
@@ -49,7 +59,9 @@ export struct PlaybackControls {
   quickChoices() {
     this.action(() => qualityLabel(this.player.quality), () => { if (this.player.ready) { this.panel = '画质'; } })
     this.action(() => this.player.rate + '×', () => { if (this.player.ready) { this.panel = '倍速'; } })
-    if (this.total > 1) {
+    if (this.fullscreen && this.multiple && this.total <= 1) {
+      this.action(() => '合集', () => { this.panel = '视频合集'; })
+    } else if (this.total > 1) {
       this.action(() => '选集', () => { this.panel = '选集'; })
     }
   }
@@ -78,9 +90,6 @@ export struct PlaybackControls {
         this.timeBar()
         if (this.fullscreen) {
           Row({ space: $r('app.float.hui_space_s') }) {
-            if (this.part + 1 < this.total) {
-              this.action(() => '下一集', () => this.next())
-            }
             Row() { this.barrageActions() }.width('44%').constraintSize({ maxWidth: 360 })
             Blank()
             this.quickChoices()

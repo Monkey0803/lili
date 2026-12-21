@@ -62,7 +62,7 @@ export class SystemPlayer {
       if (this.disposed) { return; }
       this.agent = agent;
       tasks.on('continuousTaskCancel', this.cancelled);
-      this.loadArtwork(cover);
+      if (!this.artVersion) { this.updateArtwork(cover); }
       console.info('Lili session active');
       this.sync(true);
     } catch (e) {
@@ -75,14 +75,18 @@ export class SystemPlayer {
     }
   }
 
-  private async loadArtwork(cover: string): Promise<void> {
+  private artVersion: number = 0;
+  async updateArtwork(cover: string): Promise<void> {
+    const version = ++this.artVersion;
+    this.artwork?.release().catch(() => {});
+    this.artwork = undefined;
     try {
       const bytes = await coverBytes(cover);
       if (this.disposed) { return; }
       const source = image.createImageSource(bytes);
       try {
         const art = await source.createPixelMap();
-        if (this.disposed) { await art.release(); return; }
+        if (this.disposed || version !== this.artVersion) { await art.release(); return; }
         this.artwork = art;
         this.sync(true);
       } finally { await source.release(); }

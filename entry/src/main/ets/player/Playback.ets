@@ -3,7 +3,7 @@ import { media } from '@kit.MediaKit';
 import { HuiVideoSession, HUI_VIDEO_RATES } from 'harmony_ui';
 import { AGENT, REFERER } from '../data/Transport';
 import { LinkMonitor } from './LinkMonitor';
-import { Source, stream, qualityLabel, CODECS } from '../data/Bili';
+import { VideoUnavailable, Source, stream, qualityLabel, CODECS } from '../data/Bili';
 
 export const RATES: number[] = HUI_VIDEO_RATES;
 
@@ -150,6 +150,8 @@ export class Playback {
     this.retryTimer = setTimeout(() => this.retry(), delay);
   }
 
+  unavailable: () => void = () => {};
+
   manualRetry(): void {
     this.lastWasMp4 = false;
     this.retries = 0;
@@ -239,9 +241,19 @@ export class Playback {
     };
     try {
       const pending = this.session.create().catch(() => undefined);
+      let denied = false;
       const source = await (fallback ?? stream(this.bvid, this.cid, dash, this.target, this.epId,
-        excluded ? 1 : this.preferred, excluded).catch(() => undefined));
+        excluded ? 1 : this.preferred, excluded).catch((err: Error) => {
+          denied = err instanceof VideoUnavailable;
+          return undefined;
+        }));
       const player = await pending;
+      if (denied && token === this.version && !this.offline) {
+        this.release();
+        this.error = '视频已失效或无播放权限，点击重试';
+        this.unavailable();
+        return;
+      }
       if (!player || !source || this.version !== token) {
         fail('source');
         return;

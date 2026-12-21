@@ -156,6 +156,12 @@ assert.equal(timers.size, 0);
 console.log('PASS HEVC/AV1 selection, fallback, debounced network changes, resume, pause, sleep and bounded retry');
 
 const flush = () => new Promise(resolve => setImmediate(resolve));
+const api = read('data/Bili');
+const errors = api.slice(api.indexOf('class VideoUnavailable'), api.indexOf('async function json'));
+let resolveDetail;
+const { VideoUnavailable, checkVideoReply } = runInNewContext(stripTypeScriptTypes(errors) +
+  '\n({ VideoUnavailable, checkVideoReply })');
+let sourceFailure;
 const sources = [];
 const engines = [];
 let backupUrl;
@@ -164,7 +170,7 @@ const { Playback: TestPlayer } = runInNewContext(stripTypeScriptTypes(
   session + '\n' + read('player/LinkMonitor') + '\n' + read('player/Playback')) + '\n({Playback})', {
   connection, setTimeout: schedule, setInterval: schedule,
   clearTimeout: id => timers.delete(id), clearInterval: id => timers.delete(id),
-  CODECS: ['auto', 'AVC'], AGENT: '', REFERER: '', qualityLabel: String,
+  VideoUnavailable, CODECS: ['auto', 'AVC'], AGENT: '', REFERER: '', qualityLabel: String,
   Date: { now: () => now },
   audio: { InterruptHint: { INTERRUPT_HINT_PAUSE: 2, INTERRUPT_HINT_STOP: 3, INTERRUPT_HINT_RESUME: 1 },
     InterruptForceType: { INTERRUPT_SHARE: 1 } },
@@ -191,6 +197,7 @@ const { Playback: TestPlayer } = runInNewContext(stripTypeScriptTypes(
   },
   stream: async (bv, cid, dash) => {
     sources.push(dash);
+    if (sourceFailure) throw sourceFailure;
     if (!dash) return backupUrl;
     return { url: 'dash', quality: 32, codec: 1, codecs: [1], choices: [32] };
   }
@@ -419,3 +426,126 @@ assert.match(test.reconnecting, /1\/3/);
 test.stop();
 assert.equal(timers.size, 0);
 console.log('PASS lock-screen suspension does not consume stall timeout, real stalls still recover');
+
+let unavailableCount = 0;
+test.unavailable = () => unavailableCount++;
+sourceFailure = new Error('timeout');
+test.start('BV', 44, 'surface');
+await flush();
+assert.equal(unavailableCount, 0);
+test.stop();
+sourceFailure = new VideoUnavailable('视频不存在');
+test.start('BV', 45, 'surface');
+await flush();
+assert.equal(unavailableCount, 1);
+assert.match(test.error, /无播放权限/);
+test.stop();
+sourceFailure = undefined;
+
+// Run the real page transition methods without ArkUI or an AVPlayer.
+{
+  const watch = read('player/WatchPage');
+  const transitions = watch.slice(watch.indexOf('  private order:'), watch.indexOf('  private selectPart('))
+    .replace(/@State /g, '');
+  const onEnd = watch.slice(watch.indexOf('    this.player.completed ='), watch.indexOf('    this.system.denied ='));
+  const orderContext = runInNewContext(stripTypeScriptTypes(read('player/EpisodeOrder') +
+    '\nclass Watch { bind() { ' + onEnd + ' }\n' + transitions + '\n}') +
+    '\n({Watch, collectionOrder})', {
+      VideoUnavailable, detail: id => resolveDetail(id), Community: class {}, Suggestions: class { dispose() {} }
+    });
+  const { Watch, collectionOrder } = orderContext;
+  assert.throws(() => checkVideoReply(-404, '不存在'), VideoUnavailable);
+  assert.throws(() => checkVideoReply(1, '无权观看'), VideoUnavailable);
+  for (const message of ['网络异常', '请求超时', '服务暂不可用', '没有可播放的轨道']) checkVideoReply(-1, message);
+  const items = [{ bvid: 'A', cid: 11 }, { bvid: 'A', cid: 12 }, { bvid: 'B', cid: 21 }, { bvid: 'C', cid: 31 }];
+  function movie(id) {
+    const cid = { A: 11, B: 21, C: 31 }[id];
+    return { bvid: id, cid, collection: items, parts: id === 'B' ? [{ cid }] : [{ cid }, { cid: cid + 1 }] };
+  }
+  const played = [], notices = [], lookups = [];
+  function makeWatch(id, part, mode) {
+    const w = new Watch();
+    const video = movie(id);
+    Object.assign(w, { video, part, order: collectionOrder(video), player: { ready: true }, page: { id: 42 },
+      system: { canPlay: () => true, updateArtwork() {}, sync() {} }, plan: new PlayPlan(),
+      suggestions: { dispose() {}, load() {} }, fullscreen: true, panelLocked: () => false, record() {},
+      currentCid: () => w.video.parts[w.part].cid, start: () => played.push(w.currentCid()),
+      feedback: msg => notices.push(msg), finishTimer: () => w.cancelSwitch(),
+      initSocial() { w.social = { toast: msg => notices.push(msg), dispose() {} }; } });
+    w.initSocial();
+    w.plan.mode = mode;
+    w.bind();
+    return w;
+  }
+  resolveDetail = async id => { lookups.push(id); return movie(id); };
+  const w = makeWatch('A', 0, 1);
+  assert.deepEqual([...w.order], ['A', 'B', 'C']);
+  assert.equal(w.canStep(-1), false);
+  w.step(1); w.step(1); await flush();
+  assert.deepEqual(played, [12]);
+  assert.equal(lookups.length, 0);
+  w.player.completed(); await flush();
+  assert.equal(w.currentCid(), 21);
+  w.step(-1); await flush();
+  assert.equal(w.currentCid(), 12);
+  assert.equal(w.page.id, 42);
+  assert.equal(w.page.video.bvid, 'A');
+  assert.equal(w.page.ms, 0);
+  w.pickCollection({ bvid: 'C', cid: 32 }); await flush();
+  assert.equal(w.currentCid(), 32);
+  assert.equal(w.canStep(1), false);
+  w.plan.mode = 3;
+  w.step(1); await flush();
+  assert.equal(w.currentCid(), 11);
+  w.step(-1); await flush();
+  assert.equal(w.currentCid(), 32);
+  w.player.completed(); await flush();
+  assert.equal(w.currentCid(), 11);
+  for (const mode of [0, 1, 2, 3]) {
+    const page = makeWatch('B', 0, mode);
+    const before = played.length;
+    page.player.completed(); await flush();
+    assert.deepEqual(played.slice(before), mode === 0 ? [] : [mode === 2 ? 21 : 31]);
+  }
+  const timedPage = makeWatch('B', 0, 1);
+  timedPage.plan.schedule(-1);
+  timedPage.player.completed(); await flush();
+  assert.equal(timedPage.currentCid(), 21);
+  const previewPage = makeWatch('B', 0, 3);
+  previewPage.player.preview = true;
+  previewPage.player.completed(); await flush();
+  assert.equal(previewPage.currentCid(), 21);
+  const skipped = makeWatch('A', 1, 1);
+  resolveDetail = async id => { if (id === 'B') throw new VideoUnavailable(); return movie(id); };
+  skipped.player.completed(); await flush();
+  assert.equal(skipped.currentCid(), 31);
+  assert.match(notices.at(-1), /跳过/);
+  const denied = makeWatch('A', 1, 1);
+  resolveDetail = async id => movie(id);
+  denied.player.completed(); await flush();
+  denied.player.unavailable(); await flush();
+  assert.equal(denied.currentCid(), 31);
+  const offlinePage = makeWatch('A', 1, 1);
+  resolveDetail = async () => { throw new Error('timeout'); };
+  offlinePage.player.completed(); await flush();
+  assert.equal(offlinePage.currentCid(), 12);
+  assert.match(offlinePage.switchError, /重试/);
+  resolveDetail = async id => movie(id);
+  offlinePage.retrySwitch(); await flush();
+  assert.equal(offlinePage.currentCid(), 21);
+  const bounded = makeWatch('A', 1, 3);
+  const attempted = [];
+  resolveDetail = async id => { attempted.push(id); throw new VideoUnavailable(); };
+  bounded.player.completed(); await flush();
+  bounded.player.unavailable(); await flush();
+  assert.deepEqual(attempted, ['B', 'C']);
+  assert.match(notices.at(-1), /没有其他/);
+  let completeRequest;
+  resolveDetail = () => new Promise(resolve => { completeRequest = resolve; });
+  const late = makeWatch('A', 1, 1);
+  late.step(1);
+  late.cancelSwitch();
+  completeRequest(movie('B')); await flush();
+  assert.equal(late.currentCid(), 12);
+  console.log('PASS collection P order, mode boundaries, page reuse, explicit CID, skip limits, retry and cancellation');
+}

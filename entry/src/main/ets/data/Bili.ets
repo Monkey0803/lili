@@ -120,10 +120,21 @@ async function get(path: string, binary: boolean = false): Promise<string | Arra
   return (await requestApi(path, binary)).result as string | ArrayBuffer;
 }
 
+export class VideoUnavailable extends Error {}
+
+function checkVideoReply(code: number, message: string): void {
+  if (code === -404 || /视频已删除|稿件已删除|视频不存在|稿件不存在|无权观看|没有观看权限|视频已失效|视频已下架/.test(message)) {
+    throw new VideoUnavailable(message || '视频不可用');
+  }
+}
+
 async function json<T = Payload>(path: string): Promise<T> {
   const body = await get(path) as string;
   if (!body.trim().startsWith('{')) { throw new Error('服务暂不可用，请稍后重试'); }
   const result = JSON.parse(body) as Reply<T>;
+  if (result.code !== 0 && (path.startsWith('web-interface/view?') || path.startsWith('player/playurl?'))) {
+    checkVideoReply(result.code, result.message);
+  }
   if (result.code !== 0 || !result.data) { throw new Error('接口返回 ' + result.code + ' ' + result.message); }
   return result.data;
 }
@@ -271,7 +282,7 @@ export function selectVideo(tracks: Representation[], target: number, preferred:
 }
 interface Dash { video: Representation[] }
 interface DashData { dash: Dash; is_preview?: number }
-interface DashReply { data: DashData }
+interface DashReply { code?: number; message?: string; data: DashData }
 export interface Source { codec: number; codecs: number[]; preview: boolean; url: string; quality: number; choices: number[] }
 
 export const QUALITIES: number[] = [0, 16, 32, 64, 74, 80, 112, 116, 120];
@@ -299,6 +310,7 @@ export async function stream(bvid: string, cid: number, dash: boolean, target: n
     const response: DashReply = epId ?
       { data: await pgc<DashData>(episode + flags) } :
       JSON.parse(await get(path + flags) as string) as DashReply;
+    if (!epId && response.code) { checkVideoReply(response.code, response.message ?? ''); }
     const selected = selectVideo(response.data.dash.video, target, preferred, core.supportsVideo, excluded);
     response.data.dash.video = [selected.track];
     const bytes = new util.TextEncoder().encodeInto(JSON.stringify(response));

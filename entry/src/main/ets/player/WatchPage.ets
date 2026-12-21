@@ -1,3 +1,4 @@
+import { EpisodeWalk, collectionOrder, hasNeighbor } from './EpisodeOrder';
 import { EDITOR_SHEET_HEIGHT, SHORT_SCROLL } from '../ui/ScrollNavigation';
 import { PlaybackControls } from './PlaybackControls';
 import { Updates } from '../series/Updates';
@@ -24,7 +25,7 @@ import { ActionSheet } from '../social/ActionSheet';
 import { Recommendations } from './Recommendations';
 import { chapters, Point, publicLink, Suggestions } from './VideoDetails';
 import { copyLink, shareLink } from './ShareVideo';
-import { CollectionItem, VideoInfo, Part, count, timeLabel, qualityLabel, QUALITIES, CODECS } from '../data/Bili';
+import { detail, VideoUnavailable, CollectionItem, VideoInfo, Part, count, timeLabel, qualityLabel, QUALITIES, CODECS } from '../data/Bili';
 import { Playback, RATES } from './Playback';
 import { DanmakuSheet } from './DanmakuSheet';
 import { Composer, DanmakuStyle, styleFrom, resetDisplay } from './Danmaku';
@@ -132,39 +133,43 @@ export struct WatchPage {
       this.setLock(false);
       return true;
     };
-    this.social.sheet = (name: string) => { this.panel = name; };
-    this.social.toast = (message: string) => {
-      Toast.showIn(this.getUIContext(), message);
-    };
-    if (!this.video.parts[0]?.epId) { this.social.init(this.video, this.uid); }
+    this.order = collectionOrder(this.video);
+    this.initSocial();
     this.displayWindow.attach(this.getUIContext());
     this.skip = this.recent.setting(this.uid, 'skip', false);
     this.plan.mode = this.recent.playbackMode(this.uid, !!this.video.seasonId);
-    if (this.video.parts.length <= 1 && this.plan.mode !== 2) { this.plan.mode = 0; }
+    if (!this.multiple() && this.plan.mode !== 2) { this.plan.mode = 0; }
     this.player.paused = () => this.record();
     this.player.completed = () => {
       this.record(true);
-      const timed = this.plan.endAfter;
-      const next = this.plan.after(this.part, this.video.parts.length, this.player.preview);
-      if (timed) { this.finishTimer(); }
-      else if (!this.panelLocked() && this.system.canPlay() && next >= 0) {
+      if (this.plan.endAfter || this.plan.expired()) {
+        this.plan.schedule(0);
+        this.finishTimer();
+        return;
+      }
+      // Only the current video's parts are loaded. Count one more slot if another video follows.
+      const following = this.order.indexOf(this.video.bvid) + 1 < this.order.length;
+      const count = Math.max(1, this.video.parts.length) + (following ? 1 : 0);
+      const next = this.plan.after(this.part, count, this.player.preview);
+      if (!this.panelLocked() && this.system.canPlay() && next >= 0 && !this.changing) {
         this.panel = '';
-        this.part = next;
-        this.start();
+        if (this.plan.mode === 2) { this.start(); }
+        else { this.step(1, true); }
       } else { this.system.sync(true); }
     };
-    this.system.change = (delta: number) => {
-      const target = this.part + delta;
-      if (target < 0 || target >= this.video.parts.length || !this.system.canPlay()) { return; }
-      this.record();
-      this.part = target;
-      this.start();
+    this.player.unavailable = () => {
+      const walk = this.automatic;
+      if (!walk || this.plan.mode === 0 || this.plan.mode === 2) { return; }
+      this.social.toast('已跳过失效或无权限的视频');
+      this.advance(walk, true, () => this.step(1, true));
     };
+    this.system.change = (delta: number) => this.step(delta);
     this.system.denied = () => {
       this.backgroundPlay = false;
       this.feedback('后台播放不可用');
     };
     this.player.changed = (force: boolean) => {
+      if (this.player.ready || this.player.reconnecting) { this.automatic = undefined; }
       if (this.wasPlaying !== this.player.playing) {
         this.wasPlaying = this.player.playing;
         if (this.controls || !this.wasPlaying) { this.reveal(); }
@@ -173,7 +178,7 @@ export struct WatchPage {
     };
     const host = this.getUIContext().getHostContext() as common.UIAbilityContext;
     this.system.miniChanged = (active: boolean) => { this.cancelGesture(); this.mini = active; };
-    this.system.attach(host, this.video.parts.length > 1, this.video.pic);
+    this.system.attach(host, this.multiple(), this.video.pic);
     this.sleepTimer = setInterval(() => {
       if (this.plan.expired()) { this.finishTimer(); }
       if (!this.active && this.skip && this.player.playing && !this.player.preview) { this.skipCredits(); }
@@ -205,6 +210,7 @@ export struct WatchPage {
   }
 
   aboutToDisappear(): void {
+    this.cancelSwitch();
     this.page.unlockPlayer = undefined;
     this.page.blocksDismiss = () => false;
     if (this.player.ready) { this.savePosition(this.currentCid(), this.player.position); }
@@ -235,6 +241,7 @@ export struct WatchPage {
   allowBackground(): void { this.system.allow(this.backgroundPlay); }
 
   private finishTimer(): void {
+    this.cancelSwitch();
     this.record();
     this.player.sleep();
     this.system.closeMini();
@@ -270,12 +277,14 @@ export struct WatchPage {
     if (!this.uid) { this.panel = '登录'; return; }
     if (this.queueBusy || this.queued) { return; }
     this.queueBusy = true;
+    const video = this.video;
     try {
-      await later(this.video.aid, true);
+      await later(video.aid, true);
+      if (this.video !== video) { return; }
       this.queued = true;
       this.social.toast('已加入稍后再看');
     } catch (e) { this.social.toast((e as Error).message); }
-    finally { this.queueBusy = false; }
+    finally { if (this.video === video) { this.queueBusy = false; } }
   }
   modeChanged(): void {
     this.locked = false;
@@ -304,7 +313,114 @@ export struct WatchPage {
     this.recent.saveCaptionStyle(this.uid, JSON.stringify(this.look));
   }
 
+  private initSocial(): void {
+    this.social.sheet = (name: string) => { this.panel = name; };
+    this.social.toast = (message: string) => {
+      Toast.showIn(this.getUIContext(), message);
+    };
+    if (!this.video.parts[0]?.epId) { this.social.init(this.video, this.uid); }
+  }
+
+  private order: string[] = [];
+  private automatic?: EpisodeWalk;
+  private generation: number = 0;
+  @State changing: boolean = false;
+  @State switchError: string = '';
+  private retrySwitch: () => void = () => {};
+
+  private multiple(): boolean {
+    return this.order.length > 1 || this.video.parts.length > 1;
+  }
+
+  private canStep(delta: number): boolean {
+    return !this.changing && (this.player.ready || !!this.player.error) &&
+      hasNeighbor(this.order, this.video, this.part, delta, this.plan.mode === 3);
+  }
+
+  private cancelSwitch(): void {
+    this.generation++;
+    this.automatic = undefined;
+    this.changing = false;
+    this.switchError = '';
+    this.retrySwitch = () => {};
+  }
+
+  private step(delta: number, auto: boolean = false): void {
+    if (!this.canStep(delta)) { return; }
+    const walk = new EpisodeWalk(this.order, this.video, this.part, delta, this.plan.mode === 3, detail);
+    this.advance(walk, auto, () => this.step(delta, auto));
+  }
+
+  private async advance(walk: EpisodeWalk, auto: boolean, retry: () => void): Promise<void> {
+    if (this.changing || this.panelLocked() || !this.system.canPlay()) { return; }
+    this.cancelSwitch();
+    const token = this.generation;
+    this.changing = true;
+    try {
+      while (token === this.generation) {
+        try {
+          const target = await walk.next();
+          if (token !== this.generation || !this.system.canPlay() || this.panelLocked()) { return; }
+          if (this.plan.expired()) { this.finishTimer(); return; }
+          if (!target) { this.system.sync(true); this.feedback('没有其他可播放的视频'); return; }
+          if (!auto) { this.record(); }
+          this.panel = '';
+          if (target.video.bvid !== this.video.bvid) { this.replaceVideo(target.video); }
+          this.part = target.part;
+          this.page.cid = this.currentCid();
+          this.page.ms = 0;
+          this.automatic = auto && this.order.length > 1 ? walk : undefined;
+          this.start();
+          return;
+        } catch (err) {
+          if (token !== this.generation) { return; }
+          if (this.plan.expired()) { this.finishTimer(); return; }
+          if (!this.system.canPlay()) { return; }
+          if (err instanceof VideoUnavailable && auto) {
+            this.social.toast('已跳过失效或无权限的视频');
+            continue;
+          }
+          this.retrySwitch = retry;
+          this.switchError = err instanceof VideoUnavailable ? '视频不可用，点击重试' : '切集失败，点击重试';
+          return;
+        }
+      }
+    } finally {
+      if (token === this.generation) { this.changing = false; }
+    }
+  }
+
+  private pickCollection(item: CollectionItem): void {
+    if (item.bvid === this.video.bvid) {
+      this.visit({ bvid: item.bvid, cid: item.cid });
+      return;
+    }
+    const walk = EpisodeWalk.selection(this.video, item, detail);
+    this.advance(walk, false, () => this.pickCollection(item));
+  }
+
+  private replaceVideo(video: VideoInfo): void {
+    video.collection = this.video.collection;
+    video.collectionTitle = this.video.collectionTitle;
+    this.page.video = video;
+    this.page.target = { bvid: video.bvid, title: video.title, pic: video.pic };
+    this.part = 0;
+    this.video = video;
+    this.system.updateArtwork(video.pic);
+    this.expanded = false;
+    this.queued = false;
+    this.queueBusy = false;
+    this.suggestions.dispose();
+    this.suggestions = new Suggestions();
+    if (!this.fullscreen) { this.suggestions.load(video.bvid); }
+    this.social.dispose();
+    this.social = new Community();
+    this.initSocial();
+  }
+
   private selectPart(index: number): void {
+    if (this.changing) { return; }
+    this.cancelSwitch();
     if (index === this.part || index < 0 || index >= this.video.parts.length) { return; }
     this.record();
     this.part = index;
@@ -477,14 +593,18 @@ export struct WatchPage {
       if (this.mini) {
         HuiButton({ theme: this.ui, label: '画中画播放中 · 返回播放器',
           onTap: () => this.system.closeMini() })
+      } else if (this.changing) {
+        LoadingProgress().width(32).height(32).color(Color.White)
+      } else if (this.switchError && !this.locked) {
+        HuiButton({ theme: this.ui, label: this.switchError, onTap: () => this.retrySwitch() })
       } else if (this.player.error && !this.locked) {
         HuiButton({ theme: this.ui, label: this.player.error,
-          onTap: () => this.player.manualRetry() })
+          onTap: () => { this.cancelSwitch(); this.player.manualRetry(); } })
       } else if (this.player.reconnecting) {
         Text(this.player.reconnecting).fontSize($r('app.float.hui_font_size_compact')).fontColor(Color.White).backgroundColor($r('app.color.hui_overlay_feedback'))
           .padding($r('app.float.hui_space_m')).borderRadius($r('app.float.hui_radius_media'))
       }
-      if (!this.locked && !this.player.playing && this.player.ready && !this.mini && this.controls) {
+      if (!this.changing && !this.switchError && !this.locked && !this.player.playing && this.player.ready && !this.mini && this.controls) {
         IconAction({ label: '播放', symbol: $r('sys.symbol.play_fill'), overVideo: true, run: () => { this.reveal(); this.player.setPlaying(true); } })
           .backgroundColor($r('app.color.hui_overlay_controls')).borderRadius($r('app.float.hui_radius_round_22'))
           .attributeModifier(new HuiSurface(HuiMaterial.glassInteractive(this.ui.immersive, this.ui)))
@@ -506,10 +626,11 @@ export struct WatchPage {
       }
       if (this.controls && !this.locked && !this.mini) {
         PlaybackControls({ player: this.player, fullscreen: $fullscreen, panel: this.$panel, controlsHeight: $controlsHeight,
-          insets: this.insets, drag: $drag, total: this.video.parts.length, part: this.part,
+          insets: this.insets, drag: $drag, total: this.video.parts.length, multiple: this.multiple(),
+          previousEnabled: this.canStep(-1), nextEnabled: this.canStep(1),
           title: this.video.parts.length > 1 ? (this.video.seasonId ? '' : 'P' + (this.part + 1) + '  ') +
             this.video.parts[this.part].part : this.video.title,
-          reveal: () => this.reveal(), next: () => this.selectPart(this.part + 1),
+          reveal: () => this.reveal(), change: (delta: number) => this.step(delta),
           barrageActions: () => { this.danmakuBar() } })
       }
     }.width('100%').height(this.fullscreen ? '100%' : undefined).aspectRatio(this.fullscreen ? undefined : 16 / 9)
@@ -546,9 +667,10 @@ export struct WatchPage {
   private visit(target: VideoTarget): void {
     if (target.bvid === this.video.bvid) {
       const index = this.video.parts.findIndex((p: Part) => p.cid === target.cid);
-      if (index >= 0 && index !== this.part) { this.record(); this.part = index; this.start(); }
+      this.selectPart(index);
       return;
     }
+    this.cancelSwitch();
     this.navigate(target, this.currentCid(), this.player.position);
   }
 
@@ -634,7 +756,7 @@ export struct WatchPage {
                 }
                 this.choice((i + 1) + '   ' + item.title, item.bvid === this.video.bvid &&
                   (!item.cid || item.cid === this.currentCid() || this.video.parts.length <= 1),
-                  () => this.visit({ bvid: item.bvid, cid: item.cid, title: item.title }))
+                  () => this.pickCollection(item))
               }.alignItems(HorizontalAlign.Start)
             }
           }, (item: CollectionItem) => item.bvid + ':' + item.cid)
@@ -867,7 +989,7 @@ export struct WatchPage {
             })
           } else if (this.sheetKind === '播放设置') {
             PlaySheet({ panel: this.$panel, plan: this.plan, backgroundPlay: $backgroundPlay,
-              multiple: this.video.parts.length > 1, choose: (mode: number) => {
+              multiple: this.multiple(), choose: (mode: number) => {
                 this.plan.mode = mode;
                 this.recent.saveMode(this.uid, !!this.video.seasonId, mode);
               },
