@@ -31,12 +31,16 @@ export class Playback {
   notify: (text: string) => void = () => {};
   private ratio: number = 0;
   setRatio(mode: number): void {
-    this.ratio = mode;
-    if (!this.engine || !this.ready) { return; }
-    try {
-      this.engine.videoScaleType = mode === 0 ? media.VideoScaleType.VIDEO_SCALE_TYPE_SCALED_ASPECT :
-        mode === 1 ? media.VideoScaleType.VIDEO_SCALE_TYPE_FIT_CROP : media.VideoScaleType.VIDEO_SCALE_TYPE_FIT;
-    } catch (_) { this.notify('当前设备不支持此画面比例'); }
+    if (canIUse('SystemCapability.Multimedia.Media.Core')) {
+      this.ratio = mode;
+      if (!this.engine || !this.ready) { return; }
+      try {
+        // @SuppressWarnings syscap
+        this.engine.videoScaleType = mode === 0 ? media.VideoScaleType.VIDEO_SCALE_TYPE_SCALED_ASPECT :
+          // @SuppressWarnings syscap
+          mode === 1 ? media.VideoScaleType.VIDEO_SCALE_TYPE_FIT_CROP : media.VideoScaleType.VIDEO_SCALE_TYPE_FIT;
+      } catch (_) { this.notify('当前设备不支持此画面比例'); }
+    }
   }
 
   codec: number = 0;
@@ -339,7 +343,10 @@ export class Playback {
       if (resume >= player.duration) { this.position = 0; }
       this.setRatio(this.ratio);
       player.getTrackDescription().then((tracks: media.MediaDescription[]) => {
-        console.info('Lili tracks ' + tracks.map((t: media.MediaDescription) => String(t[media.MediaDescriptionKey.MD_KEY_CODEC_MIME])).join(','));
+        if (canIUse('SystemCapability.Multimedia.Media.Core')) {
+          // @SuppressWarnings syscap
+          console.info('Lili tracks ' + tracks.map((t: media.MediaDescription) => String(t[media.MediaDescriptionKey.MD_KEY_CODEC_MIME])).join(','));
+        }
       }).catch(() => {});
       if (this.target && this.quality !== this.target) { this.notify('所选画质不可用，已切换至 ' + qualityLabel(this.quality)); }
       if (this.rate !== 1) { this.setRate(this.rate); }
@@ -357,20 +364,26 @@ export class Playback {
   }
 
   private interrupt(event: audio.InterruptEvent): void {
-    const hint = event.hintType;
-    console.info('Lili interrupt hint=' + hint + ' force=' + event.forceType);
-    if (hint === audio.InterruptHint.INTERRUPT_HINT_RESUME) {
-      if (this.resumeOnFocus && this.foreground && !this.sleeping) { this.setPlaying(true); }
-      return;
-    }
-    const temporary = hint === audio.InterruptHint.INTERRUPT_HINT_PAUSE;
-    if (!temporary && hint !== audio.InterruptHint.INTERRUPT_HINT_STOP) { return; }
-    // A forced pause can arrive before or after the AVPlayer state callback.
-    this.resumeOnFocus = temporary && (this.wanted || this.resumeOnFocus);
-    this.wanted = false;
-    if (this.ready) { clearTimeout(this.timeout); }
-    if (event.forceType === audio.InterruptForceType.INTERRUPT_SHARE) {
-      this.session.setPlaying(false).catch(() => console.warn('Lili focus pause failed'));
+    if (canIUse('SystemCapability.Multimedia.Audio.Core')) {
+      const hint = event.hintType;
+      console.info('Lili interrupt hint=' + hint + ' force=' + event.forceType);
+      // @SuppressWarnings syscap
+      if (hint === audio.InterruptHint.INTERRUPT_HINT_RESUME) {
+        if (this.resumeOnFocus && this.foreground && !this.sleeping) { this.setPlaying(true); }
+        return;
+      }
+      // @SuppressWarnings syscap
+      const temporary = hint === audio.InterruptHint.INTERRUPT_HINT_PAUSE;
+      // @SuppressWarnings syscap
+      if (!temporary && hint !== audio.InterruptHint.INTERRUPT_HINT_STOP) { return; }
+      // A forced pause can arrive before or after the AVPlayer state callback.
+      this.resumeOnFocus = temporary && (this.wanted || this.resumeOnFocus);
+      this.wanted = false;
+      if (this.ready) { clearTimeout(this.timeout); }
+      // @SuppressWarnings syscap
+      if (event.forceType === audio.InterruptForceType.INTERRUPT_SHARE) {
+        this.session.setPlaying(false).catch(() => console.warn('Lili focus pause failed'));
+      }
     }
   }
 

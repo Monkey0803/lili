@@ -38,7 +38,15 @@ export struct CommentEditor {
   @State icons: boolean = false;
   @State picking: boolean = false;
   private closed: boolean = false;
-  private controller: TextAreaController = new TextAreaController();
+  private controller: TextAreaController | undefined = this.createController();
+
+  private createController(): TextAreaController | undefined {
+    if (canIUse('SystemCapability.ArkUI.ArkUI.Full')) {
+      // @SuppressWarnings syscap
+      return new TextAreaController();
+    }
+    return undefined;
+  }
   private caret: number = -1;
 
   aboutToDisappear(): void {
@@ -66,7 +74,7 @@ export struct CommentEditor {
     const i = this.caret < 0 ? text.length : Math.min(this.caret, text.length);
     this.model.draft = text.slice(0, i) + icon + text.slice(i);
     this.caret = i + icon.length;
-    this.controller.caretPosition(this.caret);
+    this.controller?.caretPosition(this.caret);
   }
 
   build() {

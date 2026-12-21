@@ -15,19 +15,23 @@ function filename(url: string): string {
 }
 
 export async function signedQuery(fields: Record<string, string>): Promise<string> {
-  const nav = await requestApi('web-interface/nav');
-  const images = (JSON.parse(nav.result as string) as Response).data?.wbi_img;
-  if (!images) { throw new Error('暂时无法获取空间信息'); }
-  const keys = filename(images.img_url) + filename(images.sub_url);
-  const mix = ORDER.map((i: number) => keys.charAt(i)).join('');
-  fields['wts'] = String(Math.floor(Date.now() / 1000));
-  const query = Object.keys(fields).sort().map((key: string) =>
-    key + '=' + encodeURIComponent(fields[key].replace(/[!'()*]/g, ''))).join('&');
-  if (!canIUse('SystemCapability.Security.CryptoFramework')) { throw new Error('当前设备不支持空间请求'); }
-  try {
-    const md = cryptoFramework.createMd('MD5');
-    md.updateSync({ data: new util.TextEncoder().encodeInto(query + mix) });
-    const hash = Array.from(md.digestSync().data).map((n: number) => n.toString(16).padStart(2, '0')).join('');
-    return query + '&w_rid=' + hash;
-  } catch (_) { throw new Error('空间请求处理失败'); }
+  if (canIUse('SystemCapability.Security.CryptoFramework.MessageDigest')) {
+    const nav = await requestApi('web-interface/nav');
+    const images = (JSON.parse(nav.result as string) as Response).data?.wbi_img;
+    if (!images) { throw new Error('暂时无法获取空间信息'); }
+    const keys = filename(images.img_url) + filename(images.sub_url);
+    const mix = ORDER.map((i: number) => keys.charAt(i)).join('');
+    fields['wts'] = String(Math.floor(Date.now() / 1000));
+    const query = Object.keys(fields).sort().map((key: string) =>
+      key + '=' + encodeURIComponent(fields[key].replace(/[!'()*]/g, ''))).join('&');
+    if (!canIUse('SystemCapability.Security.CryptoFramework')) { throw new Error('当前设备不支持空间请求'); }
+    try {
+      // @SuppressWarnings syscap
+      const md = cryptoFramework.createMd('MD5');
+      md.updateSync({ data: new util.TextEncoder().encodeInto(query + mix) });
+      const hash = Array.from(md.digestSync().data).map((n: number) => n.toString(16).padStart(2, '0')).join('');
+      return query + '&w_rid=' + hash;
+    } catch (_) { throw new Error('空间请求处理失败'); }
+  }
+  throw new Error('Required system capability unavailable for signedQuery');
 }

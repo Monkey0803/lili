@@ -78,7 +78,11 @@ export struct SettingsPage {
       await HuiAppearance.select(host, Recent.appearance(host), mode);
       this.colorMode = mode;
     } catch (_) {
-      ui.getPromptAction().showToast({ message: '外观模式未保存，请重试' });
+      try {
+        ui.getPromptAction().showToast({ message: '外观模式未保存，请重试' });
+      } catch (error) {
+        console.warn('SettingsPage.changeMode failed');
+      }
     } finally { this.savingMode = false; }
   }
 

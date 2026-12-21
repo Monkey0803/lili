@@ -13,15 +13,29 @@ const PUBLIC_KEY = 'MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQDLgd2OAkcGVtoE3ThUREbi
   'JNrRuoEUXpabUzGB8QIDAQAB';
 
 async function correspondence(timestamp: number): Promise<string> {
-  const key = await cryptoFramework.createAsyKeyGenerator('RSA1024').convertKey({
-    data: new util.Base64Helper().decodeSync(PUBLIC_KEY)
-  }, null);
-  const cipher = cryptoFramework.createCipher('RSA1024|PKCS1_OAEP|SHA256|MGF1_SHA256');
-  await cipher.init(cryptoFramework.CryptoMode.ENCRYPT_MODE, key.pubKey, null);
-  const encrypted = await cipher.doFinal({ data: new util.TextEncoder().encodeInto('refresh_' + timestamp) });
-  let path = 'correspond/1/';
-  for (const byte of encrypted.data) { path += byte.toString(16).padStart(2, '0'); }
-  return path;
+  if (canIUse('SystemCapability.Security.CryptoFramework.Key.AsymKey')) {
+    if (canIUse('SystemCapability.Security.CryptoFramework.Cipher')) {
+      try {
+        // @SuppressWarnings syscap
+        const key = await cryptoFramework.createAsyKeyGenerator('RSA1024').convertKey({
+          data: new util.Base64Helper().decodeSync(PUBLIC_KEY)
+        }, null);
+        // @SuppressWarnings syscap
+        const cipher = cryptoFramework.createCipher('RSA1024|PKCS1_OAEP|SHA256|MGF1_SHA256');
+        // @SuppressWarnings syscap
+        await cipher.init(cryptoFramework.CryptoMode.ENCRYPT_MODE, key.pubKey, null);
+        // @SuppressWarnings syscap
+        const encrypted = await cipher.doFinal({ data: new util.TextEncoder().encodeInto('refresh_' + timestamp) });
+        let path = 'correspond/1/';
+        for (const byte of encrypted.data) { path += byte.toString(16).padStart(2, '0'); }
+        return path;
+      } catch (error) {
+        console.error('Renewal.correspondence failed');
+        throw error as Error;
+      }
+    }
+  }
+  throw new Error('Required system capability unavailable for correspondence');
 }
 
 // Only confirm with the new cookie after the replacement is verified and durably saved.

@@ -36,9 +36,14 @@ export class Recent implements RankStore {
   }
 
   async saveAutoHide(top: boolean, value: boolean): Promise<void> {
-    if (!this.store) { throw new Error('外观设置不可用'); }
-    this.store.putSync(top ? 'appearance.hideTop' : 'appearance.hideBottom', value);
-    await this.store.flush();
+    try {
+      if (!this.store) { throw new Error('外观设置不可用'); }
+      this.store.putSync(top ? 'appearance.hideTop' : 'appearance.hideBottom', value);
+      await this.store.flush();
+    } catch (error) {
+      console.error('Recent.saveAutoHide failed');
+      throw error as Error;
+    }
   }
 
   blueTheme(): boolean {
@@ -47,9 +52,14 @@ export class Recent implements RankStore {
   }
 
   async saveTheme(blue: boolean): Promise<void> {
-    if (!this.store) { throw new Error('外观设置不可用'); }
-    this.store.putSync('appearance.theme', blue ? 'blue' : 'rose');
-    await this.store.flush();
+    try {
+      if (!this.store) { throw new Error('外观设置不可用'); }
+      this.store.putSync('appearance.theme', blue ? 'blue' : 'rose');
+      await this.store.flush();
+    } catch (error) {
+      console.error('Recent.saveTheme failed');
+      throw error as Error;
+    }
   }
 
   terms(uid: string): string[] {
@@ -67,10 +77,15 @@ export class Recent implements RankStore {
   }
 
   async removeHistory(uid: string, id: string = ''): Promise<void> {
-    if (!this.store) { throw new Error('本机历史不可用'); }
-    const rows = id ? this.read(uid).filter((v: EntryItem) => v.id !== id) : [];
-    this.store.putSync(uid || 'guest', JSON.stringify(rows));
-    await this.store.flush();
+    try {
+      if (!this.store) { throw new Error('本机历史不可用'); }
+      const rows = id ? this.read(uid).filter((v: EntryItem) => v.id !== id) : [];
+      this.store.putSync(uid || 'guest', JSON.stringify(rows));
+      await this.store.flush();
+    } catch (error) {
+      console.error('Recent.removeHistory failed');
+      throw error as Error;
+    }
   }
 
   episodes(uid: string, seasonId: number): EntryItem[] {

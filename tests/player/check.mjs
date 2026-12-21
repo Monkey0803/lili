@@ -95,6 +95,7 @@ const { Playback, LinkMonitor } = runInNewContext(stripTypeScriptTypes(
   session + '\n' + read('player/LinkMonitor') + '\n' + read('player/Playback')) + '\n({Playback, LinkMonitor})', {
   connection, setTimeout: schedule, setInterval: schedule,
   clearTimeout: id => timers.delete(id), clearInterval: id => timers.delete(id),
+  canIUse: () => true,
   media: { PlaybackSpeed: {}, createAVPlayer: async () => undefined },
   stream: async () => undefined
 });
@@ -155,6 +156,7 @@ const { Playback: TestPlayer } = runInNewContext(stripTypeScriptTypes(
   Date: { now: () => now },
   audio: { InterruptHint: { INTERRUPT_HINT_PAUSE: 2, INTERRUPT_HINT_STOP: 3, INTERRUPT_HINT_RESUME: 1 },
     InterruptForceType: { INTERRUPT_SHARE: 1 } },
+  canIUse: () => true,
   media: {
     PlaybackSpeed: { SPEED_FORWARD_1_00_X: 1, SPEED_FORWARD_1_50_X: 6, SPEED_FORWARD_2_00_X: 4 }, SeekMode: { SEEK_CLOSEST: 3 }, VideoScaleType: {},
     createMediaSourceWithUrl: url => url,

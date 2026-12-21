@@ -25,12 +25,17 @@ export class Vault {
   }
 
   async save(name: string, text: string): Promise<void> {
-    const record = alias(name);
-    record.set(asset.Tag.SECRET, new util.TextEncoder().encodeInto(text));
-    record.set(asset.Tag.ACCESSIBILITY, asset.Accessibility.DEVICE_UNLOCKED);
-    record.set(asset.Tag.SYNC_TYPE, asset.SyncType.NEVER);
-    record.set(asset.Tag.CONFLICT_RESOLUTION, asset.ConflictResolution.OVERWRITE);
-    await asset.add(record);
+    try {
+      const record = alias(name);
+      record.set(asset.Tag.SECRET, new util.TextEncoder().encodeInto(text));
+      record.set(asset.Tag.ACCESSIBILITY, asset.Accessibility.DEVICE_UNLOCKED);
+      record.set(asset.Tag.SYNC_TYPE, asset.SyncType.NEVER);
+      record.set(asset.Tag.CONFLICT_RESOLUTION, asset.ConflictResolution.OVERWRITE);
+      await asset.add(record);
+    } catch (error) {
+      console.error('Vault.save failed');
+      throw error as Error;
+    }
   }
 
   async remove(name: string): Promise<void> {
