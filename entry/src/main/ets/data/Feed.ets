@@ -16,6 +16,7 @@ export class VideoSource implements IDataSource {
   private items: VideoInfo[] = [];
   private revision: number = 0;
 
+  get version(): number { return this.revision; }
   totalCount(): number { return this.items.length; }
   getData(index: number): VideoInfo { return this.items[index]; }
   key(item: VideoInfo): string { return this.revision + ':' + item.bvid; }

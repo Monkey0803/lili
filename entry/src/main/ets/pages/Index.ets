@@ -43,6 +43,7 @@ const TAB_GAP: number = 2;
 const TAB_PADDING: number = 4;
 
 interface CatalogOptions { model: Feed; controller: Scroller; home: boolean }
+interface HomePosition { width: number; index: number; top: number; version: number }
 interface CategoryOptions { label: string; selected: boolean; dropdown: boolean; weight: number; pick: () => void }
 interface FeedOptions { model: Feed }
 
@@ -97,6 +98,10 @@ struct Index {
   @State loadingId: string = '';
   private selection: number = 0;
   private scroller: Scroller = new Scroller();
+  private homeWidth: number = 0;
+  private homeFirst: number = 0;
+  private homePosition?: HomePosition;
+  private rootVisible: boolean = true;
 
   // The bars overlay the scroll views. Hiding them must not resize cached tabs.
   private titleInset(): number {
@@ -353,13 +358,44 @@ struct Index {
     }
   }
 
+  private homeItem(index: number): RectResult | undefined {
+    // The controller can detach while a video detail request is in flight.
+    try {
+      return this.scroller.getItemRect(index);
+    } catch (_) {
+      return undefined;
+    }
+  }
+
   private play(info: VideoInfo, cid: number, ms: number): void {
+    if (this.tab === 0 && !this.paths.size()) {
+      const item = this.homeItem(this.homeFirst);
+      this.homePosition = item && item.height > 0 ? { width: this.homeWidth, index: this.homeFirst,
+        top: item.y, version: this.feed.source.version } : undefined;
+    }
     const page = new NavigationPage();
     page.video = info;
     page.ms = ms;
     page.cid = cid;
     this.playerId = page.id;
     this.push('player', page);
+  }
+
+  private restoreHomePosition(): void {
+    const saved = this.homePosition;
+    if (!saved || !this.rootVisible || this.paths.size()) { return; }
+    if (this.tab !== 0 || saved.version !== this.feed.source.version) {
+      this.homePosition = undefined;
+      return;
+    }
+    // The navigation bar can reappear before the window has rotated back.
+    if (this.homeWidth !== saved.width) { return; }
+    this.homePosition = undefined;
+    const item = this.homeItem(saved.index);
+    if (item && (!item.height || Math.abs(item.y - saved.top) > 0.5)) {
+      this.scroller.scrollToIndex(saved.index, false, ScrollAlign.START,
+        { extraOffset: LengthMetrics.vp(this.rootGridInset() - saved.top) });
+    }
   }
 
   private async open(bvid: string, cid: number = 0, progress: number = 0, seasonId: number = 0): Promise<void> {
@@ -532,12 +568,16 @@ struct Index {
         .width('100%').height('100%').cachedCount(2).scrollBar(BarState.Off)
         .edgeEffect(EdgeEffect.Spring, SHORT_SCROLL)
         .contentStartOffset($$.home ? this.rootGridInset() : 0)
+        .onTouch((event: TouchEvent) => {
+          if ($$.home && event.type === TouchType.Down) { this.homePosition = undefined; }
+        })
         .contentEndOffset($$.home ? this.tabClearance() : huiExtent(this.getUIContext(), $r('app.float.hui_space_l')))
         .onDidScroll((delta: number, state: ScrollState) => {
           if ($$.home && state !== ScrollState.Idle) { this.scroll(0, delta, $$.controller.currentOffset()?.yOffset ?? 0); }
         })
         .onReachStart(() => { if ($$.home && this.tab === 0) { this.chrome(false); } })
-        .onScrollIndex((_first: number, last: number) => {
+        .onScrollIndex((first: number, last: number) => {
+          if ($$.home) { this.homeFirst = first; }
           if ($$.home && last < $$.model.size - 1) { this.atEnd = false; }
           if (last >= $$.model.size - this.columns * 2) { this.next($$.model); }
         })
@@ -548,6 +588,10 @@ struct Index {
         .onAreaChange((_old: Area, area: Area) => {
           const columns = huiMediaColumns(Number(area.width));
           if (this.columns !== columns) { this.columns = columns; }
+          if ($$.home) {
+            this.homeWidth = Number(area.width);
+            this.restoreHomePosition();
+          }
         })
     }.width('100%').layoutWeight(1).margin({ top: $$.home ? 0 : 10 }).onRefreshing(() => $$.model.load(Load.Refresh))
     if ($$.model.error) {
@@ -894,6 +938,10 @@ struct Index {
           this.tabsView()
         }.width('100%').height('100%')
       }.navDestination(this.destination).mode(NavigationMode.Stack)
+        .onNavBarStateChange((visible: boolean) => {
+          this.rootVisible = visible;
+          this.restoreHomePosition();
+        })
         .titleBar(this.rootTitle()).titleMode(HdsNavigationTitleMode.MINI).hideBackButton(true)
         .hideTitleBar(this.topHidden, true)
         .bindToScrollable([this.scroller, this.seriesRoot.scroller, this.dynamicRoot.scroller, this.personalRoot.scroller])

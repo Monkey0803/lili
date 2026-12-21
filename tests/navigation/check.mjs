@@ -36,6 +36,53 @@ const method = name => {
   assert.ok(match, name);
   return match[0];
 };
+// A rotation can change the first Grid row while preserving its intra-row offset.
+const Home = runInNewContext(stripTypeScriptTypes(
+  'class Home {\n' + ['homeItem', 'play', 'restoreHomePosition'].map(method).join('\n') + '\n}\nHome'),
+  { NavigationPage: class {}, ScrollAlign: { START: 'start' }, LengthMetrics: { vp: n => n } });
+const jumps = [];
+let depth = 0;
+let rect = { y: -20, height: 160 };
+const home = Object.assign(new Home(), {
+  tab: 0, homeFirst: 15, homeWidth: 400, rootVisible: true, rootGridInset: () => 80,
+  feed: { source: { version: 1 } }, paths: { size: () => depth }, push: () => depth++,
+  scroller: { getItemRect: () => rect, scrollToIndex: (...args) => jumps.push(args) }
+});
+home.play({}, 1, 0);
+home.rootVisible = false;
+home.homeWidth = 800;
+home.homeFirst = 12;
+rect = { y: 168, height: 160 };
+home.play({}, 2, 0);
+depth = 1;
+home.restoreHomePosition();
+depth = 0;
+home.restoreHomePosition();
+home.rootVisible = true;
+home.restoreHomePosition();
+assert.equal(jumps.length, 0);
+home.homeWidth = 400;
+home.restoreHomePosition();
+home.restoreHomePosition();
+assert.equal(jumps.length, 1);
+assert.deepEqual(jumps[0].slice(0, 3), [15, false, 'start']);
+assert.equal(jumps[0][3].extraOffset, 100);
+home.play({}, 1, 0);
+depth = 0;
+home.restoreHomePosition();
+assert.equal(home.homePosition, undefined);
+home.play({}, 1, 0);
+depth = 0;
+home.feed.source.version++;
+rect = { y: 0, height: 0 };
+home.restoreHomePosition();
+assert.equal(home.homePosition, undefined);
+assert.equal(jumps.length, 1);
+home.scroller.getItemRect = () => { throw new Error('detached'); };
+home.play({}, 1, 0);
+assert.equal(home.homePosition, undefined);
+assert.equal(depth, 1);
+
 const Page = runInNewContext(stripTypeScriptTypes(
   'class Page {\n' + ['route', 'onBackPress', 'closeAccounts', 'currentPage', 'popPage', 'chrome', 'scroll', 'selectTab', 'chooseChannel'].map(method).join('\n') + '\n}\nPage'), { hiddenBars, FeedTab: { Channel: 3 }, HdsAnimationMode: { SCROLL_ANIMATION: 1 } });
 const stack = ['season', 'player', 'player'];
