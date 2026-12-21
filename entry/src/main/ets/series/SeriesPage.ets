@@ -6,7 +6,7 @@ import { huiExtent, huiReportScroll, huiIsUserScroll } from 'harmony_ui';
 import { FollowButton } from './FollowButton';
 import { RetryAction } from '../ui/Appearance';
 import { NavigationPage } from '../ui/NavigationPage';
-import { HuiSheet, HuiTheme, HuiButton, HuiEmptyState, HuiMediaBadge } from 'harmony_ui';
+import { AppButtonVariant, HuiTextDialog, HuiSheet, HuiTheme, HuiButton, HuiEmptyState, HuiMediaBadge } from 'harmony_ui';
 import { Updates } from './Updates';
 import { Recent } from '../personal/Recent';
 import { EntryItem } from '../personal/Library';
@@ -48,7 +48,7 @@ export struct SeriesPage {
     this.history = this.seasonId ? this.recent.episodes(this.uid, this.seasonId) : [];
   }
 
-  @State panelOpen: boolean = false;
+  @State detailOverlay: string = '';
   private panelStart: number = 0;
 
   @Prop seasonId: number = 0;
@@ -81,7 +81,7 @@ export struct SeriesPage {
 
   changed(): void {
     this.version++;
-    this.panelOpen = false;
+    this.detailOverlay = '';
     this.readHistory();
     this.busy = false;
     this.error = '';
@@ -230,8 +230,15 @@ export struct SeriesPage {
               Text(v.title).fontSize($r('app.float.hui_font_size_dialog')).fontWeight(FontWeight.Bold).fontColor($r('app.color.ink'))
               Text((s.styles ?? []).join(' · ')).fontSize($r('app.float.hui_font_size_caption')).fontColor($r('app.color.secondary')).maxLines(2)
               Text(count(v.views) + ' 播放').fontSize($r('app.float.hui_font_size_caption')).fontColor($r('app.color.secondary'))
-              FollowButton({ video: v, updates: this.updates, uid: this.uid, login: this.login,
-                invalidate: this.invalidate, failed: (message: string) => { this.notice = message; } })
+              Flex({ wrap: FlexWrap.Wrap, alignItems: ItemAlign.Center }) {
+                FollowButton({ video: v, updates: this.updates, uid: this.uid, login: this.login,
+                  invalidate: this.invalidate, failed: (message: string) => { this.notice = message; } })
+                  .margin({ right: $r('app.float.hui_space_s') })
+                if (v.description.trim()) {
+                  HuiButton({ theme: this.ui, label: '详情', compact: true, variant: AppButtonVariant.SECONDARY,
+                    immersive: this.ui.immersive, onTap: () => { if (!this.detailOverlay) { this.detailOverlay = '详情'; } } })
+                }
+              }.width('100%')
             }.layoutWeight(1).alignItems(HorizontalAlign.Start)
           }.width('100%')
           if (this.notice) {
@@ -246,10 +253,9 @@ export struct SeriesPage {
             }.height($r('app.float.hui_control_small')).width('100%').accessibilityGroup(true).accessibilityRole(AccessibilityRoleType.BUTTON)
               .onClick(() => this.play(v, this.history[0].cid))
           }
-          Text(v.description).fontColor($r('app.color.secondary')).fontSize($r('app.float.hui_font_size_section')).lineHeight($r('app.float.hui_line_height_section'))
           if (v.parts.length) {
             EpisodePreview({ video: v, history: this.history, select: (cid: number) => this.play(v, cid),
-              open: (index: number) => { this.panelStart = index; this.panelOpen = true; } })
+              open: (index: number) => { if (!this.detailOverlay) { this.panelStart = index; this.detailOverlay = '选集'; } } })
           } else {
             Text('暂无可播放剧集').fontWeight(FontWeight.Bold).fontColor($r('app.color.ink'))
           }
@@ -277,13 +283,15 @@ export struct SeriesPage {
       if (this.seasonId && this.season && this.video) {
         Stack() {
           this.details(this.season, this.video)
-          HuiSheet({ theme: this.ui, visible: this.panelOpen, inset: this.topInset,
-            showClose: false, onDismiss: () => { this.panelOpen = false; } }) {
+          HuiTextDialog({ theme: this.ui, visible: this.detailOverlay === '详情', title: '剧情简介',
+            subtitle: this.video.title, text: this.video.description, onDismiss: () => { if (this.detailOverlay === '详情') { this.detailOverlay = ''; } } })
+          HuiSheet({ theme: this.ui, visible: this.detailOverlay === '选集', inset: this.topInset,
+            showClose: false, onDismiss: () => { if (this.detailOverlay === '选集') { this.detailOverlay = ''; } } }) {
             if (this.video && this.video.parts.length) {
               EpisodePanel({ video: this.video, history: this.history, initial: this.panelStart,
-                recent: this.recent, uid: this.uid, close: () => { this.panelOpen = false; },
+                recent: this.recent, uid: this.uid, close: () => { this.detailOverlay = ''; },
                 select: (cid: number) => {
-                  this.panelOpen = false;
+                  this.detailOverlay = '';
                   if (this.video) { this.play(this.video, cid); }
                 } })
             }

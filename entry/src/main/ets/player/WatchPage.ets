@@ -6,7 +6,7 @@ import { FollowButton } from '../series/FollowButton';
 import { EpisodeStrip } from './EpisodeStrip';
 import { NavigationPage, VideoTarget } from '../ui/NavigationPage';
 import { emptyEdges } from '../ui/SafeArea';
-import { HuiVideoPlayer, HuiVideoControlsTimer, HuiEdges, HuiSheet, HuiSheetHeader, HuiTheme, HuiSurface, HuiMaterial, HuiButton, AppButtonVariant, HuiChoiceChip } from 'harmony_ui';
+import { HuiTextDialog, HuiVideoPlayer, HuiVideoControlsTimer, HuiEdges, HuiSheet, HuiSheetHeader, HuiTheme, HuiSurface, HuiMaterial, HuiButton, AppButtonVariant, HuiChoiceChip } from 'harmony_ui';
 import { CountAction, IconAction, RetryAction, SwitchControl } from '../ui/Appearance';
 import { Toast } from 'toast_kit';
 import { common } from '@kit.AbilityKit';
@@ -47,7 +47,6 @@ export struct WatchPage {
   resumeCid: number = 0;
   navigate: (target: VideoTarget, fromCid: number, ms: number) => void = () => {};
   @State suggestions: Suggestions = new Suggestions();
-  @State expanded: boolean = false;
   @ObjectLink updates: Updates;
   invalidate: () => void = () => {};
   @State points: Point[] = [];
@@ -67,7 +66,7 @@ export struct WatchPage {
   @State sheetKind: string = '';
   panelChanged(): void {
     if (this.panel) {
-      this.sheetKind = this.panel;
+      if (this.panel !== '简介') { this.sheetKind = this.panel; }
       this.cancelGesture();
     } else { this.reveal(); }
   }
@@ -407,7 +406,6 @@ export struct WatchPage {
     this.part = 0;
     this.video = video;
     this.system.updateArtwork(video.pic);
-    this.expanded = false;
     this.queued = false;
     this.queueBusy = false;
     this.suggestions.dispose();
@@ -423,6 +421,7 @@ export struct WatchPage {
     this.cancelSwitch();
     if (index === this.part || index < 0 || index >= this.video.parts.length) { return; }
     this.record();
+    if (this.panel === '简介') { this.panel = ''; }
     this.part = index;
     this.start();
   }
@@ -840,15 +839,17 @@ export struct WatchPage {
         if (this.skip && !this.video.parts[this.part].skip?.op?.end && !this.video.parts[this.part].skip?.ed?.end) {
           Text('本集暂无片头片尾标记').fontSize($r('app.float.hui_font_size_label')).fontColor($r('app.color.secondary'))
         }
-        if (this.video.description) {
+        if (this.video.description.trim()) {
           Divider().color($r('app.color.subtle'))
           Row() {
             Text('剧集简介').fontWeight(FontWeight.Bold).fontSize($r('app.float.hui_font_size_body')).fontColor($r('app.color.ink'))
             Blank()
-            this.expandIcon()
-          }.height($r('app.float.hui_control_compact')).width('100%').onClick(() => { this.expanded = !this.expanded; })
+            this.descriptionIcon()
+          }.height($r('app.float.hui_control_compact')).width('100%')
+            .accessibilityGroup(true).accessibilityRole(AccessibilityRoleType.BUTTON)
+            .onClick(() => { this.panel = '简介'; })
           Text(this.video.description).fontSize($r('app.float.hui_font_size_section')).fontColor($r('app.color.secondary')).lineHeight($r('app.float.hui_line_height_compact'))
-            .maxLines(this.expanded ? 1000 : 2).textOverflow({ overflow: TextOverflow.Ellipsis })
+            .maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
         }
         this.links()
       }.width('100%').alignItems(HorizontalAlign.Start).padding({ left: $r('app.float.hui_space_l'), right: $r('app.float.hui_space_l'),
@@ -858,9 +859,9 @@ export struct WatchPage {
   }
 
   @Builder
-  expandIcon() {
-    SymbolGlyph(this.expanded ? $r('sys.symbol.chevron_up') : $r('sys.symbol.chevron_down'))
-      .fontSize($r('app.float.hui_font_size_body')).fontColor([$r('app.color.secondary')]).accessibilityText(this.expanded ? '收起' : '展开')
+  descriptionIcon() {
+    SymbolGlyph($r('sys.symbol.chevron_right')).fontSize($r('app.float.hui_font_size_body'))
+      .fontColor([$r('app.color.secondary')]).accessibilityText('查看完整简介')
   }
 
   @Builder
@@ -879,14 +880,12 @@ export struct WatchPage {
       }
       Row({ space: $r('app.float.hui_space_dense') }) {
         Text(this.video.title).layoutWeight(1).fontSize($r('app.float.hui_font_size_title')).fontWeight(FontWeight.Bold).lineHeight($r('app.float.hui_line_height_title'))
-          .fontColor($r('app.color.ink')).maxLines(this.expanded ? 100 : 2).textOverflow({ overflow: TextOverflow.Ellipsis })
-        this.expandIcon()
-      }.width('100%').onClick(() => { this.expanded = !this.expanded; })
+          .fontColor($r('app.color.ink')).maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
+        this.descriptionIcon()
+      }.width('100%').accessibilityGroup(true).accessibilityRole(AccessibilityRoleType.BUTTON)
+        .onClick(() => { this.panel = '简介'; })
       Text(count(this.video.views) + ' 播放    ' + count(this.video.comments) + ' 弹幕')
         .fontSize($r('app.float.hui_font_size_caption')).fontColor($r('app.color.secondary'))
-      if (this.expanded && this.video.description) {
-        Text(this.video.description).fontColor($r('app.color.secondary')).fontSize($r('app.float.hui_font_size_section')).lineHeight($r('app.float.hui_line_height_compact'))
-      }
       Row({ space: $r('app.float.hui_space_s') }) {
         CountAction({ label: this.social.liked ? '取消点赞' : '点赞', count: count(this.social.likes),
           symbol: this.social.liked ? $r('sys.symbol.hand_thumbsup_fill') : $r('sys.symbol.hand_thumbsup'),
@@ -970,10 +969,13 @@ export struct WatchPage {
       if (this.panel === '评论图片') {
         ActionSheet({ model: this.social, panel: this.$panel, login: this.login })
       }
+      HuiTextDialog({ theme: this.ui, visible: this.panel === '简介',
+        title: this.video.seasonId ? '剧集简介' : '视频简介', subtitle: this.video.title, text: this.video.description,
+        onDismiss: () => { if (this.panel === '简介') { this.panel = ''; } } })
       HuiSheet({ theme: this.ui,
         keyboardMode: this.panel === '发弹幕' || this.panel === '发表评论' ?
           SheetKeyboardAvoidMode.RESIZE_ONLY : SheetKeyboardAvoidMode.TRANSLATE_AND_RESIZE,
-        visible: !!this.panel && this.panel !== '评论图片', side: this.fullscreen, sideWidth: PANEL_WIDTH,
+        visible: !!this.panel && this.panel !== '评论图片' && this.panel !== '简介', side: this.fullscreen, sideWidth: PANEL_WIDTH,
         floatingSide: true, sideInsets: this.insets, onBack: this.backFromCaptions,
         initialSize: this.panelHeight(), showClose: false, locked: this.panelLocked(),
         onDismiss: () => { this.panel = ''; } }) {
