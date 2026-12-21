@@ -36,7 +36,8 @@ export struct PersonalPage {
   private groups: Map<number, LibraryList> = new Map<number, LibraryList>();
   private revision: number = 0;
   private readingGroups: boolean = false;
-  @Prop clearance: number = 0;
+  @Prop @Watch('clearanceChanged') clearance: number = 0;
+  private keepBottom: boolean = false;
   scroll: (delta: number, offset: number) => void = () => {};
   @Prop topInset: number = 0;
   @Consume ui: HuiTheme;
@@ -73,6 +74,19 @@ export struct PersonalPage {
     this.controls.prepare = (kind: string) => this.prepare(kind);
     this.controls.clear = (local: boolean, viewed: boolean = false) => this.clear(local, viewed);
     if (this.section) { this.load(); }
+  }
+
+  private clearanceChanged(): void {
+    if (this.section) { return; }
+    // Capture the old extent before the split window's gesture inset changes the padding.
+    const scroller = this.page.scroller;
+    this.keepBottom = (scroller.currentOffset()?.yOffset ?? 0) > 0 && scroller.isAtEnd();
+  }
+
+  private contentResized(): void {
+    if (!this.keepBottom) { return; }
+    this.keepBottom = false;
+    this.page.scroller.scrollEdge(Edge.Bottom);
   }
 
   private user(): Identity | undefined {
@@ -489,6 +503,7 @@ export struct PersonalPage {
                 this.line(SETTINGS, '外观、播放与隐私', this.settings)
               }
             }.width('100%').padding({ top: this.topInset, bottom: this.clearance })
+              .onSizeChange(() => this.contentResized())
           }.layoutWeight(1).width('100%').align(Alignment.Top).scrollBar(BarState.Off)
             .edgeEffect(EdgeEffect.Spring, SHORT_SCROLL)
             .attributeModifier(new HuiScrollBinding(this.page.scroller, this.scroll))

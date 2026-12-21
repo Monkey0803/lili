@@ -240,7 +240,7 @@ assert.equal(menu(app.FOLLOWING).items[1].id, 'edit');
 
 // Run the page refresh lifecycle against delayed and failed reads.
 const personal = read('PersonalPage');
-const methods = ['refreshList', 'load', 'valid', 'pickGroup', 'deleteCurrent'].map(name => {
+const methods = ['refreshList', 'load', 'valid', 'pickGroup', 'deleteCurrent', 'clearanceChanged', 'contentResized'].map(name => {
   const start = personal.search(new RegExp('^  (?:private )?(?:async )?' + name + '\\(', 'm'));
   assert.notEqual(start, -1);
   return personal.slice(start, personal.indexOf('\n  }', start) + 4);
@@ -252,7 +252,7 @@ const LibraryList = runInNewContext(stripTypeScriptTypes(
   read('../ui/Pagination').replace(/^export /gm, '') + '\n' +
   personal.slice(personal.indexOf('class LibraryList {'), personal.indexOf('@Component')) + '\nLibraryList'));
 const Page = runInNewContext(stripTypeScriptTypes('class Page {\n' + methods.join('\n') + '\n}\nPage'), {
-  ...app, LibraryList, deleteContainer: async () => {}, Edge: { Top: 0 }, followingRevision: () => 1,
+  ...app, LibraryList, deleteContainer: async () => {}, Edge: { Top: 0, Bottom: 1 }, followingRevision: () => 1,
   listGroups: async () => { directories++; return controls.groups.slice(1); },
   library: async (_uid, _section, _folder, _cursor, group) => {
     groupsRequested.push(group);
@@ -260,6 +260,31 @@ const Page = runInNewContext(stripTypeScriptTypes('class Page {\n' + methods.joi
   },
   Toast: { showIn: () => {} }
 });
+// Swapping panes adds the gesture inset while a destination covers the personal tab.
+const jumps = [];
+let offset = 186;
+let limit = offset;
+const mine = Object.assign(new Page(), { section: '', page: { scroller: {
+  currentOffset: () => ({ yOffset: offset }),
+  isAtEnd: () => offset === limit,
+  scrollEdge: edge => jumps.push([edge, limit])
+} } });
+mine.clearanceChanged();
+assert.equal(jumps.length, 0);
+limit += 34;
+mine.contentResized();
+mine.contentResized();
+assert.deepEqual(jumps, [[1, 220]]);
+for (const [section, position, end] of [['', 0, 0], ['', 80, 220], [app.HISTORY, 220, 220]]) {
+  mine.section = section;
+  offset = position;
+  limit = end;
+  mine.clearanceChanged();
+  mine.contentResized();
+}
+assert.equal(jumps.length, 1);
+console.log('PASS split inset keeps the personal tab at the bottom without moving short or partially scrolled pages');
+
 const view = Object.assign(new Page(), { controls, stamp: 0, accounts: { current: 'u' }, section: app.FOLLOWING,
   listing: Object.assign(new LibraryList(), { rows: [{ id: 'old' }], next: '2' }),
   groups: new Map(), positions: { reset() {}, save() {}, restore() {} },
