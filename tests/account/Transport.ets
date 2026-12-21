@@ -1,4 +1,5 @@
 // Isolated simulator fixture, never imported by the production entry module.
+import { util } from '@kit.ArkTS';
 import { authenticatedForm } from './Form';
 interface Reply { header?: Object; result: string; cookies: string }
 let cookieInUse: string = '';
@@ -131,6 +132,13 @@ let coins: number = 0;
 let serial: number = 60;
 let failFirstSheetComment: boolean = true;
 function response(data: string): Reply { return { cookies: '', result: '{"code":0,"data":' + data + '}' }; }
+
+interface RankingReply { responseCode: number; result: ArrayBuffer }
+export async function requestRanking(rid: number): Promise<RankingReply> {
+  const body = response('{"list":[' + video + '],"rid":' + rid + '}');
+  const bytes = new util.TextEncoder().encodeInto(body.result);
+  return { responseCode: 200, result: bytes.buffer as ArrayBuffer };
+}
 
 function row(id: number, message: string, children: number): string {
   return '{"rpid":' + id + ',"member":{"uname":"模拟用户","avatar":""},"content":{"message":' +
