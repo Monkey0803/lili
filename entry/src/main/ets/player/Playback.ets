@@ -1,6 +1,6 @@
 import { audio } from '@kit.AudioKit';
 import { media } from '@kit.MediaKit';
-import { HuiVideoSession, HUI_VIDEO_RATES } from '@yostar/harmony-ui';
+import { HuiVideoSession, HUI_VIDEO_RATES } from 'harmony_ui';
 import { AGENT, REFERER } from '../data/Transport';
 import { LinkMonitor } from './LinkMonitor';
 import { Source, stream, qualityLabel, CODECS } from '../data/Bili';

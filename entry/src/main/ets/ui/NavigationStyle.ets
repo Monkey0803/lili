@@ -1,5 +1,5 @@
 import { HdsTabsAttribute, HdsNavigationTitleBarOptions, TitleBarContentOptions, ScrollEffectType } from '@kit.UIDesignKit';
-import { huiFloatingTabs, HuiMaterialCapability, HuiTheme, huiTitleStyle } from '@yostar/harmony-ui';
+import { huiFloatingTabs, HuiMaterialCapability, HuiTheme, huiTitleStyle } from 'harmony_ui';
 
 export class FloatingTabs implements AttributeModifier<HdsTabsAttribute> {
   private bottom: number;

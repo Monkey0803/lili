@@ -1,4 +1,4 @@
-import { HuiTheme, HuiButton, AppButtonVariant } from '@yostar/harmony-ui';
+import { HuiTheme, HuiButton, AppButtonVariant } from 'harmony_ui';
 import { webview } from '@kit.ArkWeb';
 import { Accounts } from './Accounts';
 import { AGENT } from '../data/Transport';

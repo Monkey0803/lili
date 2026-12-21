@@ -5,7 +5,7 @@ import { runInNewContext } from 'node:vm';
 
 const read = file => readFileSync(new URL('../../entry/src/main/ets/' + file + '.ets', import.meta.url), 'utf8')
   .replace(/^import .*$/gm, '').replace(/^export /gm, '').replace(/^@Observed$/gm, '');
-const session = readFileSync(new URL('../../entry/oh_modules/@yostar/harmony-ui/src/main/ets/media/HuiVideoSession.ets',
+const session = readFileSync(new URL('../../entry/oh_modules/harmony_ui/src/main/ets/media/HuiVideoSession.ets',
   import.meta.url), 'utf8').replace(/^import .*$/gm, '').replace(/^export /gm, '');
 const { PlayPlan } = runInNewContext(stripTypeScriptTypes(read('series/Progress') + '\n' + read('player/PlayPlan')) +
   '\n({PlayPlan})');

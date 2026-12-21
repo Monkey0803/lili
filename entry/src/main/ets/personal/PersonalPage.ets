@@ -2,9 +2,9 @@ import { SHORT_SCROLL } from '../ui/ScrollNavigation';
 import { COMPACT_MENU_WIDTH, MenuLabel, MoreMenuIcon } from '../ui/Menu';
 import { NavigationPage } from '../ui/NavigationPage';
 import { huiExtent, HuiMenu, MenuSpec, MenuItemSpec, HuiTheme, HuiButton, huiConfirmDialog, HuiTextInput, HuiSheet, HuiSheetHeader,
-  HuiEmptyState, HuiCard, HuiSettingRow, HuiChoiceChip } from '@yostar/harmony-ui';
+  HuiEmptyState, HuiCard, HuiSettingRow, HuiChoiceChip } from 'harmony_ui';
 import { IconAction, RetryAction, SwitchControl } from '../ui/Appearance';
-import { Toast } from '@monkey0803/toast-kit';
+import { Toast } from 'toast_kit';
 import { Group, listGroups, memberships, assign, nameGroup, nameFolder, deleteContainer, moveVideo, removeVideo, clearList } from './Management';
 import { folders, Folder } from '../social/Api';
 import { SETTINGS } from './SettingsPage';

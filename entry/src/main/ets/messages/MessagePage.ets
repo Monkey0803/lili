@@ -1,6 +1,6 @@
 import { SHORT_SCROLL } from '../ui/ScrollNavigation';
-import { huiExtent } from '@yostar/harmony-ui';
-import { HuiTheme, HuiButton, HuiTextInput, HuiEmptyState, HuiCard, HuiSettingRow } from '@yostar/harmony-ui';
+import { huiExtent } from 'harmony_ui';
+import { HuiTheme, HuiButton, HuiTextInput, HuiEmptyState, HuiCard, HuiSettingRow } from 'harmony_ui';
 import { IconAction, RetryAction } from '../ui/Appearance';
 import { KeyboardAvoidMode } from '@kit.ArkUI';
 import { Inbox } from './Inbox';

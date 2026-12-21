@@ -1,7 +1,7 @@
 import { SHORT_SCROLL } from '../ui/ScrollNavigation';
-import { huiExtent } from '@yostar/harmony-ui';
+import { huiExtent } from 'harmony_ui';
 import { RetryAction } from '../ui/Appearance';
-import { HuiTheme } from '@yostar/harmony-ui';
+import { HuiTheme } from 'harmony_ui';
 import { count, VideoInfo } from '../data/Bili';
 import { Suggestions } from './VideoDetails';
 

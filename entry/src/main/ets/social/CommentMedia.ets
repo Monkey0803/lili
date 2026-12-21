@@ -1,6 +1,6 @@
 import { SHORT_SCROLL } from '../ui/ScrollNavigation';
 import { IconAction } from '../ui/Appearance';
-import { HuiTheme, HuiTextArea } from '@yostar/harmony-ui';
+import { HuiTheme, HuiTextArea } from 'harmony_ui';
 import { fileIo, picker } from '@kit.CoreFileKit';
 import { image } from '@kit.ImageKit';
 import { Community } from './Community';

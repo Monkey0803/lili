@@ -1,4 +1,4 @@
-import { HuiTheme, MenuItemSpec, MenuSpec } from '@yostar/harmony-ui';
+import { HuiTheme, MenuItemSpec, MenuSpec } from 'harmony_ui';
 
 @Component
 export struct MenuLabel {

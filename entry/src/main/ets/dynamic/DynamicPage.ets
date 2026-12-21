@@ -1,9 +1,9 @@
 import { SHORT_SCROLL } from '../ui/ScrollNavigation';
-import { huiExtent } from '@yostar/harmony-ui';
+import { huiExtent } from 'harmony_ui';
 import { RetryAction } from '../ui/Appearance';
 import { NavigationPage } from '../ui/NavigationPage';
-import { HuiTheme, HuiButton, AppButtonVariant, huiConfirmDialog, HuiEmptyState, HuiChoiceChip } from '@yostar/harmony-ui';
-import { Toast } from '@monkey0803/toast-kit';
+import { HuiTheme, HuiButton, AppButtonVariant, huiConfirmDialog, HuiEmptyState, HuiChoiceChip } from 'harmony_ui';
+import { Toast } from 'toast_kit';
 import { Post } from './Activity';
 import { Timeline } from './Timeline';
 import { count } from '../data/Bili';

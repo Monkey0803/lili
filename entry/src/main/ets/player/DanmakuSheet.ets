@@ -1,5 +1,5 @@
 import { SHORT_SCROLL } from '../ui/ScrollNavigation';
-import { HuiSheetHeader, HuiTheme, HuiSlider, HuiButton, HuiChoiceChip, HuiTextInput } from '@yostar/harmony-ui';
+import { HuiSheetHeader, HuiTheme, HuiSlider, HuiButton, HuiChoiceChip, HuiTextInput } from 'harmony_ui';
 import { ColorChoice, IconAction, SwitchControl } from '../ui/Appearance';
 import { COLORS, Composer, DanmakuStyle } from './Danmaku';
 import { timeLabel } from '../data/Bili';

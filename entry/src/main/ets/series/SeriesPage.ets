@@ -1,9 +1,9 @@
 import { SHORT_SCROLL } from '../ui/ScrollNavigation';
-import { huiExtent } from '@yostar/harmony-ui';
+import { huiExtent } from 'harmony_ui';
 import { FollowButton } from './FollowButton';
 import { RetryAction } from '../ui/Appearance';
 import { NavigationPage } from '../ui/NavigationPage';
-import { HuiTheme, HuiButton, HuiEmptyState } from '@yostar/harmony-ui';
+import { HuiTheme, HuiButton, HuiEmptyState } from 'harmony_ui';
 import { Updates } from './Updates';
 import { Recent } from '../personal/Recent';
 import { EntryItem } from '../personal/Library';

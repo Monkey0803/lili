@@ -1,5 +1,5 @@
 import { Recent } from '../personal/Recent';
-import { HuiAppearance } from '@yostar/harmony-ui';
+import { HuiAppearance } from 'harmony_ui';
 import { Configuration, ConfigurationConstant, UIAbility } from '@kit.AbilityKit';
 import { window } from '@kit.ArkUI';
 

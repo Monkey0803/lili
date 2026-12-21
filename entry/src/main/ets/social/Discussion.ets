@@ -1,5 +1,5 @@
 import { SHORT_SCROLL } from '../ui/ScrollNavigation';
-import { HuiTheme, HuiChoiceChip } from '@yostar/harmony-ui';
+import { HuiTheme, HuiChoiceChip } from 'harmony_ui';
 import { CountAction, IconAction, RetryAction } from '../ui/Appearance';
 import { count } from '../data/Bili';
 import { Community } from './Community';

@@ -1,4 +1,4 @@
-import { huiExtent, huiMediaColumns } from '@yostar/harmony-ui';
+import { huiExtent, huiMediaColumns } from 'harmony_ui';
 import { LengthMetrics } from '@kit.ArkUI';
 import { SafeArea, emptyEdges } from '../ui/SafeArea';
 import { HdsNavigation, HdsNavDestination as NavDestination, HdsNavigationTitleMode, HdsNavDestinationTitleMode, HdsNavigationTitleBarOptions, HdsTabs, HdsTabsController, HdsAnimationMode } from '@kit.UIDesignKit';
@@ -7,9 +7,9 @@ import { NavigationPage } from '../ui/NavigationPage';
 import { SmsLogin } from '../account/SmsLogin';
 import { ScrollNavigation, hiddenBars, SHORT_SCROLL } from '../ui/ScrollNavigation';
 import { HuiMenu, HuiSheet, HuiSheetHeader, HuiEdges, huiClearance, HuiButton, HuiTheme, HuiSearch,
-  HuiMaterialCapability, HuiMaterial, HuiSurface, HuiChoiceChip, HuiEmptyState } from '@yostar/harmony-ui';
+  HuiMaterialCapability, HuiMaterial, HuiSurface, HuiChoiceChip, HuiEmptyState } from 'harmony_ui';
 import { IconAction, RetryAction, appearance } from '../ui/Appearance';
-import { Toast } from '@monkey0803/toast-kit';
+import { Toast } from 'toast_kit';
 import { Updates } from '../series/Updates';
 import { choiceMenu } from '../ui/Menu';
 import { CATEGORIES, ORDERS, isFollowList, Season, toVideo } from '../series/Series';

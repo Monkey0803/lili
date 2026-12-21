@@ -1,5 +1,5 @@
 import { SHORT_SCROLL } from '../ui/ScrollNavigation';
-import { HuiMenu, MenuSpec, MenuItemSpec, HuiButton, AppButtonVariant, HuiTheme, huiConfirmDialog } from '@yostar/harmony-ui';
+import { HuiMenu, MenuSpec, MenuItemSpec, HuiButton, AppButtonVariant, HuiTheme, huiConfirmDialog } from 'harmony_ui';
 import { MoreMenuIcon } from '../ui/Menu';
 import { IconAction } from '../ui/Appearance';
 import { Accounts } from './Accounts';

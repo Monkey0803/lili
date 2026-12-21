@@ -1,6 +1,6 @@
 import { SHORT_SCROLL } from '../ui/ScrollNavigation';
-import { huiExtent } from '@yostar/harmony-ui';
-import { HuiTheme } from '@yostar/harmony-ui';
+import { huiExtent } from 'harmony_ui';
+import { HuiTheme } from 'harmony_ui';
 import { Part } from '../data/Bili';
 
 @Component

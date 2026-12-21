@@ -221,7 +221,7 @@ const system = { Orientation: { LANDSCAPE: 1, UNSPECIFIED: 0 }, getLastWindow: a
 const edgeTimers = new Map();
 let edgeId = 0;
 const PlayerWindow = runInNewContext(stripTypeScriptTypes(
-  readFileSync(new URL('../../entry/oh_modules/@yostar/harmony-ui/src/main/ets/media/HuiVideoWindow.ets',
+  readFileSync(new URL('../../entry/oh_modules/harmony_ui/src/main/ets/media/HuiVideoWindow.ets',
     import.meta.url), 'utf8').replace(/^import .*$/gm, '').replace('export class', 'class') + '\n' +
   read('player/PlayerWindow').replace(/^import .*$/gm, '').replace('export class', 'class')
 ) + '\nPlayerWindow', { window: system,
@@ -275,7 +275,7 @@ assert.equal(edgeTimers.size, 0);
 console.log('Double tap guards only edge back and restores on timeout, fullscreen and disposal');
 
 // Use the same HAR geometry as the app, including overlapping system and gesture areas.
-const geometry = readFileSync(new URL('../../entry/oh_modules/@yostar/harmony-ui/src/main/ets/layout/HuiWindowInsets.ets',
+const geometry = readFileSync(new URL('../../entry/oh_modules/harmony_ui/src/main/ets/layout/HuiWindowInsets.ets',
   import.meta.url), 'utf8').split('@ObservedV2')[0];
 const area = (left, top, right, bottom) => ({
   leftRect: { width: left }, topRect: { height: top }, rightRect: { width: right }, bottomRect: { height: bottom }

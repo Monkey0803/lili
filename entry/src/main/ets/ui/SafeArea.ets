@@ -1,5 +1,5 @@
 import { window } from '@kit.ArkUI';
-import { HuiEdges, huiAvoidAreas, huiInsetsPx } from '@yostar/harmony-ui';
+import { HuiEdges, huiAvoidAreas, huiInsetsPx } from 'harmony_ui';
 
 export function emptyEdges(): HuiEdges {
   return { top: 0, bottom: 0, left: 0, right: 0 };

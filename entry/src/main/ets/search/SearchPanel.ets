@@ -1,6 +1,6 @@
 import { SHORT_SCROLL } from '../ui/ScrollNavigation';
 import { SegmentButtonV2Items, SegmentButtonV2ItemOptions } from '@kit.ArkUI';
-import { HuiTheme, HuiSelect, AppSelectOption, huiConfirmDialog, HuiSegmentButton } from '@yostar/harmony-ui';
+import { HuiTheme, HuiSelect, AppSelectOption, huiConfirmDialog, HuiSegmentButton } from 'harmony_ui';
 import { IconAction, RetryAction } from '../ui/Appearance';
 import { Discovery } from './Discovery';
 import { Feed } from '../data/Feed';

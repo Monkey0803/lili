@@ -2,8 +2,8 @@
   "name": "entry",
   "version": "1.0.0",
   "dependencies": {
-    "@yostar/harmony-ui": "file:../../HAR/harmony-ui",
-    "@monkey0803/toast-kit": "file:../../HAR/toast-kit",
+    "harmony_ui": "file:../../HAR/harmony-ui",
+    "toast_kit": "file:../../HAR/toast-kit",
     "liblili.so": "file:./src/main/cpp/types/liblili"
   }
 }

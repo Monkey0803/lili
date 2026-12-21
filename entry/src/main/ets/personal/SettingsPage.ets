@@ -1,9 +1,9 @@
 import { SHORT_SCROLL } from '../ui/ScrollNavigation';
-import { HuiAppearance } from '@yostar/harmony-ui';
-import { HuiTheme, HuiMenu, HuiSettingRow, HuiSheet, HuiSheetHeader, huiConfirmDialog, HuiSection, HuiCard } from '@yostar/harmony-ui';
+import { HuiAppearance } from 'harmony_ui';
+import { HuiTheme, HuiMenu, HuiSettingRow, HuiSheet, HuiSheetHeader, huiConfirmDialog, HuiSection, HuiCard } from 'harmony_ui';
 import { choiceMenu } from '../ui/Menu';
 import { SwitchControl, appearance } from '../ui/Appearance';
-import { Toast } from '@monkey0803/toast-kit';
+import { Toast } from 'toast_kit';
 import { bundleManager } from '@kit.AbilityKit';
 import { Recent } from './Recent';
 import { CODECS, QUALITIES, qualityLabel } from '../data/Bili';

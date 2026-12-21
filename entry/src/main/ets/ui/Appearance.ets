@@ -1,4 +1,4 @@
-import { HuiTheme, HuiToggle, HuiIconButton } from '@yostar/harmony-ui';
+import { HuiTheme, HuiToggle, HuiIconButton } from 'harmony_ui';
 
 export function appearance(blue: boolean, glass: boolean): HuiTheme {
   return new HuiTheme(blue ? $r('app.color.blue') : $r('app.color.rose'),

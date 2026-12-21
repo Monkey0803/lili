@@ -1,5 +1,5 @@
-import { HuiMotion } from '@yostar/harmony-ui';
-import { HuiEdges, HuiVideoSeekBar, HuiTheme } from '@yostar/harmony-ui';
+import { HuiMotion } from 'harmony_ui';
+import { HuiEdges, HuiVideoSeekBar, HuiTheme } from 'harmony_ui';
 import { IconAction } from '../ui/Appearance';
 import { qualityLabel, timeLabel } from '../data/Bili';
 import { Playback } from './Playback';

@@ -1,5 +1,5 @@
 import { RankStore } from '../data/Feed';
-import { HuiAppearance, HuiModeStore } from '@yostar/harmony-ui';
+import { HuiAppearance, HuiModeStore } from 'harmony_ui';
 import { preferences } from '@kit.ArkData';
 import { EntryItem, merge } from './Library';
 import { Part, VideoInfo } from '../data/Bili';

@@ -1,5 +1,5 @@
 import { SHORT_SCROLL } from '../ui/ScrollNavigation';
-import { HuiSheetHeader, HuiTheme, HuiButton, HuiChoiceChip } from '@yostar/harmony-ui';
+import { HuiSheetHeader, HuiTheme, HuiButton, HuiChoiceChip } from 'harmony_ui';
 import { SwitchControl } from '../ui/Appearance';
 import { MINUTES, MODES, PlayPlan } from './PlayPlan';
 import { timeLabel } from '../data/Bili';

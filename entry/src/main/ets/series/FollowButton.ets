@@ -1,4 +1,4 @@
-import { AppButtonVariant, HuiButton, HuiTheme } from '@yostar/harmony-ui';
+import { AppButtonVariant, HuiButton, HuiTheme } from 'harmony_ui';
 import { VideoInfo } from '../data/Bili';
 import { Updates } from './Updates';
 

@@ -1,4 +1,4 @@
-import { HuiVideoWindow } from '@yostar/harmony-ui';
+import { HuiVideoWindow } from 'harmony_ui';
 import { window } from '@kit.ArkUI';
 
 export class PlayerWindow {
