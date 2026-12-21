@@ -1,6 +1,6 @@
 import { PagedList } from '../ui/PagedList';
 import { SHORT_SCROLL } from '../ui/ScrollNavigation';
-import { huiExtent } from 'harmony_ui';
+import { huiExtent, huiReportScroll } from 'harmony_ui';
 import { HuiTheme, HuiButton, HuiTextInput, HuiEmptyState, HuiCard, HuiSettingRow } from 'harmony_ui';
 import { IconAction, RetryAction } from '../ui/Appearance';
 import { KeyboardAvoidMode } from '@kit.ArkUI';
@@ -30,6 +30,7 @@ export struct InboxActions {
 
 @Component
 export struct MessagePage {
+  @Prop clearance: number = 0;
   @Prop topInset: number = 0;
   @Consume ui: HuiTheme;
   private symbols: Resource[] = [$r('sys.symbol.message'), $r('sys.symbol.at'), $r('sys.symbol.hand_thumbsup'),
@@ -40,6 +41,7 @@ export struct MessagePage {
   author: (uid: string, name: string) => void = () => {};
   play: (id: string) => void = () => {};
   post: (item: Message) => void = () => {};
+  scroll: (delta: number, offset: number) => void = () => {};
   list: Scroller = new Scroller();
   private previousMode: KeyboardAvoidMode = KeyboardAvoidMode.OFFSET;
   private timer: number = -1;
@@ -177,8 +179,11 @@ export struct MessagePage {
           if (!this.model.peer) { ListItem() { this.footer() } }
         }.layoutWeight(1).width('100%').contentStartOffset(this.topInset)
           .edgeEffect(EdgeEffect.Spring, SHORT_SCROLL)
-          .attributeModifier(new PagedList(this.model.pagination, () => this.prefetch(), !!this.model.peer))
-          .contentEndOffset(this.model.peer ? 0 : huiExtent(this.getUIContext(), $r('app.float.hui_space_l')))
+          .attributeModifier(new PagedList(this.model.pagination, () => this.prefetch(), !!this.model.peer,
+            (delta: number) => {
+              huiReportScroll(this.list, delta, this.scroll);
+            }))
+          .contentEndOffset(this.model.peer ? 0 : this.clearance)
           .maintainVisibleContentPosition(!!this.model.peer)
         if (this.model.peer) {
           if (this.model.sentError) { Text(this.model.sentError).fontSize($r('app.float.hui_font_size_caption')).fontColor(this.ui.accent) }

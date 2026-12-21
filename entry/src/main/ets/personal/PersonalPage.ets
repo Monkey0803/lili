@@ -1,23 +1,42 @@
+import { huiReportScroll } from 'harmony_ui';
+import { HuiScrollBinding } from 'harmony_ui';
 import { PagedList } from '../ui/PagedList';
+import { ListPositions } from '../ui/ListPositions';
 import { Pagination } from '../ui/Pagination';
 import { SHORT_SCROLL } from '../ui/ScrollNavigation';
-import { COMPACT_MENU_WIDTH, MenuLabel, MoreMenuIcon } from '../ui/Menu';
+import { LibraryControls, compactLibrary } from './LibraryControls';
+import { MoreMenuIcon } from '../ui/Menu';
 import { NavigationPage } from '../ui/NavigationPage';
-import { huiExtent, HuiMenu, MenuSpec, MenuItemSpec, HuiTheme, HuiButton, huiConfirmDialog, HuiTextInput, HuiSheet, HuiSheetHeader,
-  HuiEmptyState, HuiCard, HuiSettingRow, HuiChoiceChip } from 'harmony_ui';
+import { HuiMenu, MenuSpec, MenuItemSpec, HuiTheme, HuiButton, huiConfirmDialog, HuiTextInput, HuiSheet, HuiSheetHeader,
+  HuiEmptyState, HuiCard, HuiSettingRow } from 'harmony_ui';
 import { IconAction, RetryAction, SwitchControl } from '../ui/Appearance';
 import { Toast } from 'toast_kit';
 import { Group, listGroups, memberships, assign, nameGroup, nameFolder, deleteContainer, moveVideo, removeVideo, clearList } from './Management';
-import { folders, Folder } from '../social/Api';
+import { folders, Folder, followingRevision } from '../social/Api';
 import { SETTINGS } from './SettingsPage';
 import { Accounts } from '../account/Accounts';
 import { Identity } from '../account/Passport';
 import { Recent } from './Recent';
 import { HISTORY, LATER, FAVORITES, FOLLOWING, PROFILE, EntryItem, library, merge, caption } from './Library';
 
+@Observed
+class LibraryList {
+  readonly pagination: Pagination = new Pagination();
+  rows: EntryItem[] = [];
+  next: string = '';
+  error: string = '';
+  retryMore: boolean = false;
+  busy: boolean = false;
+}
+
 @Component
 export struct PersonalPage {
-  readonly pagination: Pagination = new Pagination();
+  @State listing: LibraryList = new LibraryList();
+  private positions: ListPositions = new ListPositions();
+  private groups: Map<number, LibraryList> = new Map<number, LibraryList>();
+  private revision: number = 0;
+  private readingGroups: boolean = false;
+  @Prop clearance: number = 0;
   scroll: (delta: number, offset: number) => void = () => {};
   @Prop topInset: number = 0;
   @Consume ui: HuiTheme;
@@ -33,91 +52,139 @@ export struct PersonalPage {
   play: (v: EntryItem) => void = () => {};
   author: (uid: string, name: string) => void = () => {};
   private options: string[] = [HISTORY, LATER, FAVORITES, FOLLOWING, PROFILE];
-  @State rows: EntryItem[] = [];
   enter: (section: string, folder?: string, title?: string) => void = () => {};
-  @State next: string = '';
-  @State error: string = '';
-  @State busy: boolean = false;
-  @State removing: string = '';
+  @ObjectLink controls: LibraryControls;
+  @State refreshing: boolean = false;
   @State editing: boolean = false;
   @State kind: string = '';
   @State name: string = '';
   @State hiddenFolder: boolean = true;
   @State target?: EntryItem = undefined;
   @State destinations: Folder[] = [];
-  @State groups: Group[] = [];
-  @State group: number = -20;
   @State selected: number[] = [];
   private stamp: number = 0;
 
   aboutToAppear(): void {
     this.page.refresh = () => this.load();
+    this.controls.shown = () => {
+      if (this.section === FOLLOWING && this.revision !== followingRevision()) { this.load(); }
+    };
+    this.controls.pick = (id: number) => this.pickGroup(id);
+    this.controls.prepare = (kind: string) => this.prepare(kind);
+    this.controls.clear = (local: boolean, viewed: boolean = false) => this.clear(local, viewed);
     if (this.section) { this.load(); }
   }
 
   private user(): Identity | undefined {
     return this.accounts.profiles.find((v: Identity) => v.uid === this.accounts.current);
   }
-  aboutToDisappear(): void { this.stamp++; }
+  aboutToDisappear(): void {
+    this.stamp++;
+    this.positions.cancel();
+    this.groups.clear();
+    this.controls.detach();
+    this.page.refresh = () => {};
+  }
   returned(): void {
     if (!this.watching && this.section === HISTORY) {
       const stamp = this.stamp;
       setTimeout(() => {
         if (!this.watching && this.stamp === stamp) {
-          this.rows = merge(this.rows, this.recent.read(this.accounts.current));
+          this.listing.rows = merge(this.listing.rows, this.recent.read(this.accounts.current));
         }
       }, 0);
     }
   }
-  async load(more: boolean = false): Promise<void> {
-    if (more && (this.busy || this.removing || !this.next)) { return; }
-    if (!more) { this.pagination.reset(); }
-    const id = ++this.stamp;
-    const uid = this.accounts.current;
-    this.error = '';
-    this.busy = true;
-    if (!more) {
-      this.next = '';
-      if (this.section === HISTORY) { this.rows = this.recent.read(uid); }
+  private async refreshList(): Promise<void> {
+    if (this.controls.busy || this.controls.removing || this.editing || this.refreshing) { return; }
+    this.refreshing = true;
+    try { await this.load(); }
+    finally { this.refreshing = false; }
+  }
+
+  async load(more: boolean = false, switching: boolean = false): Promise<void> {
+    if (more && (this.controls.busy || this.controls.removing || !this.listing.next)) { return; }
+    const directory = this.section === FOLLOWING && !more && !switching;
+    if (directory) {
+      this.readingGroups = true;
+      this.revision = followingRevision();
+      this.groups.clear();
+      this.positions.reset(this.listing.pagination);
     }
+    if (!switching && !more) { this.stamp++; }
+    const id = this.stamp;
+    const list = this.listing;
+    list.busy = true;
+    const uid = this.accounts.current;
+    list.retryMore = more;
+    list.error = '';
+    this.controls.busy = true;
+    if (!more && this.section === HISTORY && !list.rows.length) { list.rows = this.recent.read(uid); }
     try {
-      if (this.section === FOLLOWING && !more) {
-        const groups = await listGroups().catch((): Group[] => []);
+      let groups = this.controls.groups;
+      let group = this.controls.group;
+      if (directory) {
+        const available = await listGroups().catch((e: Error): Group[] => {
+          if (this.controls.groups.length) { throw e; }
+          if (this.valid(id, uid)) { list.error = '分组未加载'; }
+          return [];
+        });
         if (!this.valid(id, uid)) { return; }
-        this.groups = [{ tagid: -20, name: '全部', count: 0 }, ...groups];
-        if (!groups.length) { this.error = '分组未加载'; }
-        if (!this.groups.some((g: Group) => g.tagid === this.group)) { this.group = -20; }
+        groups = [{ tagid: -20, name: '全部关注', count: 0 }, ...available];
+        if (!groups.some((g: Group) => g.tagid === group)) { group = -20; }
+        this.readingGroups = false;
+        this.controls.groups = groups;
+        if (this.controls.group !== group) {
+          list.rows = [];
+          list.next = '';
+          this.controls.group = group;
+        }
       }
-      const page = await library(uid, this.section, this.folder, more ? this.next : '', this.group);
+      const page = await library(uid, this.section, this.folder, more ? list.next : '', group);
       if (!this.valid(id, uid)) { return; }
-      const base = this.section === HISTORY && !more ? this.recent.read(uid) : this.rows;
-      this.rows = merge(more || this.section === HISTORY ? base : [], page.rows);
-      this.next = page.next;
-      console.info('Lili personal ' + this.section + ' folder=' + !!this.folder + ' count=' + this.rows.length);
+      if (!more) {
+        list.pagination.reset();
+        if (directory && list === this.listing) { this.page.scroller.scrollEdge(Edge.Top); }
+      }
+      const base = this.section === HISTORY && !more ? this.recent.read(uid) : list.rows;
+      list.rows = merge(more || this.section === HISTORY ? base : [], page.rows);
+      list.next = page.next;
+      console.info('Lili personal ' + this.section + ' folder=' + !!this.folder + ' count=' + list.rows.length);
     } catch (e) {
-      if (id === this.stamp) { this.error = (e as Error).message || '加载失败'; }
-    } finally { if (id === this.stamp) { this.busy = false; } }
+      if (this.valid(id, uid)) {
+        list.error = (e as Error).message || '加载失败';
+        if (this.refreshing && list.rows.length) {
+          Toast.showIn(this.getUIContext(), '刷新失败，已保留原列表');
+        }
+      }
+    } finally {
+      if (id === this.stamp) {
+        if (directory) { this.readingGroups = false; }
+        list.busy = false;
+        if (list === this.listing) { this.controls.busy = false; }
+      }
+    }
   }
   private valid(id: number, uid: string): boolean {
     return this.stamp === id && this.accounts.current === uid;
   }
 
   private async apply(task: () => Promise<void>, refresh: boolean = true): Promise<void> {
-    if (this.busy || this.removing) { return; }
+    if (this.controls.busy || this.controls.removing) { return; }
     const id = this.stamp;
     const uid = this.accounts.current;
-    this.removing = '处理中';
+    this.controls.removing = '处理中';
     try {
       await task();
       if (!this.valid(id, uid)) { return; }
       this.editing = false;
-      this.error = '';
-      if (refresh) { this.removing = ''; this.load(); }
+      this.listing.error = '';
+      if (refresh) { this.controls.removing = ''; this.load(); }
     } catch (e) {
       if (this.valid(id, uid)) {
         Toast.showIn(this.getUIContext(), '操作失败，请刷新核对');
       }
-    } finally { if (this.valid(id, uid)) { this.removing = ''; } }
+    } finally { if (this.valid(id, uid)) { this.controls.removing = ''; } }
   }
 
   private confirm(title: string, message: string, run: () => Promise<void>, reload: boolean = true): void {
@@ -139,7 +206,7 @@ export struct PersonalPage {
       const id = this.stamp;
       await removeVideo(section, item, this.folder, uid);
       if (section === HISTORY) { await this.recent.removeHistory(uid, item.id); }
-      if (this.valid(id, uid)) { this.rows = this.rows.filter((v: EntryItem) => v.id !== item.id); }
+      if (this.valid(id, uid)) { this.listing.rows = this.listing.rows.filter((v: EntryItem) => v.id !== item.id); }
     }, false);
   }
 
@@ -158,15 +225,15 @@ export struct PersonalPage {
   }
 
   private async prepare(kind: string, item?: EntryItem): Promise<void> {
-    if (this.busy || this.removing) { return; }
+    if (this.controls.busy || this.controls.removing) { return; }
     const id = this.stamp;
     const uid = this.accounts.current;
     this.target = item;
     this.kind = kind;
     this.name = kind === '编辑收藏夹' ? item?.title ?? '' :
-      kind === '编辑分组' ? this.groups.find((g: Group) => g.tagid === this.group)?.name ?? '' : '';
+      kind === '编辑分组' ? this.controls.groups.find((g: Group) => g.tagid === this.controls.group)?.name ?? '' : '';
     this.hiddenFolder = true;
-    this.removing = '加载中';
+    this.controls.removing = '加载中';
     try {
       if (kind === '设置分组' && item) {
         const selected = await memberships(item.id);
@@ -180,7 +247,7 @@ export struct PersonalPage {
       this.editing = true;
     } catch (e) {
       if (this.valid(id, uid)) { Toast.showIn(this.getUIContext(), '操作失败，请重试'); }
-    } finally { if (this.valid(id, uid)) { this.removing = ''; } }
+    } finally { if (this.valid(id, uid)) { this.controls.removing = ''; } }
   }
 
   private save(): void {
@@ -192,25 +259,29 @@ export struct PersonalPage {
     } else if (this.section === FAVORITES) {
       this.apply(() => nameFolder(this.target, this.name, this.hiddenFolder, () => this.valid(id, uid)));
     } else {
-      this.apply(() => nameGroup(this.kind === '编辑分组' ? this.group : 0, this.name));
+      this.apply(() => nameGroup(this.kind === '编辑分组' ? this.controls.group : 0, this.name));
     }
   }
 
   private deleteCurrent(): void {
     const folder = this.section === FAVORITES;
-    const key = folder ? Number(this.target?.id) : this.group;
+    const key = folder ? Number(this.target?.id) : this.controls.group;
     const id = this.stamp;
     this.confirm(folder ? '删除收藏夹？' : '删除分组？', folder ?
       '将删除「' + this.target?.title + '」及其中所有收藏，无法撤销。' : '分组将被删除，保留关注关系。', async () => {
       await deleteContainer(folder, key);
-      if (!folder && id === this.stamp) { this.group = -20; }
+      if (!folder && id === this.stamp) {
+        this.controls.groups = this.controls.groups.filter((group: Group) => group.tagid !== key);
+        this.controls.group = -20;
+        this.listing = new LibraryList();
+      }
     });
   }
 
   @Builder
   editor() {
     Column({ space: $r('app.float.hui_space_m') }) {
-      HuiSheetHeader({ theme: this.ui, title: this.kind, locked: !!this.removing,
+      HuiSheetHeader({ theme: this.ui, title: this.kind, locked: !!this.controls.removing,
         close: () => { this.editing = false; } })
       if (this.kind === '移动到') {
         if (!this.destinations.length) { Text('请先创建其他收藏夹').fontColor($r('app.color.secondary')) }
@@ -229,7 +300,7 @@ export struct PersonalPage {
         if (this.kind === '设置分组') {
           Text((this.target?.title ?? '') + ' · 可多选，取消全部将移到默认分组').fontSize($r('app.float.hui_font_size_caption')).fontColor($r('app.color.secondary'))
           List() {
-            ForEach(this.groups, (g: Group) => {
+            ForEach(this.controls.groups, (g: Group) => {
               if (g.tagid > 0) {
                 ListItem() {
                   Row({ space: $r('app.float.hui_space_dense') }) {
@@ -245,7 +316,7 @@ export struct PersonalPage {
                 }
               }
             }, (g: Group) => g.tagid + ':' + this.selected.includes(g.tagid))
-          }.height(Math.min(this.groups.filter((g: Group) => g.tagid > 0).length * 46, 260)).width('100%')
+          }.height(Math.min(this.controls.groups.filter((g: Group) => g.tagid > 0).length * 46, 260)).width('100%')
             .edgeEffect(EdgeEffect.Spring, SHORT_SCROLL)
         } else {
           HuiTextInput({ theme: this.ui, text: this.name, placeholder: '输入名称', limit: this.section === FAVORITES ? 20 : 16,
@@ -266,7 +337,7 @@ export struct PersonalPage {
             .onClick(() => this.deleteCurrent())
         }
       }
-    }.enabled(!this.removing).padding($r('app.float.hui_space_xl')).width('100%')
+    }.enabled(!this.controls.removing).padding($r('app.float.hui_space_xl')).width('100%')
   }
 
   @Builder
@@ -274,84 +345,16 @@ export struct PersonalPage {
     Text(label).fontSize($r('app.float.hui_font_size_section')).height($r('app.float.hui_choice_compact')).fontColor(this.ui.accent).onClick(run)
   }
 
-  @State compactTools: boolean = false;
-
   private pickGroup(id: number): void {
-    if (this.busy || this.removing || this.group === id) { return; }
-    this.group = id;
-    this.rows = [];
-    this.page.scroller.scrollEdge(Edge.Top);
-    this.load();
-  }
-
-  private groupLabel(): string {
-    return this.groups.find((g: Group) => g.tagid === this.group)?.name ?? '全部';
-  }
-
-  private groupOptions(): MenuSpec {
-    return MenuSpec.fromItems(this.groups.map((group: Group) => {
-      const id = group.tagid;
-      const item = new MenuItemSpec('group:' + id, group.name, () => {
-        if (this.groups.some((g: Group) => g.tagid === id)) { this.pickGroup(id); }
-      });
-      return id === this.group ? item.markSelected() : item;
-    }));
-  }
-
-  private actions(): MenuSpec {
-    if (this.section === FOLLOWING) {
-      return MenuSpec.fromItems([
-        new MenuItemSpec('create', '新建分组', () => this.prepare('新建分组')),
-        new MenuItemSpec('edit', '编辑分组', () => this.prepare('编辑分组'))
-      ]);
-    }
-    if (this.section === HISTORY) {
-      return MenuSpec.fromItems([
-        new MenuItemSpec('local', '清空本机历史', () => this.clear(true)).markDanger(),
-        new MenuItemSpec('cloud', '清空云端历史', () => this.clear(false)).markDanger()
-      ]);
-    }
-    return MenuSpec.fromItems([
-      new MenuItemSpec('viewed', '移除已观看', () => this.clear(false, true)).markDanger(),
-      new MenuItemSpec('all', '清空稍后再看', () => this.clear(false)).markDanger()
-    ]);
-  }
-
-  @Builder
-  tools() {
-    Column({ space: $r('app.float.hui_space_xs') }) {
-      Row({ space: $r('app.float.hui_space_l') }) {
-        if (this.section === HISTORY && !this.accounts.current) {
-          this.tool('清空本机历史', () => this.clear(true))
-        } else if (this.section === FAVORITES) {
-          IconAction({ label: '新建收藏夹', symbol: $r('sys.symbol.plus'), run: () => this.prepare('新建收藏夹') })
-        } else if (this.section === FOLLOWING && this.group <= 0) {
-          IconAction({ label: '新建分组', symbol: $r('sys.symbol.plus'), run: () => this.prepare('新建分组') })
-        } else if (this.section === HISTORY || this.section === LATER || this.section === FOLLOWING) {
-          MenuLabel({ label: this.section === FOLLOWING ? '管理分组' : '清理' })
-            .bindMenu(HuiMenu(this.actions().inWindow(this.getUIContext()), this.ui))
-        }
-        Blank()
-        Text(this.removing || this.rows.length + ' 项').fontSize($r('app.float.hui_font_size_caption')).fontColor($r('app.color.secondary'))
-      }.width('100%')
-      if (this.section === FOLLOWING && this.groups.length > 0) {
-        if (this.groups.length > 1 && (this.compactTools || this.groups.length > 5)) {
-          MenuLabel({ label: '分组 · ' + this.groupLabel() })
-            .bindMenu(HuiMenu(this.groupOptions().inWindow(this.getUIContext()), this.ui))
-        } else {
-          Scroll() {
-            Row({ space: $r('app.float.hui_space_dense') }) {
-              ForEach(this.groups, (g: Group) => {
-                HuiChoiceChip({ theme: this.ui, label: g.name, compact: true, selected: this.group === g.tagid,
-                  onPick: () => this.pickGroup(g.tagid) })
-              }, (g: Group) => g.tagid + ':' + g.name + ':' + this.group)
-            }
-          }.scrollable(ScrollDirection.Horizontal).scrollBar(BarState.Off).width('100%')
-            .edgeEffect(EdgeEffect.Spring, SHORT_SCROLL)
-        }
-      }
-    }.width('100%').enabled(!this.busy && !this.removing)
-      .onAreaChange((_old: Area, area: Area) => { this.compactTools = Number(area.width) < COMPACT_MENU_WIDTH; })
+    if (this.readingGroups || this.refreshing || this.controls.removing || this.editing || this.controls.group === id) { return; }
+    this.positions.save(this.page.scroller, this.listing.pagination);
+    this.groups.set(this.controls.group, this.listing);
+    this.controls.group = id;
+    const cached = this.groups.get(id);
+    this.listing = cached ?? new LibraryList();
+    this.controls.busy = this.listing.busy;
+    this.positions.restore(this.getUIContext(), this.page.scroller, this.listing.pagination, this.topInset);
+    if (!cached) { this.load(false, true); }
   }
 
   @Builder
@@ -413,7 +416,7 @@ export struct PersonalPage {
           else { this.play(item); }
         })
         if (this.section === FOLLOWING) {
-          if (this.groups.some((g: Group) => g.tagid > 0)) {
+          if (this.controls.groups.some((g: Group) => g.tagid > 0)) {
             this.tool('分组', () => this.prepare('设置分组', item))
           } else {
             IconAction({ glass: false, label: '查看' + item.title + '的主页', symbol: $r('sys.symbol.person'),
@@ -421,7 +424,7 @@ export struct PersonalPage {
           }
         } else if (this.section === FAVORITES) {
           MoreMenuIcon({ label: item.title + '的更多操作' })
-            .enabled(!this.busy && !this.removing).bindMenu(this.videoMenu(item))
+            .enabled(!this.controls.busy && !this.controls.removing).bindMenu(this.videoMenu(item))
         } else {
           IconAction({ glass: false, label: '移除 ' + item.title, symbol: $r('sys.symbol.trash'), run: () => this.remove(item) })
         }
@@ -429,10 +432,40 @@ export struct PersonalPage {
     }
   }
   private prefetch(): void {
-    if (!this.removing && !this.busy && !this.error && this.next &&
-      this.pagination.take(this.rows.length)) {
+    if (!this.positions.restoring && !this.refreshing && !this.controls.removing && !this.controls.busy && !this.listing.error && this.listing.next &&
+      this.listing.pagination.take(this.listing.rows.length)) {
       this.load(true);
     }
+  }
+
+  @Builder
+  entries() {
+    List({ scroller: this.page.scroller }) {
+      if (this.section === PROFILE) { ListItem() { this.identity() } }
+      ForEach(this.listing.rows, (item: EntryItem) => {
+        ListItem() { this.entry(item) }.backgroundColor($r('app.color.surface')).borderRadius($r('app.float.hui_radius_media'))
+      }, (item: EntryItem) => JSON.stringify(item))
+      if (!this.refreshing && (this.controls.busy || this.listing.error || !this.listing.rows.length)) {
+        ListItem() {
+          Row() {
+            if (this.controls.busy) {
+              LoadingProgress().width($r('app.float.hui_size_32')).height($r('app.float.hui_size_32')).color(this.ui.accent)
+            } else if (this.listing.error) {
+              RetryAction({ message: this.listing.error, run: () => this.load(this.listing.retryMore) })
+            } else {
+              HuiEmptyState({ message: '暂无内容' }).margin({ top: $r('app.float.hui_empty_offset') })
+            }
+          }.width('100%').justifyContent(FlexAlign.Center)
+        }
+      }
+    }.contentStartOffset(this.topInset).contentEndOffset(this.clearance)
+      .edgeEffect(EdgeEffect.Spring, SHORT_SCROLL)
+      .attributeModifier(new PagedList(this.listing.pagination, () => this.prefetch(), false, (delta: number) => {
+        if (!this.positions.restoring && !this.refreshing) {
+          huiReportScroll(this.page.scroller, delta, this.scroll);
+        }
+      }))
+      .enabled(!this.controls.removing).height('100%').width('100%').divider({ strokeWidth: 5, color: $r('app.color.start') })
   }
 
   build() {
@@ -455,45 +488,25 @@ export struct PersonalPage {
                 Divider().color($r('app.color.subtle')).width('90%')
                 this.line(SETTINGS, '外观、播放与隐私', this.settings)
               }
-            }.width('100%').padding({ top: this.topInset, bottom: $r('app.float.hui_space_l') })
+            }.width('100%').padding({ top: this.topInset, bottom: this.clearance })
           }.layoutWeight(1).width('100%').align(Alignment.Top).scrollBar(BarState.Off)
             .edgeEffect(EdgeEffect.Spring, SHORT_SCROLL)
-            .onDidScroll((_x: number, y: number, state: ScrollState) => {
-              if (state !== ScrollState.Idle) { this.scroll(y, this.page.scroller.currentOffset()?.yOffset ?? 0); }
-            })
+            .attributeModifier(new HuiScrollBinding(this.page.scroller, this.scroll))
         } else {
-          if (this.section === PROFILE) { this.identity() }
-          if (this.section === HISTORY) {
-            Text(this.accounts.current ? '云端历史与本机最近 30 条记录' : '仅保留本机最近 30 条游客记录')
-              .fontSize($r('app.float.hui_font_size_caption')).fontColor($r('app.color.secondary')).width('100%')
+          if (compactLibrary(this.section)) {
+            Refresh({ refreshing: this.refreshing }) {
+              this.entries()
+            }.layoutWeight(1).width('100%')
+              .pullToRefresh(!this.controls.removing && (!this.controls.busy || this.refreshing))
+              .onRefreshing(() => this.refreshList())
+          } else {
+            Column() { this.entries() }.layoutWeight(1).width('100%')
           }
-          if (this.section !== PROFILE) { this.tools() }
-          List({ scroller: this.page.scroller }) {
-            ForEach(this.rows, (item: EntryItem) => {
-              ListItem() { this.entry(item) }.backgroundColor($r('app.color.surface')).borderRadius($r('app.float.hui_radius_media'))
-            }, (item: EntryItem) => JSON.stringify(item))
-            if (this.busy || this.error || !this.rows.length) {
-              ListItem() {
-                Row() {
-                  if (this.busy) {
-                    LoadingProgress().width($r('app.float.hui_size_32')).height($r('app.float.hui_size_32')).color(this.ui.accent)
-                  } else if (this.error) {
-                    RetryAction({ message: this.error, run: () => this.load(!!this.next) })
-                  } else {
-                    HuiEmptyState({ message: '暂无内容' }).margin({ top: $r('app.float.hui_empty_offset') })
-                  }
-                }.width('100%').justifyContent(FlexAlign.Center)
-              }
-            }
-          }.contentEndOffset(huiExtent(this.getUIContext(), $r('app.float.hui_space_l')))
-            .edgeEffect(EdgeEffect.Spring, SHORT_SCROLL)
-            .attributeModifier(new PagedList(this.pagination, () => this.prefetch()))
-            .enabled(!this.removing).layoutWeight(1).width('100%').divider({ strokeWidth: 5, color: $r('app.color.start') })
         }
       }.padding({ left: $r('app.float.hui_space_l'), right: $r('app.float.hui_space_l') }).height('100%').width('100%').backgroundColor($r('app.color.start'))
       HuiSheet({ theme: this.ui, keyboardMode: SheetKeyboardAvoidMode.TRANSLATE_AND_RESIZE,
         visible: this.editing, initialSize: SheetSize.FIT_CONTENT, showClose: false,
-        locked: !!this.removing, onDismiss: () => { this.editing = false; } }) {
+        locked: !!this.controls.removing, onDismiss: () => { this.editing = false; } }) {
         this.editor()
       }
     }.width('100%').height('100%')

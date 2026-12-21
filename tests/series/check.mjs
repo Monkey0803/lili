@@ -129,3 +129,62 @@ assert.equal(await staleWrite, false);
 assert.equal(updates.following(show), false);
 assert.equal(await updates.toggleFollow('', show), false);
 console.log('PASS shared follow state, duplicate submission, failure and account switch');
+
+const seriesPage = read('series/SeriesPage');
+const methods = ['indexKey', 'filtersChanged', 'reset', 'next', 'reloadLibrary', 'accountChanged'].map(name => {
+  const start = seriesPage.search(new RegExp('^  (?:private )?' + name + '\\(', 'm'));
+  assert.notEqual(start, -1);
+  return seriesPage.slice(start, seriesPage.indexOf('\n  }', start) + 4);
+});
+const pending = [];
+const Catalog = runInNewContext(stripTypeScriptTypes(read('ui/Pagination') + '\n' +
+  read('series/SeriesIndex').replace('@Observed', '') + '\nclass Catalog {\n' + methods.join('\n') + '\n}\nCatalog'), {
+  ORDERS, isFollowList, CATEGORIES: Array(8).fill(''), Edge: { Top: 0 },
+  posters: (kind, order, page, uid) => new Promise((resolve, reject) =>
+    pending.push({ kind, order, page, uid, resolve, reject }))
+});
+const catalog = Object.assign(new Catalog(), {
+  uid: 'u', kind: 0, order: 0, indexes: new Map(), getUIContext() {}, changed() { this.reset(); },
+  positions: { save() {}, restore() {}, cancel() {} }, navigation: { scroller: { scrollEdge() {} } }
+});
+const flush = () => new Promise(resolve => setImmediate(resolve));
+catalog.reset();
+const original = catalog.listing;
+catalog.order = 1;
+catalog.filtersChanged();
+pending[1].resolve({ list: [] });
+catalog.order = 0;
+catalog.filtersChanged();
+assert.equal(catalog.listing, original);
+assert.equal(pending.length, 2);
+pending[0].resolve({ list: [{ season_id: 1 }], has_next: true });
+await flush();
+catalog.next();
+assert.equal(pending[2].page, 2);
+catalog.order = 1;
+catalog.filtersChanged();
+assert.equal(catalog.listing.more, false);
+pending[2].reject(new Error('offline'));
+await flush();
+assert.equal(catalog.listing.error, '');
+catalog.order = 0;
+catalog.filtersChanged();
+assert.equal(catalog.listing.error, 'offline');
+catalog.next();
+catalog.reset();
+pending[3].resolve({ list: [{ season_id: 2 }] });
+pending[4].resolve({ list: [{ season_id: 3 }] });
+await flush();
+assert.equal(catalog.listing.items[0].season_id, 3);
+catalog.kind = 6;
+catalog.filtersChanged();
+catalog.order = 2;
+catalog.filtersChanged();
+assert.equal(pending.length, 6);
+catalog.reloadLibrary();
+assert.equal(pending.length, 7);
+catalog.uid = 'other';
+catalog.accountChanged();
+assert.equal(catalog.indexes.size, 1);
+assert.equal(pending[7].uid, 'other');
+console.log('PASS series order, cached empties, failed pagination, refresh, follow and account invalidation');

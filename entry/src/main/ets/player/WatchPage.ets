@@ -35,6 +35,7 @@ const PANEL_WIDTH: number = 350;
 
 @Component
 export struct WatchPage {
+  @Prop clearance: number = 0;
   @Consume ui: HuiTheme;
   @Prop video: VideoInfo;
   @Prop insets: HuiEdges = emptyEdges();
@@ -720,7 +721,8 @@ export struct WatchPage {
             .maxLines(this.expanded ? 1000 : 2).textOverflow({ overflow: TextOverflow.Ellipsis })
         }
         this.links()
-      }.width('100%').alignItems(HorizontalAlign.Start).padding($r('app.float.hui_space_l'))
+      }.width('100%').alignItems(HorizontalAlign.Start).padding({ left: $r('app.float.hui_space_l'), right: $r('app.float.hui_space_l'),
+          top: $r('app.float.hui_space_l'), bottom: this.clearance })
     }.layoutWeight(1).align(Alignment.Top)
       .edgeEffect(EdgeEffect.Spring, SHORT_SCROLL)
   }
@@ -810,9 +812,9 @@ export struct WatchPage {
     }.width('100%').padding({ left: $r('app.float.hui_space_l') })
     Divider().color($r('app.color.subtle'))
     Stack() {
-      Recommendations({ data: this.suggestions, bvid: this.video.bvid, open: (v: VideoInfo) => this.visit({ bvid: v.bvid, title: v.title, pic: v.pic }),
+      Recommendations({ clearance: this.clearance, data: this.suggestions, bvid: this.video.bvid, open: (v: VideoInfo) => this.visit({ bvid: v.bvid, title: v.title, pic: v.pic }),
         intro: () => { this.intro() } }).visibility(this.social.showComments ? Visibility.None : Visibility.Visible)
-      Discussion({ model: this.social }).visibility(this.social.showComments ? Visibility.Visible : Visibility.None)
+      Discussion({ model: this.social }).padding({ bottom: this.insets.bottom }).visibility(this.social.showComments ? Visibility.Visible : Visibility.None)
     }.width('100%').layoutWeight(1)
   }
 

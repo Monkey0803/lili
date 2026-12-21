@@ -5,7 +5,9 @@ import { runInNewContext } from 'node:vm';
 
 const read = name => readFileSync(new URL('../../entry/src/main/ets/' + name + '.ets', import.meta.url), 'utf8');
 const { ScrollNavigation, hiddenBars, SHORT_SCROLL } = runInNewContext(stripTypeScriptTypes(
-  read('ui/ScrollNavigation').replace(/^export /gm, '')) + '\n({ ScrollNavigation, hiddenBars, SHORT_SCROLL })');
+  (read('ui/ScrollNavigation') + readFileSync(new URL(
+    '../../entry/oh_modules/harmony_ui/src/main/ets/navigation/HuiScrollNavigation.ets', import.meta.url), 'utf8'))
+    .replace(/^export /gm, '')) + '\n({ ScrollNavigation: HuiScrollNavigation, hiddenBars: huiHiddenBars, SHORT_SCROLL })');
 assert.equal(SHORT_SCROLL.alwaysEnabled, true);
 const ets = new URL('../../entry/src/main/ets/', import.meta.url);
 for (const path of readdirSync(ets, { recursive: true }).filter(path => path.endsWith('.ets'))) {
@@ -142,7 +144,7 @@ assert.equal(home.homePosition, undefined);
 assert.equal(depth, 1);
 
 const Page = runInNewContext(stripTypeScriptTypes(
-  'class Page {\n' + ['route', 'onBackPress', 'closeAccounts', 'currentPage', 'popPage', 'chrome', 'scroll', 'selectTab', 'chooseChannel'].map(method).join('\n') + '\n}\nPage'), { hiddenBars, FeedTab: { Channel: 3 }, HdsAnimationMode: { SCROLL_ANIMATION: 1 } });
+  'class Page {\n' + ['route', 'onBackPress', 'closeAccounts', 'currentPage', 'popPage', 'chrome', 'scroll', 'destinationScroll', 'selectTab', 'chooseChannel'].map(method).join('\n') + '\n}\nPage'), { hiddenBars, FeedTab: { Channel: 3 }, HdsAnimationMode: { SCROLL_ANIMATION: 1 } });
 const stack = ['season', 'player', 'player'];
 const chat = { sending: true };
 const routes = [{ inbox: chat }, { id: 7, cid: 12, ms: 12500 }, { id: 9 }];
@@ -151,6 +153,20 @@ const page = Object.assign(new Page(), {
   panel: '画质', fullscreen: true, playerId: 9,
   tab: 1, motion: new ScrollNavigation(), bottomHidden: false, accounts: { busy: true }
 });
+const detail = Object.assign(routes[2], { motion: new ScrollNavigation() });
+const inactive = Object.assign(routes[1], { motion: new ScrollNavigation() });
+page.autoTop = true;
+page.destinationScroll(detail, 70, 70);
+assert.equal(page.hiddenDestination, detail.id);
+page.destinationScroll(inactive, 70, 70);
+assert.equal(inactive.motion.hidden, false);
+assert.equal(page.motion.hidden, false);
+assert.equal(page.bottomHidden, false);
+page.destinationScroll(detail, -14, 56);
+assert.equal(page.hiddenDestination, -1);
+page.autoTop = false;
+page.destinationScroll(detail, 70, 126);
+assert.equal(page.hiddenDestination, -1);
 const back = () => assert.equal(page.onBackPress(), true);
 routes[2].blocksDismiss = () => true;
 back();
@@ -262,7 +278,7 @@ assert.equal(refreshes, 1);
 
 const NavigationPage = runInNewContext(stripTypeScriptTypes(
   read('ui/NavigationPage').replace(/^import .*$/gm, '').replace('export class', 'class')
-) + '\nNavigationPage', { Scroller: class {} });
+) + '\nNavigationPage', { Scroller: class {}, HuiScrollNavigation: ScrollNavigation });
 const first = new NavigationPage('剧集详情');
 const second = new NavigationPage('剧集详情');
 assert.notEqual(first.id, second.id);
@@ -379,9 +395,12 @@ assert.deepEqual(snapshots.at(-1), { top: 0, bottom: 0, left: 0, right: 0, full:
 binding.detach();
 assert.equal(listeners.size, 0);
 const Layout = runInNewContext(stripTypeScriptTypes('class Layout {\n' +
-  ['titleInset', 'rootGridInset', 'tabClearance', 'destinationInset', 'destinationPadding'].map(method).join('\n') + '\n}\nLayout'),
-  { huiClearance, TITLE_HEIGHT: 56 });
-const layout = Object.assign(new Layout(), { edges: snapshots[0], tabHeight: 48 });
+  ['titleInset', 'rootGridInset', 'tabClearance', 'pageClearance', 'destinationInset', 'destinationPadding'].map(method).join('\n') + '\n}\nLayout'),
+  { huiClearance, TITLE_HEIGHT: 56, $r: key => key, huiExtent: (_, key) => {
+    assert.equal(key, 'app.float.hui_space_l');
+    return 16;
+  } });
+const layout = Object.assign(new Layout(), { edges: snapshots[0], tabHeight: 48, getUIContext: () => ({}) });
 assert.equal(layout.tabClearance(), 73);
 assert.equal(layout.rootGridInset(), 106);
 layout.tabHeight = 68;
@@ -390,17 +409,26 @@ layout.topHidden = layout.bottomHidden = true;
 assert.equal(layout.tabClearance(), 93);
 assert.equal(layout.titleInset(), 96);
 assert.equal(layout.rootGridInset(), 106);
-assert.equal(layout.destinationInset('settings', {}), 0);
-assert.equal(layout.destinationInset('wall', { timeline: { uid: '42' } }), 96);
-assert.equal(layout.destinationInset('wall', { timeline: { uid: '' } }), 0);
-for (const route of ['search', 'season', 'wall', 'accounts', 'sms', 'library', 'settings', 'inbox', 'player']) {
-  assert.equal(layout.destinationPadding(route, {}).bottom, 25, route);
+for (const name of ['settings', 'library', 'search', 'season', 'accounts', 'inbox']) {
+  assert.equal(layout.destinationInset(name, {}), 0);
 }
+for (const name of ['sms', 'player']) { assert.equal(layout.destinationInset(name, {}), 96); }
+assert.equal(layout.destinationInset('wall', { timeline: { uid: '42' } }), 0);
+assert.equal(layout.destinationInset('wall', { timeline: { uid: '' } }), 0);
+// Scrolling viewports reach the screen edge. Only their content reserves the gesture inset.
+assert.equal(layout.pageClearance(), 41);
+for (const route of ['search', 'season', 'wall', 'accounts', 'library', 'settings', 'inbox', 'player']) {
+  assert.equal(layout.destinationPadding(route, { inbox: { kind: 0, peer: '' } }).bottom, 0, route);
+}
+assert.equal(layout.destinationPadding('sms', {}).bottom, 25);
+assert.equal(layout.destinationPadding('inbox', { inbox: { kind: -1 } }).bottom, 25);
+assert.equal(layout.destinationPadding('inbox', { inbox: { kind: 1, peer: '42' } }).bottom, 25);
 layout.fullscreen = true;
 assert.deepEqual({ ...layout.destinationPadding('player', {}) }, {});
 layout.fullscreen = false;
 layout.edges = snapshots.at(-1);
-assert.equal(layout.destinationPadding('inbox', {}).bottom, 0);
+assert.equal(layout.pageClearance(), 16);
+assert.equal(layout.destinationPadding('sms', {}).bottom, 0);
 const caption = read('player/WatchPage').match(/^  private captionPadding\(\): Padding \{[\s\S]*?^  \}/m)[0];
 const Caption = runInNewContext(stripTypeScriptTypes('class Caption {\n' + caption + '\n}\nCaption'));
 const overlay = Object.assign(new Caption(), { insets: snapshots[2], heightVp: 400, look: { bottom: 4 },
@@ -419,13 +447,14 @@ assert.equal(overlay.captionPadding().bottom, 25);
 // Use the real list modifier with a small event source; no ArkUI or network required.
 const { Pagination, PagedList } = runInNewContext(stripTypeScriptTypes(
   [read('ui/Pagination'), read('ui/PagedList')].join('\n').replace(/^import .*$/gm, '').replace(/^export /gm, '')
-) + '\n({ Pagination, PagedList })', { ScrollState: { Scroll: 1 } });
+) + '\n({ Pagination, PagedList })', { ScrollState: { Scroll: 1 }, huiIsUserScroll: source => source === 0 });
 const pages = new Pagination();
 let count = 20;
 let requests = 0;
 let reverse = false;
 const events = {
   onScrollIndex(fn) { this.range = fn; return this; },
+  onWillScroll(fn) { this.source = fn; return this; },
   onDidScroll(fn) { this.move = fn; return this; },
   onScrollStop(fn) { this.stop = fn; return this; }
 };
@@ -433,6 +462,7 @@ function bindPages() {
   new PagedList(pages, () => {
     if (pages.take(count, 4, reverse)) requests++;
   }, reverse).applyNormalAttribute(events);
+  events.source(0, 1, 0);
 }
 bindPages();
 events.range(0, 6);
@@ -458,6 +488,10 @@ reverse = true;
 requests = 0;
 bindPages();
 events.range(0, 3);
+events.source(-9, 1, 6); // Programmatic chat placement must not load earlier messages.
+events.move(-9, 1);
+assert.equal(requests, 0);
+events.source(9, 1, 0);
 events.move(9, 1);
 assert.equal(requests, 0);
 events.move(-9, 1);
@@ -467,3 +501,38 @@ events.stop();
 events.range(0, 3);
 assert.equal(requests, 1);
 console.log('PASS pagination threshold, fill budget, drag direction and reverse scrolling');
+
+{
+  const Positions = runInNewContext(stripTypeScriptTypes(read('ui/ListPositions')
+    .replace(/^import .*$/gm, '').replace(/^export /gm, '')) + '\nListPositions', {
+    FrameCallback: class {}, ScrollAlign: { START: 'start' }, Edge: { Top: 'top' }, LengthMetrics: { vp: n => n }
+  });
+  const positions = new Positions();
+  const frames = [];
+  const effects = [];
+  const ui = { postFrameCallback: frame => frames.push(frame) };
+  const scroller = {
+    getItemRect: index => ({ height: 90, y: -index }),
+    scrollEdge: edge => effects.push(edge),
+    scrollToIndex: (index, animated, align, offset) => effects.push([index, animated, align, offset.extraOffset])
+  };
+  const first = new Pagination();
+  const second = new Pagination();
+  first.range(12, 19);
+  positions.save(scroller, first);
+  positions.restore(ui, scroller, second);
+  positions.save(scroller, second);
+  positions.restore(ui, scroller, first, 24);
+  frames.shift().onFrame();
+  assert.equal(positions.restoring, true);
+  frames.shift().onFrame();
+  assert.deepEqual(effects, [[12, false, 'start', 36]]);
+  positions.restore(ui, scroller, first);
+  positions.reset(first);
+  frames.shift().onFrame();
+  positions.restore(ui, scroller, first);
+  frames.shift().onFrame();
+  assert.deepEqual(effects, [[12, false, 'start', 36], 'top']);
+  assert.equal(positions.restoring, false);
+  console.log('PASS list anchor, inset, rapid switches, cancelled restore and refresh reset');
+}

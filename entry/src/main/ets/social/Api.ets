@@ -128,8 +128,13 @@ export async function coin(aid: number, amount: number): Promise<void> {
   await call<Object>('web-interface/coin/add', { 'aid': String(aid), 'multiply': String(amount), 'select_like': '0' });
 }
 
+let followRevision: number = 0;
+
+export function followingRevision(): number { return followRevision; }
+
 export async function follow(mid: number, on: boolean): Promise<void> {
   await call<Object>('relation/modify', { 'fid': String(mid), 'act': on ? '1' : '2', 're_src': '11', 'gaia_source': 'web_main' });
+  followRevision++;
 }
 
 export async function vote(aid: number, id: string, on: boolean): Promise<void> {

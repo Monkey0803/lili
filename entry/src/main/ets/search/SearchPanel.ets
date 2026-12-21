@@ -8,6 +8,9 @@ import { LENGTH, Query, REGIONS, TYPES, USERS } from './Query';
 
 @Component
 export struct SearchPanel {
+  list: Scroller = new Scroller();
+  @Prop topInset: number = 0;
+  @Prop clearance: number = 0;
   @Consume ui: HuiTheme;
   @ObjectLink model: Discovery;
   @Prop text: string;
@@ -47,7 +50,7 @@ export struct SearchPanel {
   }
 
   build() {
-    Scroll() {
+    Scroll(this.list) {
       Column() {
         if (!this.text.trim()) {
           if (this.model.history.length) { this.history() }
@@ -76,7 +79,7 @@ export struct SearchPanel {
             Divider().color($r('app.color.subtle'))
           })
         }
-      }.width('100%').padding({ bottom: $r('app.float.hui_space_l') })
+      }.width('100%').padding({ top: this.topInset, bottom: this.clearance })
     }.width('100%').height('100%').align(Alignment.Top).scrollBar(BarState.Off)
       .edgeEffect(EdgeEffect.Spring, SHORT_SCROLL)
   }

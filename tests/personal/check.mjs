@@ -206,3 +206,137 @@ prefs.flush = async () => { throw new Error('write failed'); };
 await assert.rejects(db.saveTheme(true), /write failed/);
 prefs.flush = flush;
 console.log('PASS global theme defaults, restart, invalid value, account cleanup and write failure');
+
+// Exercise the real header menu definitions without rendering ArkUI or performing account writes.
+const menuSource = readFileSync(new URL('../../entry/oh_modules/harmony_ui/src/main/ets/overlays/MenuSpec.ets',
+  import.meta.url), 'utf8').replace(/^import .*$/gm, '').replace(/^export /gm, '');
+const { LibraryControls, compactLibrary, LATER } = runInNewContext(stripTypeScriptTypes(
+  [menuSource, read('Library'), read('LibraryControls').replace(/^@Observed$/gm, '')].join('\n')) +
+  '\n({LibraryControls, compactLibrary, LATER})');
+for (const section of [app.HISTORY, LATER, app.FAVORITES, app.FOLLOWING]) assert.ok(compactLibrary(section));
+assert.equal(compactLibrary(app.PROFILE), false);
+assert.equal(compactLibrary(''), false);
+const controls = new LibraryControls();
+const menu = (section, signedIn = true) => controls.actions(section, signedIn).sections[0];
+assert.equal(menu(app.HISTORY, false).items.length, 1);
+assert.match(menu(app.HISTORY, false).header, /游客/);
+assert.match(menu(app.HISTORY).header, /云端/);
+assert.deepEqual(Array.from(menu(app.HISTORY).items, v => v.id), ['local', 'cloud']);
+assert.ok(menu(LATER).items.every(v => v.danger));
+assert.equal(menu(app.FAVORITES).items[0].label, '新建收藏夹');
+const calls = [];
+controls.clear = local => calls.push(local);
+const historyMenu = menu(app.HISTORY);
+historyMenu.items[1].action();
+controls.detach();
+historyMenu.items[0].action();
+assert.deepEqual(calls, [false]);
+controls.groups = [{ tagid: -20, name: '全部关注' }, { tagid: 2, name: '技术' }];
+assert.equal(menu(app.FOLLOWING).items.length, 1);
+controls.group = 2;
+assert.equal(controls.groupLabel(), '技术');
+assert.equal(controls.groupOptions().firstSelectedId(), 'group:2');
+assert.equal(menu(app.FOLLOWING).items[1].id, 'edit');
+
+// Run the page refresh lifecycle against delayed and failed reads.
+const personal = read('PersonalPage');
+const methods = ['refreshList', 'load', 'valid', 'pickGroup', 'deleteCurrent'].map(name => {
+  const start = personal.search(new RegExp('^  (?:private )?(?:async )?' + name + '\\(', 'm'));
+  assert.notEqual(start, -1);
+  return personal.slice(start, personal.indexOf('\n  }', start) + 4);
+});
+let finish;
+const groupsRequested = [];
+let directories = 0;
+const LibraryList = runInNewContext(stripTypeScriptTypes(
+  read('../ui/Pagination').replace(/^export /gm, '') + '\n' +
+  personal.slice(personal.indexOf('class LibraryList {'), personal.indexOf('@Component')) + '\nLibraryList'));
+const Page = runInNewContext(stripTypeScriptTypes('class Page {\n' + methods.join('\n') + '\n}\nPage'), {
+  ...app, LibraryList, deleteContainer: async () => {}, Edge: { Top: 0 }, followingRevision: () => 1,
+  listGroups: async () => { directories++; return controls.groups.slice(1); },
+  library: async (_uid, _section, _folder, _cursor, group) => {
+    groupsRequested.push(group);
+    return new Promise((resolve, reject) => { finish = { resolve, reject }; });
+  },
+  Toast: { showIn: () => {} }
+});
+const view = Object.assign(new Page(), { controls, stamp: 0, accounts: { current: 'u' }, section: app.FOLLOWING,
+  listing: Object.assign(new LibraryList(), { rows: [{ id: 'old' }], next: '2' }),
+  groups: new Map(), positions: { reset() {}, save() {}, restore() {} },
+  page: { scroller: { scrollEdge() {} } }, getUIContext: () => ({}) });
+const pendingRefresh = view.refreshList();
+await view.refreshList();
+await view.load(true);
+assert.deepEqual(groupsRequested, [2]);
+finish.reject(new Error('offline'));
+await pendingRefresh;
+assert.equal(view.listing.rows[0].id, 'old');
+assert.equal(view.listing.next, '2');
+assert.equal(view.listing.retryMore, false);
+assert.equal(view.refreshing, false);
+assert.equal(controls.busy, false);
+const retryRefresh = view.refreshList();
+await new Promise(resolve => setImmediate(resolve));
+finish.resolve({ rows: [{ id: 'new' }], next: '3' });
+await retryRefresh;
+assert.equal(view.listing.rows[0].id, 'new');
+assert.equal(controls.group, 2);
+assert.equal(view.listing.error, '');
+console.log('PASS compact library headers, scoped menus, refresh isolation and retry');
+
+view.pickGroup(-20);
+const firstGroup = finish;
+view.pickGroup(2);
+assert.equal(view.listing.next, '3');
+const moreGroup = view.load(true);
+const moreResult = finish;
+view.pickGroup(-20);
+assert.equal(controls.busy, true);
+moreResult.resolve({ rows: [{ id: 'extra' }], next: '4' });
+await moreGroup;
+assert.equal(controls.busy, true);
+firstGroup.resolve({ rows: [], next: '' });
+await new Promise(resolve => setImmediate(resolve));
+view.pickGroup(2);
+assert.equal(view.listing.next, '4');
+assert.equal(view.listing.rows.length, 2);
+view.pickGroup(-20);
+assert.equal(view.listing.rows.length, 0);
+assert.equal(controls.busy, false);
+assert.equal(directories, 2);
+assert.deepEqual(groupsRequested, [2, 2, -20, 2]);
+view.pickGroup(2);
+const late = view.load(true);
+const lateResult = finish;
+view.pickGroup(-20);
+const refreshed = view.refreshList();
+await new Promise(resolve => setImmediate(resolve));
+finish.resolve({ rows: [{ id: 'updated' }], next: '' });
+await refreshed;
+lateResult.resolve({ rows: [{ id: 'stale' }], next: '5' });
+await late;
+view.pickGroup(2);
+assert.equal(directories, 3);
+assert.equal(view.listing.rows.length, 0);
+assert.equal(controls.busy, true);
+view.accounts.current = 'different';
+finish.resolve({ rows: [{ id: 'old-account' }], next: '' });
+await new Promise(resolve => setImmediate(resolve));
+assert.equal(view.listing.rows.length, 0);
+console.log('PASS following groups, pending pagination, directory reuse, empty results and invalidation');
+
+view.accounts.current = 'u';
+view.listing.rows = [{ id: 'removed-group' }];
+let deletion;
+view.confirm = (_title, _body, run) => { deletion = run(); };
+view.deleteCurrent();
+await deletion;
+assert.equal(controls.group, -20);
+assert.equal(controls.groups.some(group => group.tagid === 2), false);
+assert.equal(view.listing.rows.length, 0);
+const failedRead = view.load();
+await new Promise(resolve => setImmediate(resolve));
+finish.reject(new Error('offline'));
+await failedRead;
+assert.equal(view.listing.rows.length, 0);
+assert.equal(view.listing.error, 'offline');

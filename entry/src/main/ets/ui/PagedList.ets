@@ -1,3 +1,4 @@
+import { huiIsUserScroll } from 'harmony_ui';
 import { Pagination } from './Pagination';
 
 // Range changes also occur during layout and flings. Only a drag unlocks a new request after auto-fill.
@@ -16,12 +17,20 @@ export class PagedList implements AttributeModifier<ListAttribute> {
   }
 
   applyNormalAttribute(list: ListAttribute): void {
+    let manual = false;
     list.onScrollIndex((first: number, last: number) => {
       this.pages.range(first, last);
       this.check();
     })
-      .onScrollStop(() => this.pages.stop())
+      .onScrollStop(() => {
+        this.pages.stop();
+        this.scroll?.(0, ScrollState.Idle);
+      })
+      .onWillScroll((_delta: number, _state: ScrollState, source: ScrollSource) => {
+        manual = huiIsUserScroll(source);
+      })
       .onDidScroll((delta: number, state: ScrollState) => {
+        if (!manual) { return; }
         if (state === ScrollState.Scroll) {
           this.pages.drag(this.reverse ? -delta : delta);
           this.check();

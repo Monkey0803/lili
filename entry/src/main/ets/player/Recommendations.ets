@@ -7,6 +7,7 @@ import { Suggestions } from './VideoDetails';
 
 @Component
 export struct Recommendations {
+  @Prop clearance: number = 0;
   @Consume ui: HuiTheme;
   @ObjectLink data: Suggestions;
   @Prop bvid: string;
@@ -52,6 +53,6 @@ export struct Recommendations {
       }
     }.width('100%').height('100%').padding({ left: $r('app.float.hui_space_l'), right: $r('app.float.hui_space_l') })
       .edgeEffect(EdgeEffect.Spring, SHORT_SCROLL)
-      .contentEndOffset(huiExtent(this.getUIContext(), $r('app.float.hui_space_l')))
+      .contentEndOffset(this.clearance)
   }
 }

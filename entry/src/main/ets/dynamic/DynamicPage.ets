@@ -1,12 +1,13 @@
+import { ListPositions } from '../ui/ListPositions';
 import { PagedList } from '../ui/PagedList';
 import { SHORT_SCROLL } from '../ui/ScrollNavigation';
-import { huiExtent } from 'harmony_ui';
+import { huiExtent, huiReportScroll } from 'harmony_ui';
 import { RetryAction } from '../ui/Appearance';
 import { NavigationPage } from '../ui/NavigationPage';
 import { HuiTheme, HuiButton, AppButtonVariant, huiConfirmDialog, HuiEmptyState, HuiChoiceChip } from 'harmony_ui';
 import { Toast } from 'toast_kit';
 import { Post } from './Activity';
-import { Timeline } from './Timeline';
+import { Timeline, TimelineList } from './Timeline';
 import { count } from '../data/Bili';
 
 @Component
@@ -16,6 +17,8 @@ export struct DynamicPage {
   @Prop clearance: number = 0;
   scroll: (delta: number, offset: number) => void = () => {};
   @ObjectLink model: Timeline;
+  @State list: TimelineList = new TimelineList();
+  private positions: ListPositions = new ListPositions();
   page: NavigationPage = new NavigationPage();
   login: () => void = () => {};
   play: (item: Post) => void = () => {};
@@ -23,8 +26,10 @@ export struct DynamicPage {
   open: (post: Post) => void = () => {};
 
   aboutToAppear(): void {
+    this.list = this.model.list;
     this.page.refresh = () => {
-      if (this.model.loading || this.model.writing) { return; }
+      if (this.list.loading || this.model.writing) { return; }
+      this.positions.cancel();
       this.page.scroller.scrollEdge(Edge.Top);
       this.model.author();
       this.model.load();
@@ -32,12 +37,14 @@ export struct DynamicPage {
     this.model.author();
     this.model.load();
   }
-  aboutToDisappear(): void { this.model.dispose(); }
+  aboutToDisappear(): void { this.positions.cancel(); this.model.dispose(); }
 
   private switch(videos: boolean): void {
     if (this.model.videos === videos) { return; }
-    this.page.scroller.scrollEdge(Edge.Top);
+    this.positions.save(this.page.scroller, this.list.pagination);
     this.model.switchTab(videos);
+    this.list = this.model.list;
+    this.positions.restore(this.getUIContext(), this.page.scroller, this.list.pagination, this.topInset);
   }
   private changeFollow(): void {
     if (!this.model.user) { this.login(); return; }
@@ -148,8 +155,8 @@ export struct DynamicPage {
   }
 
   private prefetch(): void {
-    if (!this.model.loading && !this.model.current && !this.model.error && this.model.next &&
-      this.model.pagination.take(this.model.rows.length)) {
+    if (!this.positions.restoring && !this.list.loading && !this.model.current && !this.list.error && this.list.next &&
+      this.list.pagination.take(this.list.rows.length + (this.model.uid ? 1 : 0))) {
       this.model.load(true);
     }
   }
@@ -162,44 +169,48 @@ export struct DynamicPage {
         HuiButton({ theme: this.ui, label: '登录', immersive: this.ui.immersive, onTap: this.login })
         Blank()
       } else {
-        if (this.model.uid) {
-          this.profile()
-          Row({ space: $r('app.float.hui_space_xxl') }) {
-            HuiChoiceChip({ theme: this.ui, label: '视频投稿', compact: true, selected: this.model.videos,
-              onPick: () => this.switch(true) })
-            HuiChoiceChip({ theme: this.ui, label: '动态', compact: true, selected: !this.model.videos,
-              onPick: () => this.switch(false) })
-          }.width('100%').padding({ left: $r('app.float.hui_space_s') })
-          if (this.model.partial) {
-            Text('投稿接口受限，仅展示搜索中 UID 匹配的视频').fontSize($r('app.float.hui_font_size_label')).fontColor($r('app.color.secondary')).width('100%')
-          }
-        }
         List({ scroller: this.page.scroller, space: huiExtent(this.getUIContext(), $r('app.float.hui_space_dense')) }) {
+          if (this.model.uid) {
+            ListItem() {
+              Column({ space: $r('app.float.hui_space_dense') }) {
+                this.profile()
+                Row({ space: $r('app.float.hui_space_xxl') }) {
+                  HuiChoiceChip({ theme: this.ui, label: '视频投稿', compact: true, selected: this.model.videos,
+                    onPick: () => this.switch(true) })
+                  HuiChoiceChip({ theme: this.ui, label: '动态', compact: true, selected: !this.model.videos,
+                    onPick: () => this.switch(false) })
+                }.width('100%').padding({ left: $r('app.float.hui_space_s') })
+                if (this.list.partial) {
+                  Text('投稿接口受限，仅展示搜索中 UID 匹配的视频').fontSize($r('app.float.hui_font_size_label')).fontColor($r('app.color.secondary')).width('100%')
+                }
+              }.width('100%')
+            }
+          }
           if (this.model.current) {
             ListItem() { this.card(this.model.current, true) }
           } else {
-            ForEach(this.model.rows, (v: Post) => {
+            ForEach(this.list.rows, (v: Post) => {
               ListItem() {
                 if (this.model.videos) { this.mediaCard(v) }
                 else { this.card(v, false) }
               }
-            }, (v: Post) => v.id)
+            }, (v: Post) => (this.model.videos ? 'v:' : 'p:') + v.id)
           }
           ListItem() {
             Row() {
-              if (this.model.loading) {
+              if (this.list.loading) {
                 LoadingProgress().color(this.ui.accent).width($r('app.float.hui_size_34')).height($r('app.float.hui_size_34'))
-              } else if (this.model.error) {
-                RetryAction({ message: this.model.error, run: () => this.model.load(!!this.model.next) })
-              } else if (!this.model.current && !this.model.next) {
-                HuiEmptyState({ message: this.model.rows.length ? '已到末尾' : '暂无内容' }).height($r('app.float.hui_control_small'))
+              } else if (this.list.error) {
+                RetryAction({ message: this.list.error, run: () => this.model.load(!!this.list.next) })
+              } else if (!this.model.current && !this.list.next) {
+                HuiEmptyState({ message: this.list.rows.length ? '已到末尾' : '暂无内容' }).height($r('app.float.hui_control_small'))
               }
             }.width('100%').justifyContent(FlexAlign.Center)
           }
         }.width('100%').layoutWeight(1).contentStartOffset(this.topInset).contentEndOffset(this.clearance)
           .edgeEffect(EdgeEffect.Spring, SHORT_SCROLL)
-          .attributeModifier(new PagedList(this.model.pagination, () => this.prefetch(), false, (delta: number, state: ScrollState) => {
-            if (state !== ScrollState.Idle) { this.scroll(delta, this.page.scroller.currentOffset()?.yOffset ?? 0); }
+          .attributeModifier(new PagedList(this.list.pagination, () => this.prefetch(), false, (delta: number) => {
+            if (!this.positions.restoring) { huiReportScroll(this.page.scroller, delta, this.scroll); }
           }))
       }
     }.width('100%').height('100%').padding({ left: $r('app.float.hui_space_m'), right: $r('app.float.hui_space_m') }).backgroundColor($r('app.color.start'))

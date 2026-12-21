@@ -1,3 +1,4 @@
+import { HuiScrollBinding } from 'harmony_ui';
 import { SHORT_SCROLL } from '../ui/ScrollNavigation';
 import { HuiMenu, MenuSpec, MenuItemSpec, HuiButton, AppButtonVariant, HuiTheme, huiConfirmDialog } from 'harmony_ui';
 import { MoreMenuIcon } from '../ui/Menu';
@@ -7,10 +8,12 @@ import { Identity } from './Passport';
 
 @Component
 export struct AccountPage {
+  @Prop clearance: number = 0;
   @Prop topInset: number = 0;
   @Consume ui: HuiTheme;
   @ObjectLink accounts: Accounts;
   login: () => void = () => {};
+  scroll: (delta: number, offset: number) => void = () => {};
   list: Scroller = new Scroller();
 
   private confirmRemove(profile: Identity): void {
@@ -116,9 +119,10 @@ export struct AccountPage {
       Column() {
         if (this.accounts.scanning) { this.scanner() }
         else { this.accountList() }
-      }.width('100%').padding({ top: this.topInset, bottom: $r('app.float.hui_space_l') })
+      }.width('100%').padding({ top: this.topInset, bottom: this.clearance })
     }.padding({ left: $r('app.float.hui_space_l'), right: $r('app.float.hui_space_l') }).width('100%').height('100%')
       .edgeEffect(EdgeEffect.Spring, SHORT_SCROLL)
+      .attributeModifier(new HuiScrollBinding(this.list, this.scroll))
       .align(Alignment.Top).scrollBar(BarState.Off)
   }
 }

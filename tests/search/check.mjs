@@ -98,3 +98,55 @@ assert.equal(db.terms('private').length, 0);
 db.clear('private');
 assert.equal(db.setting('private', 'suggest', true), true);
 console.log('PASS search logging, suggestion opt-out and clear while disabled');
+
+// Exercise the destination's actual switching code with a mounted video source.
+const index = read('pages/Index');
+const routing = index.slice(index.indexOf('  private clearResults('), index.indexOf('  private openSeries('));
+const calls = [];
+const { SearchPage, Feed, Load } = runInNewContext(stripTypeScriptTypes(
+  read('ui/Pagination') + '\n' + read('data/Feed') + '\nclass SearchPage {\n' + routing +
+  '}\n({ SearchPage, Feed, Load })', { mode: 'transform' }), {
+  Query, FeedTab: { Search: 4 }, CHANNELS: [{ id: 0 }], Edge: { Top: 0 },
+  browse: (_section, keyword, _rid, page) => new Promise(resolve => calls.push({ keyword, page, resolve })),
+  lookup: (keyword, page, q) => new Promise(resolve => calls.push({ keyword, page, q, resolve }))
+});
+const restoredInsets = [];
+const searchPage = Object.assign(new SearchPage(), {
+  results: new Feed(), searches: new Map(), discovery: { close() {} },
+  getUIContext: () => ({ getFocusController: () => ({ clearFocus() {} }) }),
+  titleInset: () => 80, searchScroll: { scrollEdge() {} },
+  searchPositions: { save() {}, restore(_ui, _scroll, _pagination, inset) { restoredInsets.push(inset); }, cancel() {}, reset() {} }
+});
+const videoSource = searchPage.results.source;
+searchPage.search('music');
+assert.equal(searchPage.results.source, videoSource);
+searchPage.search('music', new Query(1));
+searchPage.search('music', new Query(1, 2));
+searchPage.search('music', new Query(0));
+assert.deepEqual(restoredInsets, [80]);
+assert.equal(calls.length, 3);
+calls[0].resolve({ videos: [{ bvid: 'v' }], hasMore: true });
+calls[2].resolve({ rows: [], more: false });
+calls[1].resolve({ rows: [{ id: 'old' }], more: true });
+await settle();
+assert.equal(videoSource.totalCount(), 1);
+searchPage.results.load(Load.More);
+assert.equal(calls[3].page, 2);
+searchPage.search('music', new Query(1));
+assert.equal(searchPage.results.filters.order, 2);
+assert.equal(searchPage.results.size, 0);
+assert.equal(calls.length, 4);
+searchPage.search('music');
+assert.equal(searchPage.searches.size, 1);
+calls[3].resolve({ videos: [{ bvid: 'late' }], hasMore: false });
+calls[4].resolve({ videos: [{ bvid: 'new' }], hasMore: false });
+await settle();
+assert.equal(searchPage.results.source.getData(0).bvid, 'new');
+searchPage.search('other');
+assert.equal(searchPage.results.size, 0);
+searchPage.clearResults();
+calls[5].resolve({ videos: [{ bvid: 'stale' }], hasMore: false });
+await settle();
+assert.equal(searchPage.results.size, 0);
+assert.equal(searchPage.searches.size, 0);
+console.log('PASS search category filters, empty results, stale queries, pagination and submit reset');

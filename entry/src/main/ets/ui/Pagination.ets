@@ -1,6 +1,7 @@
 // One instance per data set. Layout and spring callbacks are not user gestures.
 export class Pagination {
   private first: number = 0;
+  get firstVisible(): number { return this.first; }
   private last: number = -1;
   private remaining: number = 2;
   private moving: boolean = false;

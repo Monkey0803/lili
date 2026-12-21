@@ -1,6 +1,7 @@
-import { Pagination } from '../ui/Pagination';
+import { ListPositions } from '../ui/ListPositions';
+import { SeriesIndex } from './SeriesIndex';
 import { SHORT_SCROLL } from '../ui/ScrollNavigation';
-import { huiExtent } from 'harmony_ui';
+import { huiExtent, huiReportScroll, huiIsUserScroll } from 'harmony_ui';
 import { FollowButton } from './FollowButton';
 import { RetryAction } from '../ui/Appearance';
 import { NavigationPage } from '../ui/NavigationPage';
@@ -10,11 +11,14 @@ import { Recent } from '../personal/Recent';
 import { EntryItem } from '../personal/Library';
 import { pgc } from '../data/Transport';
 import { timeLabel, count, Part, VideoInfo } from '../data/Bili';
-import { CATEGORIES, isFollowList, Poster, Season, posters, toVideo } from './Series';
+import { CATEGORIES, isFollowList, Poster, Season, ORDERS, toVideo } from './Series';
 
 @Component
 export struct SeriesPage {
-  readonly pagination: Pagination = new Pagination();
+  private manualScroll: boolean = false;
+  private positions: ListPositions = new ListPositions();
+  private indexes: Map<number, SeriesIndex> = new Map<number, SeriesIndex>();
+  @State listing: SeriesIndex = new SeriesIndex();
   @Consume ui: HuiTheme;
   @Prop topInset: number = 0;
   @Prop clearance: number = 0;
@@ -22,7 +26,13 @@ export struct SeriesPage {
   choose: (id: number) => void = () => {};
   invalidate: () => void = () => {};
   @Prop @Watch('reloadLibrary') revision: number = 0;
-  reloadLibrary(): void { if (!this.seasonId && isFollowList(this.kind)) { this.reset(); } }
+  reloadLibrary(): void {
+    if (this.seasonId) { return; }
+    CATEGORIES.forEach((_: string, kind: number) => {
+      if (isFollowList(kind)) { this.indexes.delete(kind * ORDERS.length); }
+    });
+    if (isFollowList(this.kind)) { this.reset(); }
+  }
   @ObjectLink updates: Updates;
   recent: Recent = new Recent();
   @Prop @Watch('returned') watching: boolean = false;
@@ -49,14 +59,11 @@ export struct SeriesPage {
   play: (video: VideoInfo, cid: number) => void = () => {};
   @Prop @Watch('filtersChanged') kind: number = 0;
   @Prop @Watch('filtersChanged') order: number = 0;
-  @State items: Poster[] = [];
   @State video?: VideoInfo = undefined;
   @State season?: Season = undefined;
   @State busy: boolean = false;
-  @State more: boolean = true;
   @State error: string = '';
   @State notice: string = '';
-  private page: number = 0;
   private version: number = 0;
 
   aboutToAppear(): void {
@@ -66,11 +73,10 @@ export struct SeriesPage {
     };
     this.changed();
   }
-  aboutToDisappear(): void { this.version++; }
+  aboutToDisappear(): void { this.version++; this.positions.cancel(); this.indexes.clear(); }
 
   accountChanged(): void {
-    this.items = [];
-    this.page = 0;
+    this.indexes.clear();
     this.changed();
   }
 
@@ -83,53 +89,39 @@ export struct SeriesPage {
     this.season = undefined;
     this.video = undefined;
     if (this.seasonId) { this.loadDetail(); }
-    else if (!this.page) { this.reset(); }
+    else { this.reset(); }
+  }
+
+  private indexKey(): number {
+    return this.kind * ORDERS.length + (isFollowList(this.kind) ? 0 : this.order);
   }
 
   filtersChanged(): void {
-    if (!this.seasonId) { this.reset(); }
+    if (this.seasonId) { return; }
+    const cached = this.indexes.get(this.indexKey());
+    if (cached === this.listing) { return; }
+    this.positions.save(this.navigation.scroller, this.listing.pagination);
+    if (!cached) { this.reset(); return; }
+    this.listing = cached;
+    this.positions.restore(this.getUIContext(), this.navigation.scroller, cached.pagination, this.topInset);
   }
 
   private reset(): void {
-    this.pagination.reset();
-    this.version++;
-    this.items = [];
-    this.page = 0;
-    this.more = true;
-    this.busy = false;
-    this.error = '';
+    this.positions.cancel();
+    this.listing = new SeriesIndex();
+    this.indexes.set(this.indexKey(), this.listing);
     this.navigation.scroller.scrollEdge(Edge.Top);
     this.next();
   }
 
-  private prefetch(): void {
-    if (!this.error && !this.busy && this.more && this.items.length &&
-      this.pagination.take(this.items.length + (this.updates.pending.length || this.updates.error ? 1 : 0), 5)) {
-      this.next();
-    }
+  private next(): void {
+    this.listing.next(this.kind, this.order, this.uid);
   }
 
-  private async next(): Promise<void> {
-    if (this.busy || !this.more || this.seasonId || (!this.uid && isFollowList(this.kind))) { return; }
-    const token = ++this.version;
-    this.busy = true;
-    this.error = '';
-    try {
-      const data = await posters(this.kind, this.order, this.page + 1, this.uid);
-      if (token !== this.version) { return; }
-      const ids = new Set<number>(this.items.map((p: Poster) => p.season_id));
-      const rows = (data.list ?? []).filter((p: Poster) => {
-        if (!p.season_id || ids.has(p.season_id)) { return false; }
-        ids.add(p.season_id);
-        return true;
-      });
-      this.items = this.items.concat(rows);
-      this.page++;
-      this.more = rows.length > 0 && (data.has_next !== undefined ? !!data.has_next : this.page * 18 < (data.total ?? 0));
-    } catch (e) {
-      if (token === this.version) { this.error = (e as Error).message; }
-    } finally {
-      if (token === this.version) { this.busy = false; }
+  private prefetch(): void {
+    if (!this.positions.restoring && !this.listing.error && !this.listing.busy && this.listing.more && this.listing.items.length &&
+      this.listing.pagination.take(this.listing.items.length + (this.updates.pending.length || this.updates.error ? 1 : 0), 5)) {
+      this.next();
     }
   }
 
@@ -182,7 +174,7 @@ export struct SeriesPage {
             immersive: this.ui.immersive, onTap: this.login }).margin($r('app.float.hui_space_section'))
         }.columnStart(0).columnEnd(2)
       } else {
-        ForEach(this.items, (p: Poster) => {
+        ForEach(this.listing.items, (p: Poster) => {
           GridItem() {
             Column({ space: $r('app.float.hui_space_xs') }) {
               Stack({ alignContent: Alignment.TopEnd }) {
@@ -205,18 +197,25 @@ export struct SeriesPage {
       .edgeEffect(EdgeEffect.Spring, SHORT_SCROLL)
       .contentStartOffset(this.topInset)
       .contentEndOffset(this.clearance)
+      .onWillScroll((_delta: number, _state: ScrollState, source: ScrollSource) => {
+        this.manualScroll = huiIsUserScroll(source);
+      })
       .onDidScroll((delta: number, state: ScrollState) => {
-        if (state === ScrollState.Scroll) { this.pagination.drag(delta); this.prefetch(); }
-        if (state !== ScrollState.Idle) { this.scroll(delta, this.navigation.scroller.currentOffset()?.yOffset ?? 0); }
+        if (!this.manualScroll || this.positions.restoring) { return; }
+        if (state === ScrollState.Scroll) { this.listing.pagination.drag(delta); this.prefetch(); }
+        if (state !== ScrollState.Idle) { huiReportScroll(this.navigation.scroller, delta, this.scroll); }
       })
       .onReachStart(() => this.scroll(0, 0))
       .onScrollIndex((first: number, last: number) => {
-        this.pagination.range(first, last);
+        this.listing.pagination.range(first, last);
         this.prefetch();
       })
-      .onScrollStop(() => this.pagination.stop())
+      .onScrollStop(() => {
+        this.listing.pagination.stop();
+        huiReportScroll(this.navigation.scroller, 0, this.scroll);
+      })
       .onReachEnd(() => this.prefetch())
-    if (!this.busy && !this.error && !this.items.length && (!isFollowList(this.kind) || this.uid)) {
+    if (!this.listing.busy && !this.listing.error && !this.listing.items.length && (!isFollowList(this.kind) || this.uid)) {
       HuiEmptyState({ message: '暂无内容' }).margin($r('app.float.hui_space_l'))
     }
   }
@@ -263,6 +262,14 @@ export struct SeriesPage {
         }
       }, (p: Part) => String(p.epId) + this.progress(p))
     }.layoutWeight(1).width('100%').contentStartOffset(this.topInset)
+      .onWillScroll((_delta: number, _state: ScrollState, source: ScrollSource) => {
+        this.manualScroll = huiIsUserScroll(source);
+      })
+      .onDidScroll((delta: number, state: ScrollState) => {
+        if (!this.manualScroll || this.positions.restoring) { return; }
+        if (state !== ScrollState.Idle) { huiReportScroll(this.navigation.scroller, delta, this.scroll); }
+      })
+      .onScrollStop(() => huiReportScroll(this.navigation.scroller, 0, this.scroll))
       .edgeEffect(EdgeEffect.Spring, SHORT_SCROLL)
       .contentEndOffset(this.clearance)
   }
@@ -274,9 +281,9 @@ export struct SeriesPage {
         this.indexGrid()
       }
       if (this.seasonId && this.season && this.video) { this.details(this.season, this.video) }
-      if (this.busy) { LoadingProgress().width($r('app.float.hui_size_34')).height($r('app.float.hui_size_34')).color(this.ui.accent) }
-      if (this.error) {
-        RetryAction({ message: this.error, run: () => { if (this.seasonId) { this.loadDetail(); } else { this.next(); } } })
+      if (this.seasonId ? this.busy : this.listing.busy) { LoadingProgress().width($r('app.float.hui_size_34')).height($r('app.float.hui_size_34')).color(this.ui.accent) }
+      if (this.seasonId ? this.error : this.listing.error) {
+        RetryAction({ message: this.seasonId ? this.error : this.listing.error, run: () => { if (this.seasonId) { this.loadDetail(); } else { this.next(); } } })
           .margin({ bottom: this.clearance })
       }
     }.width('100%').height('100%').padding({ left: $r('app.float.hui_space_l'), right: $r('app.float.hui_space_l') }).backgroundColor($r('app.color.start'))

@@ -1,33 +1,18 @@
-import { HdsTabsAttribute, HdsNavigationTitleBarOptions, TitleBarContentOptions, ScrollEffectType } from '@kit.UIDesignKit';
-import { huiFloatingTabs, HuiMaterialCapability, HuiTheme, huiTitleStyle } from 'harmony_ui';
+import { HUI_TITLE_HEIGHT, HuiNavigationConfig, HuiTheme, huiTitleOptions } from 'harmony_ui';
+import { HdsNavigationTitleBarOptions } from '@kit.UIDesignKit';
 
-export class FloatingTabs implements AttributeModifier<HdsTabsAttribute> {
-  private bottom: number;
-  private glass: boolean;
-  constructor(bottom: number, glass: boolean) { this.bottom = bottom; this.glass = glass; }
+export const TITLE_HEIGHT: number = HUI_TITLE_HEIGHT;
 
-  applyNormalAttribute(tabs: HdsTabsAttribute): void {
-    tabs.barFloatingStyle(huiFloatingTabs(this.bottom,
-      HuiMaterialCapability.params('immersive', 'adaptive', this.glass)));
-    tabs.barBackgroundColor(this.glass ? Color.Transparent : $r('app.color.surface'));
-  }
+export function navigationConfig(theme: HuiTheme): HuiNavigationConfig {
+  return {
+    immersive: theme.immersive,
+    foreground: $r('app.color.ink'),
+    scrim: $r('app.color.navigation_scrim'),
+    background: $r('app.color.start'),
+    tabBackground: $r('app.color.surface')
+  };
 }
 
-export const TITLE_HEIGHT: number = 56;
-
 export function titleOptions(theme: HuiTheme, title: string, builder?: CustomBuilder): HdsNavigationTitleBarOptions {
-  const glass = theme.immersive && HuiMaterialCapability.materialUsable();
-  const content: TitleBarContentOptions = { title: { mainTitle: title } };
-  if (builder) { content.stackBuilder = builder; }
-  return {
-    avoidLayoutSafeArea: true,
-    enableComponentSafeArea: false,
-    content: content,
-    style: huiTitleStyle({
-      foreground: $r('app.color.ink'),
-      backdrop: { backgroundColor: glass ? $r('app.color.navigation_scrim') : $r('app.color.start') },
-      scrolls: true, effect: ScrollEffectType.GRADIENT_BLUR, start: 0, end: 20,
-      material: HuiMaterialCapability.params('immersive', 'adaptive', glass)
-    })
-  };
+  return huiTitleOptions(navigationConfig(theme), title, builder);
 }

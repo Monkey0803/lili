@@ -1,3 +1,4 @@
+import { HuiScrollBinding } from 'harmony_ui';
 import { SHORT_SCROLL } from '../ui/ScrollNavigation';
 import { HuiAppearance } from 'harmony_ui';
 import { HuiTheme, HuiMenu, HuiSettingRow, HuiSheet, HuiSheetHeader, huiConfirmDialog, HuiSection, HuiCard } from 'harmony_ui';
@@ -24,6 +25,7 @@ export const SETTINGS: string = '设置';
 
 @Component
 export struct SettingsPage {
+  @Prop clearance: number = 0;
   @Prop systemTop: number = 0;
   @Prop topInset: number = 0;
   @Consume ui: HuiTheme;
@@ -42,6 +44,7 @@ export struct SettingsPage {
   recent: Recent = new Recent();
   @Consume autoTop: boolean;
   @Consume autoBottom: boolean;
+  scroll: (delta: number, offset: number) => void = () => {};
   list: Scroller = new Scroller();
 
   private setAutoHide(top: boolean, value: boolean): void {
@@ -282,9 +285,10 @@ export struct SettingsPage {
             HuiCard({ theme: this.ui }) {
               this.line(ABOUT, () => 'Lili', () => { this.panel = ABOUT; })
             }
-          }.padding({ top: this.topInset, bottom: $r('app.float.hui_space_l') }).width('100%').constraintSize({ maxWidth: 720 })
+          }.padding({ top: this.topInset, bottom: this.clearance }).width('100%').constraintSize({ maxWidth: 720 })
         }.layoutWeight(1).width('100%').scrollBar(BarState.Off)
           .edgeEffect(EdgeEffect.Spring, SHORT_SCROLL)
+          .attributeModifier(new HuiScrollBinding(this.list, this.scroll))
       }.padding({ left: $r('app.float.hui_space_l'), right: $r('app.float.hui_space_l') }).width('100%').height('100%').backgroundColor($r('app.color.start'))
       HuiSheet({ theme: this.ui, inset: this.systemTop, keyboardMode: SheetKeyboardAvoidMode.TRANSLATE_AND_RESIZE,
         visible: !!this.panel, showClose: false,
