@@ -1,7 +1,8 @@
 import { SHORT_SCROLL } from '../ui/ScrollNavigation';
-import { HuiSheetHeader, HuiTheme, HuiButton, HuiChoiceChip } from 'harmony_ui';
+import { HuiSheetHeader, HuiTheme, HuiButton, HuiMenu, HuiSettingRow, MenuSpec } from 'harmony_ui';
 import { SwitchControl } from '../ui/Appearance';
-import { MINUTES, MODES, PlayPlan } from './PlayPlan';
+import { choiceMenu, MenuLabel } from '../ui/Menu';
+import { MODES, playbackModes, PlayPlan, TIMER_LABELS, TIMER_VALUES } from './PlayPlan';
 import { timeLabel } from '../data/Bili';
 
 @Component
@@ -14,10 +15,30 @@ export struct PlaySheet {
   choose: (mode: number) => void = () => {};
   pip: () => void = () => {};
 
+  private menu(timer: boolean): MenuSpec {
+    if (timer) {
+      return choiceMenu(TIMER_LABELS, TIMER_VALUES.indexOf(this.plan.minutes),
+        (index: number) => this.plan.schedule(TIMER_VALUES[index]));
+    }
+    const modes = playbackModes(this.multiple);
+    return choiceMenu(modes.map((mode: number) => MODES[mode]), modes.indexOf(this.plan.mode),
+      (index: number) => this.choose(modes[index]));
+  }
+
   @Builder
-  chip(label: string, selected: () => boolean, press: () => void) {
-    HuiChoiceChip({ theme: this.ui, compact: true, label: label, selected: selected(), onPick: press })
-      .margin({ right: $r('app.float.hui_space_compact'), bottom: $r('app.float.hui_space_compact') })
+  options(timer: boolean) {
+    HuiMenu(this.menu(timer).inWindow(this.getUIContext()), this.ui)
+  }
+
+  @Builder
+  preference(timer: boolean) {
+    Row() {
+      HuiSettingRow({ title: timer ? '定时关闭' : '播放模式' }) {
+        MenuLabel({ label: timer ? (this.plan.remaining ? '剩余 ' + timeLabel(this.plan.remaining) :
+          this.plan.endAfter ? '播完本集' : '关闭') : MODES[this.plan.mode] })
+      }
+    }.width('100%').accessibilityGroup(true).accessibilityRole(AccessibilityRoleType.BUTTON)
+      .bindMenu(this.options(timer), { placement: Placement.BottomRight })
   }
 
   build() {
@@ -36,27 +57,8 @@ export struct PlaySheet {
           }.width('100%')
           Text('开启后可在锁屏或切换应用时继续播放').fontSize($r('app.float.hui_font_size_caption')).fontColor($r('app.color.secondary'))
           Divider().color($r('app.color.subtle'))
-          Text('播放模式').fontSize($r('app.float.hui_font_size_compact')).fontWeight(FontWeight.Medium).fontColor($r('app.color.ink'))
-          Flex({ wrap: FlexWrap.Wrap }) {
-            ForEach(MODES, (name: string, i: number) => {
-              if (this.multiple || i === 0 || i === 2) {
-                this.chip(name, () => this.plan.mode === i, () => this.choose(i))
-              }
-            })
-          }.width('100%')
-          Row() {
-            Text('定时关闭').fontSize($r('app.float.hui_font_size_compact')).fontWeight(FontWeight.Medium).fontColor($r('app.color.ink'))
-            Blank()
-            Text(this.plan.remaining ? '剩余 ' + timeLabel(this.plan.remaining) : this.plan.endAfter ? '本集结束后停止' : '')
-              .fontColor(this.ui.accent).fontSize($r('app.float.hui_font_size_section'))
-          }.width('100%')
-          Flex({ wrap: FlexWrap.Wrap }) {
-            this.chip('关闭', () => !this.plan.remaining && !this.plan.endAfter, () => this.plan.schedule(0))
-            this.chip('播完本集', () => this.plan.endAfter, () => this.plan.schedule(-1))
-            ForEach(MINUTES, (n: number) => {
-              this.chip(n + ' 分钟', () => this.plan.minutes === n, () => this.plan.schedule(n))
-            })
-          }.width('100%')
+          this.preference(false)
+          this.preference(true)
         }.width('100%').alignItems(HorizontalAlign.Start).padding({ bottom: $r('app.float.hui_space_m') })
       }.layoutWeight(1).align(Alignment.Top)
         .edgeEffect(EdgeEffect.Spring, SHORT_SCROLL)

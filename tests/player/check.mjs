@@ -7,9 +7,21 @@ const read = file => readFileSync(new URL('../../entry/src/main/ets/' + file + '
   .replace(/^import .*$/gm, '').replace(/^export /gm, '').replace(/^@Observed$/gm, '');
 const session = readFileSync(new URL('../../entry/oh_modules/harmony_ui/src/main/ets/media/HuiVideoSession.ets',
   import.meta.url), 'utf8').replace(/^import .*$/gm, '').replace(/^export /gm, '');
-const { PlayPlan } = runInNewContext(stripTypeScriptTypes(read('series/Progress') + '\n' + read('player/PlayPlan')) +
-  '\n({PlayPlan})');
+const { PlayPlan, playbackModes, TIMER_LABELS, TIMER_VALUES } = runInNewContext(stripTypeScriptTypes(read('series/Progress') + '\n' + read('player/PlayPlan')) +
+  '\n({PlayPlan, playbackModes, TIMER_LABELS, TIMER_VALUES})');
+assert.deepEqual([...playbackModes(false)], [0, 2]);
+assert.deepEqual([...playbackModes(true)], [0, 1, 2, 3]);
+assert.deepEqual([...TIMER_VALUES], [0, -1, 1, 5, 15, 30, 60]);
+assert.deepEqual([...TIMER_LABELS], ['关闭', '播完本集', '1 分钟', '5 分钟', '15 分钟', '30 分钟', '60 分钟']);
 const plan = new PlayPlan();
+plan.schedule(1, 0);
+assert.equal(plan.expired(30000), false);
+assert.equal(plan.minutes, 1);
+plan.schedule(1, 30000);
+assert.equal(plan.remaining, 60);
+assert.equal(plan.expired(60000), false);
+assert.equal(plan.expired(90000), true);
+assert.equal(plan.minutes, 0);
 for (const [mode, mid, end] of [[0,-1,-1], [1,2,-1], [2,1,2], [3,2,0]]) {
   plan.mode = mode;
   assert.equal(plan.after(1, 3, false), mid);

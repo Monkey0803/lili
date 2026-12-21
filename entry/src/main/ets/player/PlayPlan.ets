@@ -3,6 +3,13 @@ import { nextEpisode } from '../series/Progress';
 export const MODES: string[] = ['播完停止', '顺序播放', '单集循环', '列表循环'];
 export const MINUTES: number[] = [1, 5, 15, 30, 60];
 
+export const TIMER_VALUES: number[] = [0, -1, ...MINUTES];
+export const TIMER_LABELS: string[] = ['关闭', '播完本集', ...MINUTES.map((n: number) => n + ' 分钟')];
+
+export function playbackModes(multiple: boolean): number[] {
+  return multiple ? MODES.map((_: string, index: number) => index) : [0, 2];
+}
+
 @Observed
 export class PlayPlan {
   mode: number = 0;
