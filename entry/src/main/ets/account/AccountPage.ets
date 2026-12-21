@@ -1,6 +1,6 @@
 import { HuiScrollBinding } from 'harmony_ui';
 import { SHORT_SCROLL } from '../ui/ScrollNavigation';
-import { HuiMenu, MenuSpec, MenuItemSpec, HuiButton, AppButtonVariant, HuiTheme, huiConfirmDialog } from 'harmony_ui';
+import { huiMenuOptions, HuiMenu, MenuSpec, MenuItemSpec, HuiButton, AppButtonVariant, HuiTheme, huiConfirmDialog } from 'harmony_ui';
 import { MoreMenuIcon } from '../ui/Menu';
 import { IconAction } from '../ui/Appearance';
 import { Accounts } from './Accounts';
@@ -84,7 +84,7 @@ export struct AccountPage {
             }
             if (this.accounts.current === profile.uid) {
               MoreMenuIcon({ label: profile.name + '的账号操作' })
-                .bindMenu(this.accountMenu(profile))
+                .bindMenu(this.accountMenu(profile), huiMenuOptions(this.ui))
             } else {
               IconAction({ label: '移除账号 ' + profile.name, symbol: $r('sys.symbol.trash'), run: () => this.confirmRemove(profile) })
             }

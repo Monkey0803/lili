@@ -1,4 +1,4 @@
-import { HuiMenu, HuiTheme } from 'harmony_ui';
+import { huiMenuOptions, HuiMenu, HuiTheme } from 'harmony_ui';
 import { IconAction } from '../ui/Appearance';
 import { MenuLabel } from '../ui/Menu';
 import { TITLE_HEIGHT } from '../ui/NavigationStyle';
@@ -25,7 +25,7 @@ export struct LibraryHeader {
       if (this.section === FOLLOWING) {
         Row() {
           MenuLabel({ label: this.controls.groupLabel() })
-            .bindMenu(HuiMenu(this.controls.groupOptions().inWindow(this.getUIContext()), this.ui))
+            .bindMenu(HuiMenu(this.controls.groupOptions().inWindow(this.getUIContext()), this.ui), huiMenuOptions(this.ui))
         }.layoutWeight(1)
       } else {
         Text(this.folderName || this.section).fontSize($r('app.float.hui_font_size_title')).fontWeight(FontWeight.Medium)
@@ -43,9 +43,9 @@ export struct LibraryHeader {
       } else {
         IconAction({ compact: true, label: this.section === FOLLOWING ? '管理分组' : this.section + '更多操作',
           symbol: $r('sys.symbol.more'), disabled: this.controls.busy, run: () => { this.moreVisible = true; } })
-          .bindMenu(this.moreVisible, this.moreMenu(), {
+          .bindMenu(this.moreVisible, this.moreMenu(), huiMenuOptions(this.ui, {
             placement: Placement.BottomRight, onDisappear: () => { this.moreVisible = false; }
-          })
+          }))
       }
     }.width('100%').height(TITLE_HEIGHT)
       .padding({ left: $r('app.float.hui_title_leading'), right: $r('app.float.hui_space_s') })

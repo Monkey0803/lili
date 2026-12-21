@@ -9,7 +9,7 @@ import { VideoTile } from '../ui/VideoTile';
 import { NavigationPage, VideoTarget } from '../ui/NavigationPage';
 import { SmsLogin } from '../account/SmsLogin';
 import { SHORT_SCROLL } from '../ui/ScrollNavigation';
-import { HuiMenu, HuiSheet, HuiSheetHeader, HuiEdges, huiClearance, HuiButton, HuiTheme, HuiSearch,
+import { huiMenuOptions, HuiMenu, HuiSheet, HuiSheetHeader, HuiEdges, huiClearance, HuiButton, HuiTheme, HuiSearch,
   HuiMaterialCapability, HuiMaterial, HuiSurface, HuiChoiceChip, HuiEmptyState } from 'harmony_ui';
 import { IconAction, RetryAction, appearance } from '../ui/Appearance';
 import { Toast } from 'toast_kit';
@@ -56,7 +56,7 @@ interface FeedOptions { model: Feed }
 @Entry
 @Component
 struct Index {
-  @Provide ui: HuiTheme = appearance(false, false);
+  @Provide ui: HuiTheme = appearance(false, 'adaptive');
   @Provide blue: boolean = false;
   @State accounts: Accounts = new Accounts();
   private paths: NavPathStack = new NavPathStack();
@@ -179,7 +179,8 @@ struct Index {
       this.autoTop = this.recent.autoHide(true);
       this.autoBottom = this.recent.autoHide(false);
     }
-    this.ui = appearance(this.blue, HuiMaterialCapability.refreshMaterialState());
+    HuiMaterialCapability.refreshMaterialState();
+    this.ui = appearance(this.blue, this.recent.materialLevel());
     this.accounts.removed = (uid: string) => this.recent.clear(uid);
     this.accounts.changed = () => {
       this.updates.bind(this.accounts.current, this.recent);
@@ -213,8 +214,11 @@ struct Index {
   }
   onPageShow(): void {
     this.safeArea.refresh();
-    const glass = HuiMaterialCapability.refreshMaterialState();
-    if (this.ui.immersive !== glass) { this.ui = appearance(this.blue, glass); }
+    HuiMaterialCapability.refreshMaterialState();
+    const next = appearance(this.blue, this.ui.materialLevel ?? 'adaptive');
+    if (this.ui.immersive !== next.immersive || this.ui.light !== next.light || this.ui.point !== next.point) {
+      this.ui = next;
+    }
     this.active = true;
     this.updates.check();
     if (this.initialized) { this.accounts.resume(); }
@@ -861,9 +865,9 @@ struct Index {
         if (!isFollowList(this.seriesKind)) {
           IconAction({ compact: true, label: '排序，当前' + ORDERS[this.seriesOrder],
             symbol: $r('sys.symbol.sort'), run: () => { this.seriesOrderVisible = true; } })
-            .bindMenu(this.seriesOrderVisible, this.seriesOrderMenu(), {
+            .bindMenu(this.seriesOrderVisible, this.seriesOrderMenu(), huiMenuOptions(this.ui, {
               placement: Placement.BottomRight, onDisappear: () => { this.seriesOrderVisible = false; }
-            })
+            }))
         }
         this.refreshAction(this.seriesRoot)
       }.width('100%').padding({ left: $r('app.float.hui_space_l'), right: $r('app.float.hui_space_s') }).height(TITLE_HEIGHT)

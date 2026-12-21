@@ -1,6 +1,6 @@
 import { SHORT_SCROLL } from '../ui/ScrollNavigation';
 import { MenuLabel, choiceMenu, PREFERENCE_VALUE_MAX } from '../ui/Menu';
-import { huiExtent, HuiMenu, HuiSettingRow, MenuSpec } from 'harmony_ui';
+import { huiExtent, huiMenuOptions, HuiMenu, HuiSettingRow, MenuSpec } from 'harmony_ui';
 import { HuiButton, AppButtonVariant, HuiSheetHeader, HuiTheme, HuiSlider, HuiSliderRow, HuiChoiceChip } from 'harmony_ui';
 import { ColorChoice, IconAction, RetryAction } from '../ui/Appearance';
 import { fileIo, picker } from '@kit.CoreFileKit';
@@ -100,7 +100,7 @@ export struct CaptionSheet {
         MenuLabel({ label: label() }).constraintSize({ maxWidth: PREFERENCE_VALUE_MAX })
       }
     }.width('100%').accessibilityGroup(true).accessibilityRole(AccessibilityRoleType.BUTTON)
-      .bindMenu(this.options(menu), { placement: Placement.BottomRight })
+      .bindMenu(this.options(menu), huiMenuOptions(this.ui, { placement: Placement.BottomRight }))
   }
 
   @Builder

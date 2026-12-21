@@ -1,7 +1,7 @@
 import { HuiScrollBinding } from 'harmony_ui';
 import { SHORT_SCROLL } from '../ui/ScrollNavigation';
-import { HuiAppearance } from 'harmony_ui';
-import { HuiTheme, HuiMenu, HuiSettingRow, HuiSheet, HuiSheetHeader, huiConfirmDialog, HuiSection, HuiCard } from 'harmony_ui';
+import { HuiAppearance, HuiMaterialCapability } from 'harmony_ui';
+import { HuiTheme, huiMenuOptions, HuiMenu, HuiSettingRow, HuiSheet, HuiSheetHeader, huiConfirmDialog, HuiSection, HuiCard } from 'harmony_ui';
 import { choiceMenu, MenuLabel, PREFERENCE_VALUE_MAX } from '../ui/Menu';
 import { SwitchControl, appearance } from '../ui/Appearance';
 import { Toast } from 'toast_kit';
@@ -15,6 +15,7 @@ import { DanmakuSheet } from '../player/DanmakuSheet';
 import { Captions, CaptionStyle, readStyle } from '../player/Captions';
 import { CaptionSheet } from '../player/CaptionSheet';
 
+const MATERIAL: string = '沉浸光感';
 const QUALITY: string = '默认画质';
 const CODEC: string = '优先编码';
 const RATE: string = '默认倍速';
@@ -30,9 +31,25 @@ export struct SettingsPage {
   @Prop topInset: number = 0;
   @Consume ui: HuiTheme;
   @Consume blue: boolean;
+  private savingMaterial: boolean = false;
+
+  private async chooseMaterial(level: string): Promise<void> {
+    if (this.savingMaterial || level === this.ui.materialLevel) { return; }
+    this.savingMaterial = true;
+    const context = this.getUIContext();
+    try {
+      await this.recent.saveMaterialLevel(level);
+      this.ui = appearance(this.blue, level);
+    } catch (_) {
+      Toast.showIn(context, '沉浸光感未保存，请重试');
+    } finally {
+      this.savingMaterial = false;
+    }
+  }
+
   private chooseTheme(blue: boolean): void {
     this.blue = blue;
-    this.ui = appearance(blue, this.ui.immersive);
+    this.ui = appearance(blue, this.ui.materialLevel ?? 'adaptive');
     const context = this.getUIContext();
     this.recent.saveTheme(blue).catch(() => {
       if (this.blue === blue) { Toast.showIn(context, '主题未保存，请重试'); }
@@ -137,6 +154,7 @@ export struct SettingsPage {
   }
 
   private labels(kind: string): string[] {
+    if (kind === MATERIAL) { return ['自适应', '精致', '柔和', '流畅']; }
     if (kind === '外观模式') { return HuiAppearance.labels; }
     if (kind === '主题色') { return ['品牌粉', '鸿蒙蓝']; }
     if (kind === QUALITY) { return QUALITIES.map((q: number) => qualityLabel(q)); }
@@ -146,6 +164,7 @@ export struct SettingsPage {
   }
 
   private current(kind: string): number {
+    if (kind === MATERIAL) { return HuiMaterialCapability.levels.indexOf(this.ui.materialLevel ?? 'adaptive'); }
     if (kind === '外观模式') { return HuiAppearance.modes.indexOf(this.colorMode); }
     if (kind === '主题色') { return this.blue ? 1 : 0; }
     if (kind === QUALITY) { return QUALITIES.indexOf(this.quality); }
@@ -155,6 +174,7 @@ export struct SettingsPage {
   }
 
   private select(kind: string, index: number): void {
+    if (kind === MATERIAL) { this.chooseMaterial(HuiMaterialCapability.levels[index]); return; }
     if (kind === '外观模式') { this.changeMode(HuiAppearance.modes[index]); return; }
     if (kind === '主题色') { this.chooseTheme(index === 1); return; }
     if (kind === QUALITY) {
@@ -186,7 +206,7 @@ export struct SettingsPage {
         MenuLabel({ label: this.labels(kind)[this.current(kind)] }).constraintSize({ maxWidth: PREFERENCE_VALUE_MAX })
       }
     }.width('100%').accessibilityGroup(true).accessibilityRole(AccessibilityRoleType.BUTTON)
-      .bindMenu(this.options(kind), { placement: Placement.BottomRight })
+      .bindMenu(this.options(kind), huiMenuOptions(this.ui, { placement: Placement.BottomRight }))
   }
 
   @Builder
@@ -242,6 +262,7 @@ export struct SettingsPage {
             HuiCard({ theme: this.ui, surface: $r('app.color.surface') }) {
               this.preference('外观模式')
               this.preference('主题色')
+              this.preference(MATERIAL)
               HuiSettingRow({ title: '上滑时隐藏顶部导航栏' }) {
                 SwitchControl({ label: '上滑时隐藏顶部导航栏', checked: this.autoTop,
                   change: (value: boolean) => this.setAutoHide(true, value) })

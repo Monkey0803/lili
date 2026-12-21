@@ -1,5 +1,5 @@
 import { RankStore } from '../data/Feed';
-import { HuiAppearance, HuiModeStore } from 'harmony_ui';
+import { HuiMaterialCapability, HuiAppearance, HuiModeStore } from 'harmony_ui';
 import { preferences } from '@kit.ArkData';
 import { EntryItem, merge } from './Library';
 import { Part, VideoInfo } from '../data/Bili';
@@ -42,6 +42,28 @@ export class Recent implements RankStore {
       await this.store.flush();
     } catch (error) {
       console.error('Recent.saveAutoHide failed');
+      throw error as Error;
+    }
+  }
+
+  materialLevel(): string {
+    try {
+      const value = this.store?.getSync('appearance.materialLevel', 'adaptive');
+      return typeof value === 'string' ? HuiMaterialCapability.normalizeLevel(value) : 'adaptive';
+    } catch (_) { return 'adaptive'; }
+  }
+
+  async saveMaterialLevel(level: string): Promise<void> {
+    if (!this.store) { throw new Error('外观设置不可用'); }
+    const key = 'appearance.materialLevel';
+    const previous = this.materialLevel();
+    try {
+      this.store.putSync(key, HuiMaterialCapability.normalizeLevel(level));
+      await this.store.flush();
+    } catch (error) {
+      // flush 失败后也要恢复 Preferences 的内存值，避免后续写入意外提交。
+      try { this.store.putSync(key, previous); }
+      catch (_) { console.error('Recent.materialLevel rollback failed'); }
       throw error as Error;
     }
   }

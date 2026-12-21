@@ -14,8 +14,12 @@ const prefs = {
 };
 let result;
 const paths = [];
+const capability = readFileSync(new URL('../../entry/oh_modules/harmony_ui/src/main/ets/material/HuiMaterialCapability.ets',
+  import.meta.url), 'utf8').replace(/^import .*$/gm, '').replace(/^export /gm, '');
+const HuiMaterialCapability = runInNewContext(stripTypeScriptTypes(capability) + '\nHuiMaterialCapability');
 const app = runInNewContext(stripTypeScriptTypes(read('Library') + '\n' + read('Recent')) +
   '\n({Recent, library, merge, HISTORY, FAVORITES, FOLLOWING, PROFILE})', {
+  HuiMaterialCapability,
   preferences: { getPreferencesSync: () => prefs },
   call: async path => { paths.push(path); return result; }
 });
@@ -194,12 +198,20 @@ console.log('PASS playback defaults, account isolation, history privacy and remo
 assert.equal(db.blueTheme(), false);
 values.set('appearance.theme', 'invalid');
 assert.equal(db.blueTheme(), false);
+assert.equal(db.materialLevel(), 'adaptive');
+values.set('appearance.materialLevel', 'invalid');
+assert.equal(db.materialLevel(), 'adaptive');
+for (const level of HuiMaterialCapability.levels) {
+  await db.saveMaterialLevel(level);
+  assert.equal(db.materialLevel(), level);
+}
 await db.saveTheme(true);
 const afterRestart = new app.Recent();
 afterRestart.init({});
 assert.equal(afterRestart.blueTheme(), true);
 for (const uid of ['', 'a', 'b']) {
   afterRestart.clear(uid);
+  assert.equal(afterRestart.materialLevel(), 'smooth');
   assert.equal(afterRestart.blueTheme(), true);
 }
 await afterRestart.saveTheme(false);
@@ -207,6 +219,8 @@ assert.equal(db.blueTheme(), false);
 await assert.rejects(new app.Recent().saveTheme(true), /外观设置不可用/);
 const flush = prefs.flush;
 prefs.flush = async () => { throw new Error('write failed'); };
+await assert.rejects(db.saveMaterialLevel('gentle'), /write failed/);
+assert.equal(db.materialLevel(), 'smooth');
 await assert.rejects(db.saveTheme(true), /write failed/);
 prefs.flush = flush;
 console.log('PASS global theme defaults, restart, invalid value, account cleanup and write failure');

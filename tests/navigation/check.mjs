@@ -12,10 +12,18 @@ assert.equal(SHORT_SCROLL.alwaysEnabled, true);
 const ets = new URL('../../entry/src/main/ets/', import.meta.url);
 for (const path of readdirSync(ets, { recursive: true }).filter(path => path.endsWith('.ets'))) {
   const code = readFileSync(new URL(path, ets), 'utf8');
+  for (const binding of code.match(/\.bindMenu\(.*/g) ?? []) {
+    assert.ok(binding.includes('huiMenuOptions(this.ui'), path + ' menu uses the current material policy');
+  }
   const containers = code.match(/^\s*(?:List|Scroll|Grid)\(/gm) ?? [];
   const springs = code.match(/\.edgeEffect\(EdgeEffect\.Spring, SHORT_SCROLL\)/g) ?? [];
   assert.equal(springs.length, containers.length, path + ' short-content spring coverage');
 }
+const materialSettings = read('personal/SettingsPage');
+assert.match(materialSettings, /this.preference\(MATERIAL\)/);
+assert.match(materialSettings, /\['自适应', '精致', '柔和', '流畅'\]/);
+assert.match(read('ui/NavigationStyle'), /materialLevel: theme.materialLevel/);
+assert.match(read('pages/Index'), /this.recent.materialLevel\(\)/);
 const motion = new ScrollNavigation();
 assert.equal(motion.move(45, 45), false);
 assert.equal(motion.move(15, 60), true);

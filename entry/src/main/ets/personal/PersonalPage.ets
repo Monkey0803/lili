@@ -7,7 +7,7 @@ import { EDITOR_SHEET_HEIGHT, SHORT_SCROLL } from '../ui/ScrollNavigation';
 import { LibraryControls, compactLibrary } from './LibraryControls';
 import { MoreMenuIcon } from '../ui/Menu';
 import { NavigationPage } from '../ui/NavigationPage';
-import { HuiMenu, MenuSpec, MenuItemSpec, HuiTheme, HuiButton, huiConfirmDialog, HuiTextInput, HuiSheet, HuiSheetHeader,
+import { huiMenuOptions, HuiMenu, MenuSpec, MenuItemSpec, HuiTheme, HuiButton, huiConfirmDialog, HuiTextInput, HuiSheet, HuiSheetHeader,
   HuiEmptyState, HuiCard, HuiSettingRow } from 'harmony_ui';
 import { IconAction, RetryAction, SwitchControl } from '../ui/Appearance';
 import { Toast } from 'toast_kit';
@@ -450,7 +450,7 @@ export struct PersonalPage {
           }
         } else if (this.section === FAVORITES) {
           MoreMenuIcon({ label: item.title + '的更多操作' })
-            .enabled(!this.controls.busy && !this.controls.removing).bindMenu(this.videoMenu(item))
+            .enabled(!this.controls.busy && !this.controls.removing).bindMenu(this.videoMenu(item), huiMenuOptions(this.ui))
         } else {
           IconAction({ glass: false, label: '移除 ' + item.title, symbol: $r('sys.symbol.trash'), run: () => this.remove(item) })
         }

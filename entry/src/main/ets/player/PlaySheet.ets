@@ -1,5 +1,5 @@
 import { SHORT_SCROLL } from '../ui/ScrollNavigation';
-import { HuiSheetHeader, HuiTheme, HuiButton, HuiMenu, HuiSettingRow, MenuSpec } from 'harmony_ui';
+import { HuiSheetHeader, HuiTheme, HuiButton, huiMenuOptions, HuiMenu, HuiSettingRow, MenuSpec } from 'harmony_ui';
 import { SwitchControl } from '../ui/Appearance';
 import { choiceMenu, MenuLabel, PREFERENCE_VALUE_MAX } from '../ui/Menu';
 import { MODES, playbackModes, PlayPlan, TIMER_LABELS, TIMER_VALUES } from './PlayPlan';
@@ -38,7 +38,7 @@ export struct PlaySheet {
           this.plan.endAfter ? '播完本集' : '关闭') : MODES[this.plan.mode] }).constraintSize({ maxWidth: PREFERENCE_VALUE_MAX })
       }
     }.width('100%').accessibilityGroup(true).accessibilityRole(AccessibilityRoleType.BUTTON)
-      .bindMenu(this.options(timer), { placement: Placement.BottomRight })
+      .bindMenu(this.options(timer), huiMenuOptions(this.ui, { placement: Placement.BottomRight }))
   }
 
   build() {

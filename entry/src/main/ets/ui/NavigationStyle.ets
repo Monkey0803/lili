@@ -6,6 +6,7 @@ export const TITLE_HEIGHT: number = HUI_TITLE_HEIGHT;
 export function navigationConfig(theme: HuiTheme): HuiNavigationConfig {
   return {
     immersive: theme.immersive,
+    materialLevel: theme.materialLevel,
     foreground: $r('app.color.ink'),
     scrim: $r('app.color.navigation_scrim'),
     background: $r('app.color.start'),
