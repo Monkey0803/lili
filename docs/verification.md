@@ -80,7 +80,7 @@ API 26 ARM64 手机模拟器实测，详见[播放器日志](verification/player
 
 API 26 ARM64 模拟器正式包使用真实接口获取二维码，确认收到 86101。完整授权需要本人在手机上扫码确认。[正式包日志](verification/account-live.log)只保留状态事件，不保存二维码和会话。
 
-隔离测试包使用 `com.monkey0803.lili.accountfixture`，删除了网络权限，仅替换 Transport 层。账号 UI、扫码状态机和系统资产库仍使用项目实现。模拟响应不代表真实授权。实测[添加两个账号](verification/account-fixture-added.jpg)、[切换至 A](verification/account-fixture-switch.jpg)、二维码过期、[强停重启后恢复 A](verification/account-fixture-restored.jpg)、切换游客并移除 A、[再次强停重启只保留 B](verification/account-fixture-removed.jpg)。[测试包状态日志](verification/account-fixture.log)。
+默认离线包使用 `com.monkey0803.lili.accountfixture`，续期包使用 `com.monkey0803.lili.renewqa`。两者只在临时工程中替换传输层、网络监听和系统播放器，构建后校验 HAP 的包名、空权限列表和无后台运行模式。只读联调包保留真实网络与播放器实现。账号 UI、扫码状态机和系统资产库仍使用项目实现。模拟响应不代表真实授权。实测[添加两个账号](verification/account-fixture-added.jpg)、[切换至 A](verification/account-fixture-switch.jpg)、二维码过期、[强停重启后恢复 A](verification/account-fixture-restored.jpg)、切换游客并移除 A、[再次强停重启只保留 B](verification/account-fixture-removed.jpg)。[测试包状态日志](verification/account-fixture.log)。
 
 ```bash
 source scripts/env.sh

@@ -22,6 +22,7 @@ cp ../HAR/local-signing.cjs "$parent/HAR/"
 cp -R entry/{build-profile.json5,hvigorfile.ts,oh-package.json5,src} "$work/entry/"
 ln -s "$PWD/rust" "$work/rust"
 if [ "$mode" != --read-only ]; then
+  cp tests/account/{LinkMonitor,SystemPlayer}.ets "$work/entry/src/main/ets/player/"
   cp tests/account/Transport.ets "$work/entry/src/main/ets/data/"
 else
   cp tests/account/ReadOnly.ets "$work/entry/src/main/ets/account/"
@@ -34,7 +35,9 @@ const renew = process.argv[2] === '--renew';
 if (renew) {
   const transport = 'entry/src/main/ets/data/Transport.ets';
   const source = fs.readFileSync(transport, 'utf8');
-  fs.writeFileSync(transport, source.replace('const expireOnRestart: boolean = false', 'const expireOnRestart: boolean = true'));
+  const marker = 'const expireOnRestart: boolean = false';
+  if (!source.includes(marker)) throw Error('Missing renewal fixture hook');
+  fs.writeFileSync(transport, source.replace(marker, 'const expireOnRestart: boolean = true'));
 }
 if (online) {
   const page = 'entry/src/main/ets/pages/Index.ets';
@@ -47,7 +50,7 @@ if (online) {
   const api = fs.readFileSync(transport, 'utf8');
   const request = 'const client = http.createHttp();';
   if (api.split(request).length !== 2) throw Error('Check the test transport guard');
-  const status = 'if (response.responseCode !== 200)';
+  const status = 'if (!returnStatus && response.responseCode !== 200)';
   if (!api.includes(status)) throw Error('Missing response check');
   fs.writeFileSync(transport, api.replace(request,
     "if (body !== undefined || parts !== undefined) { throw new Error('联调包禁用写入'); }\n  " + request)
@@ -62,10 +65,28 @@ for (const path of ['AppScope/app.json5', 'AppScope/resources/base/element/strin
   const obj = JSON.parse(fs.readFileSync(path));
   if (obj.app) obj.app.bundleName = online ? 'com.monkey0803.lili.accountqa' : renew ? 'com.monkey0803.lili.renewqa' : 'com.monkey0803.lili.accountfixture';
   if (obj.string) obj.string[0].value = online ? 'Lili 联调' : 'Lili 测试';
-  if (obj.module && !online) obj.module.requestPermissions = [];
+  if (obj.module && !online) {
+    obj.module.requestPermissions = [];
+    for (const ability of obj.module.abilities) delete ability.backgroundModes;
+  }
   fs.writeFileSync(path, JSON.stringify(obj));
 }
 JS
 ohpm install
 hvigorw --no-incremental --mode module -p module=entry@default -p product=default assembleHap
-echo "$work/entry/build/default/outputs/default/entry-default-unsigned.hap"
+hap="$work/entry/build/default/outputs/default/entry-default-unsigned.hap"
+if [ "$mode" != --read-only ]; then
+  # Check the packaged manifest, including any declarations merged from dependencies.
+  node - "$hap" "$mode" <<'JS'
+const assert = require('node:assert/strict');
+const { execFileSync } = require('node:child_process');
+const manifest = JSON.parse(execFileSync('unzip', ['-p', process.argv[2], 'module.json'], { encoding: 'utf8' }));
+const suffix = process.argv[3] === '--renew' ? 'renewqa' : 'accountfixture';
+assert.equal(manifest.app.bundleName, 'com.monkey0803.lili.' + suffix);
+assert.deepEqual(manifest.module.requestPermissions ?? [], [], 'Offline fixture must not request permissions');
+for (const ability of manifest.module.abilities) {
+  assert.deepEqual(ability.backgroundModes ?? [], [], 'Offline fixture must not enable background modes');
+}
+JS
+fi
+echo "$hap"
