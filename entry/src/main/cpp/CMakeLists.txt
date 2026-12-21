@@ -1,5 +1,14 @@
 cmake_minimum_required(VERSION 3.16)
 project(lili)
+
+# The OHOS SDK points Clang's external GCC toolchain at its own LLVM directory.
+foreach(lang C CXX)
+  if(CMAKE_${lang}_COMPILER_ID STREQUAL "Clang" AND
+     CMAKE_${lang}_COMPILER_EXTERNAL_TOOLCHAIN STREQUAL "${OHOS_SDK_NATIVE}/llvm")
+    unset(CMAKE_${lang}_COMPILER_EXTERNAL_TOOLCHAIN)
+  endif()
+endforeach()
+
 set(CORE "${CMAKE_CURRENT_SOURCE_DIR}/../../../../rust")
 set(RUST_LIB "${CORE}/target/aarch64-unknown-linux-ohos/release/liblili_core.a")
 add_custom_target(rust_core
