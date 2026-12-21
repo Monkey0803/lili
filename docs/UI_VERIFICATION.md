@@ -1,5 +1,69 @@
 # lili 外观与组件接入验证
 
+## 2026-12-21 全应用视觉统一
+
+本轮基于 lili `f31c324` 和 HAR `06cab0d` 的工作区改动。两仓库需配套使用，旧库没有 HuiMediaBadge、HuiSliderRow 和 HuiEmptyState.inlineHint。lili、TwoFactor、lookvideo 的 entry 模块均通过本地路径依赖同一份 harmony-ui。没有改动后两者的源码。
+
+### 视觉规则
+
+- 首页、热门、排行榜、搜索结果与 UP 主投稿复用 VideoTile。16∶9 图片、时长角标、14 fp 标题与两行最小高度由组件负责，排名和作者信息按入口保留。横排推荐采用小图，番剧保留竖版海报，两者复用媒体角标。
+- 同级内容卡片用 16 vp 圆角和应用 surface。连续动态保留分隔线，聊天气泡保留方向与底色。播放器和浮层继续使用现有系统材质，滚动列表不逐项叠加玻璃。
+- 个人列表标题优先显示收藏夹名，否则显示栏目名。关注页保留分组选择器。设置选项为标题预留空间，字幕和弹幕数值行共用滑杆。评论面板初始高度改为窗口的 72%，避免键盘遮挡表情、图片与计数。
+
+### 验收记录
+
+本地验收图册含 82 组场景和 164 张截图，其中改造前 41 张、改造后常规设备 78 张、深色大字号 45 张。图册目录的 standard 与 large 子目录保留了布局测试需要的控件树字段。截图来自分阶段验证，并非同一版本的一次性全量复拍。
+
+在 API 26 手机模拟器上执行。常规设备为 1080 × 2340、420 dpi，检查默认字号及应用内深浅色切换。第二台为 1080 × 2340、480 dpi，用隔离的离线测试包设置深色、1.75 倍应用字号、相同长标题和无时长投稿。未更改用户系统字号。分阶段截图按下表英文名称索引，分别保存调整前、调整后和大字号样本。线上内容随时间变化。
+
+| 入口 | 证据编号 | 结果与限制 |
+| --- | --- | --- |
+| 首页与频道 | home、guest、hot、ranking、channels | 核对四个标签、排名、时长、频道面板、底栏。离线图片缺失时占位正常 |
+| 搜索 | search、suggestions、results、filters | 键盘、HarmonyOS 建议、结果与展开筛选可见。未清空历史 |
+| 番剧与剧集 | series、posters、season、live、liveLandscape | 离线失败提示、线上海报与剧集详情、选集入口、续播和全屏实播画面可见 |
+| 动态与创作者 | dynamic、detail、creator、creatorPosts、uploads | 修正大字号页签遮挡。切换投稿和动态，确认指示条、长标题与无时长卡片 |
+| 我的、账号、资料 | mine、accounts、profile、qr、signed、sms | 大字号下账号管理按钮换行，模拟扫码完成，手机号页仅验证离线错误。无真实登录 |
+| 历史与稍后再看 | history、later | 修复栏目标题缺失，复拍并检查标题边界。未执行清空 |
+| 收藏、关注 | folders、folder、editFolder、newFolder、deleteConfirm、following、groups | 栏目与文件夹名区分正确，编辑、新建、删除确认、分组面板可见。删除确认已取消 |
+| 消息中心 | inbox、replies、mentions、likes、system、dm、chat | 核对四类通知、私信和会话，修复大字号私信占位文字裁切。未发送真实私信 |
+| 设置与外观 | settings、theme、privacy、darkSettings、darkMine、darkHome、darkDynamic、restored | 检查设置分组、隐私、关于应用、主题色菜单、系统跟随和深色返回路径。鸿蒙蓝切换后复原品牌粉 |
+| 播放和相关推荐 | movie、recommended、quality、liveQuality、landscape、portrait | 普通视频、横排时长、离线错误、画质选择、横屏及返回已检查。quality 记录离线错误，liveQuality 才是画质面板 |
+| 播放面板 | playSheet、captions、danmaku、side、sideCaptions、sideReturn | 竖屏和横屏侧栏、字幕二级返回、滑杆对齐已验证。未导入外部字幕 |
+| 互动 | favorites、comments、repliesExpanded、composer、keyboard、failed、sent | 收藏选择、评论回复、软键盘、离线发送失败与重试已验证。首次发送 SheetQA 保留草稿，再次发送后面板关闭、评论出现。未发送线上内容 |
+| 其他宿主 | two、twoSettings、twoLook、look、lookMine | TwoFactor 账号、设置和外观页，lookvideo 首页、我的页抽查未见布局变化。lookvideo 初始安装包主题不同，另用相同宿主 8515083 搭配 HAR 06cab0d 重建对照。未将不同主题的截图用于比较 |
+
+### 复测方法
+
+普通包运行 `bash scripts/build.sh`，模拟账号包运行 `bash tests/account/build-fixture.sh`。两者构建通过。执行 lili 的 12 组 `tests/*/check.mjs` 和共享库的 `node --test tests/core.test.cjs`，均通过。TwoFactor 和 lookvideo 非增量 assembleHap 通过。
+
+在离线包逐页使用 `hdc shell uitest dumpLayout`，将文件用证据编号命名，如 `history.json`。运行 `node tests/visual/verify.mjs <常规目录> <大字号目录>`。常规目录需要 home、uploads、history、later、folders、folder、captions、danmaku、keyboard、failed 和 sent。大字号目录需要 home、uploads 和 keyboard。脚本检查卡片几何、导航标题、滑杆排布、键盘避让和离线草稿。旧版控件树可复现观看历史标题缺失，新版通过。
+
+**模拟器阶段未覆盖项**　截图为按路径抽测，未穷尽每个入口在所有字号、主题、横竖屏及异常状态下的组合。未覆盖真机、平板、分屏、系统材质强制降级、倍速选择、全部分页失败、真实账号和外部分享。上述项目继续列为待验收，历史记录不替代本轮复测。
+
+### 2026-12-21 真机追加验收
+
+PLR-AL00，API 26，竖屏 1316 × 2832，横屏 2832 × 1316。播放器基准测试结束后使用普通签名包，保留原有账号与应用数据。分阶段采集，修复后重点复测旋转路径。修复包 SHA-256 前 16 位为 `d44eb9eb1b6594bf`。
+
+| 真机路径 | 结果 |
+| --- | --- |
+| 推荐、热门、排行榜、频道、搜索与 UP 主投稿 | 深浅色及不同入口的 49 张视频卡片和 6 张投稿封面均为 593 × 334 px，角标右侧与底部各 17 px，标题距封面 23 px |
+| 番剧、动态 | 番剧排序、剧集详情、动态详情、作者主页与投稿可打开。修复横屏返回后首项被标题挡住的问题 |
+| 我的与设置 | 观看历史、稍后再看、收藏夹及内容、关注、个人资料、账号管理、手机号登录入口、设置与隐私。测试浅色和鸿蒙蓝后恢复跟随系统及品牌粉 |
+| 消息 | 消息中心、私信列表、回复、提及、赞、系统通知。未进入私人会话或发送消息 |
+| 播放、评论 | 720P 视频、暂停、倍速和画质菜单、播放设置、弹幕、字幕、相关推荐、横屏侧栏逐级返回、评论展开及键盘避让通过。未切换实际倍速或发送评论 |
+
+**修复及复测**　先依次打开推荐、番剧、动态并停在列表顶部。从我的 → 观看历史进入普通视频，切换横屏，退出横屏并返回各标签。原先三个首项均上移 136 px，标题栏遮挡首排与动态作者入口。播放器打开时保留来源页的顶部安全区，播放页仍读取实时安全区。修复前后首项上边界如下，单位为 px。
+
+| 页面 | 进入前 | 旧包返回 | 修复包返回 |
+| --- | ---: | ---: | ---: |
+| 推荐 | 332 | 196 | 332 |
+| 番剧 | 332 | 196 | 332 |
+| 动态 | 303 | 167 | 303 |
+
+真机图册保留 34 张截图。before 和 after 目录只保留布局节点类型、边界和层级。运行 `node tests/visual/verify.mjs <目录> --rotation` 检查同一设备上 preHome、preSeries、preDynamic 和对应 post 文件。旧包数据触发遮挡断言，修复包通过。签名 HAP 重建及 12 组检查通过。
+
+真机使用已登录环境，播放可能更新观看进度。未发送验证码、切换账号、删除内容或测试真实写入。大字号、模拟登录、评论失败重试和另两个共享库宿主仍以模拟器记录为准。平板、分屏和系统材质降级未在本轮真机复测。
+
 ## 首页单行标题栏与 HuiSheet
 
 本轮需要配套更新 lili 和 harmony-ui。首页分类进入 HdsNavigation 标题栏。频道面板显示 14 个分区，选择后末项显示分区名。再次点击打开选择器，重选当前分区回顶刷新。榜单和推荐降级提示随列表滚动。

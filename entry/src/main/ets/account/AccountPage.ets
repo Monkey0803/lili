@@ -54,7 +54,7 @@ export struct AccountPage {
   @Builder
   accountList() {
     Column({ space: $r('app.float.hui_space_m') }) {
-      Text('我的账号').fontSize($r('app.float.hui_font_size_hero')).fontWeight(FontWeight.Bold).fontColor($r('app.color.ink')).width('100%')
+      Text('我的账号').fontSize($r('app.float.hui_font_size_title')).fontWeight(FontWeight.Bold).fontColor($r('app.color.ink')).width('100%')
       Row({ space: $r('app.float.hui_space_m') }) {
         Text('游').fontSize($r('app.float.hui_font_size_title')).fontColor($r('app.color.secondary')).width($r('app.float.hui_control_small')).height($r('app.float.hui_control_small')).borderRadius($r('app.float.hui_radius_round_22'))
           .backgroundColor($r('app.color.subtle')).textAlign(TextAlign.Center)
@@ -95,7 +95,7 @@ export struct AccountPage {
         Text(this.accounts.renewal).fontSize($r('app.float.hui_font_size_caption')).fontColor($r('app.color.secondary')).width("100%")
       }
       if (this.accounts.message) {
-        Text(this.accounts.message).fontColor($r('app.color.secondary')).fontSize($r('app.float.hui_font_size_section')).width('100%')
+        Text(this.accounts.message).fontColor($r('app.color.secondary')).fontSize($r('app.float.hui_font_size_caption')).width('100%')
       }
       if (this.accounts.busy) {
         LoadingProgress().width($r('app.float.hui_control_compact')).height($r('app.float.hui_control_compact')).color(this.ui.accent)

@@ -5,7 +5,7 @@ import { huiExtent, huiReportScroll, huiIsUserScroll } from 'harmony_ui';
 import { FollowButton } from './FollowButton';
 import { RetryAction } from '../ui/Appearance';
 import { NavigationPage } from '../ui/NavigationPage';
-import { HuiTheme, HuiButton, HuiEmptyState } from 'harmony_ui';
+import { HuiTheme, HuiButton, HuiEmptyState, HuiMediaBadge } from 'harmony_ui';
 import { Updates } from './Updates';
 import { Recent } from '../personal/Recent';
 import { EntryItem } from '../personal/Library';
@@ -181,11 +181,10 @@ export struct SeriesPage {
                 Image(p.cover.replace('http:', 'https:') + '@320w_426h_1c.webp')
                   .width('100%').aspectRatio(0.75).borderRadius($r('app.float.hui_radius_media')).backgroundColor($r('app.color.subtle'))
                 if (p.badge) {
-                  Text(p.badge).fontSize($r('app.float.hui_font_size_metadata')).fontColor(Color.White).backgroundColor(this.ui.fill)
-                    .padding($r('app.float.hui_space_xs')).borderRadius($r('app.float.hui_radius_thumbnail')).margin($r('app.float.hui_space_xs'))
+                  HuiMediaBadge({ label: p.badge, fill: this.ui.fill })
                 }
               }
-              Text(p.title).fontSize($r('app.float.hui_font_size_section')).fontWeight(FontWeight.Medium).fontColor($r('app.color.ink'))
+              Text(p.title).lineHeight($r('app.float.hui_line_height_dense')).fontSize($r('app.float.hui_font_size_section')).fontWeight(FontWeight.Medium).fontColor($r('app.color.ink'))
                 .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
               Text(p.index_show || p.new_ep?.index_show || p.order || '').fontSize($r('app.float.hui_font_size_label')).fontColor($r('app.color.secondary')).maxLines(1)
             }.alignItems(HorizontalAlign.Start).onClick(() => { this.choose(p.season_id); })
@@ -281,7 +280,7 @@ export struct SeriesPage {
         this.indexGrid()
       }
       if (this.seasonId && this.season && this.video) { this.details(this.season, this.video) }
-      if (this.seasonId ? this.busy : this.listing.busy) { LoadingProgress().width($r('app.float.hui_size_34')).height($r('app.float.hui_size_34')).color(this.ui.accent) }
+      if (this.seasonId ? this.busy : this.listing.busy) { LoadingProgress().width($r('app.float.hui_size_32')).height($r('app.float.hui_size_32')).color(this.ui.accent) }
       if (this.seasonId ? this.error : this.listing.error) {
         RetryAction({ message: this.seasonId ? this.error : this.listing.error, run: () => { if (this.seasonId) { this.loadDetail(); } else { this.next(); } } })
           .margin({ bottom: this.clearance })

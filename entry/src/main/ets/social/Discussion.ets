@@ -1,6 +1,6 @@
 import { PagedList } from '../ui/PagedList';
 import { SHORT_SCROLL } from '../ui/ScrollNavigation';
-import { HuiTheme, HuiChoiceChip } from 'harmony_ui';
+import { HuiTheme, HuiChoiceChip, HuiEmptyState } from 'harmony_ui';
 import { CountAction, IconAction, RetryAction } from '../ui/Appearance';
 import { count } from '../data/Bili';
 import { CommentFeed, Community } from './Community';
@@ -108,7 +108,7 @@ struct CommentList {
                   IconAction({ glass: false, label: '收起本条回复', symbol: $r('sys.symbol.chevron_up'),
                     run: () => this.feed.closeThread() })
                 } else {
-                  Text('暂无可见回复').height($r('app.float.hui_control_small')).fontSize($r('app.float.hui_font_size_caption')).fontColor($r('app.color.secondary'))
+                  HuiEmptyState({ message: '暂无可见回复', inlineHint: true })
                 }
               }.padding({ left: $r('app.float.hui_space_m'), right: $r('app.float.hui_space_dense') }).backgroundColor($r('app.color.start')).borderRadius($r('app.float.hui_radius_media')).width('100%')
             }
@@ -123,7 +123,7 @@ struct CommentList {
           } else if (this.feed.error) {
             RetryAction({ message: this.feed.error, label: '重试评论', run: () => this.model.load(this.feed.items.length > 0) })
           } else if (!this.feed.next) {
-            Text(this.feed.items.length ? '已显示全部可见评论' : '暂无评论').fontSize($r('app.float.hui_font_size_caption')).height($r('app.float.hui_tap_target_size')).fontColor($r('app.color.secondary'))
+            HuiEmptyState({ message: this.feed.items.length ? '已显示全部可见评论' : '暂无评论', inlineHint: true })
           }
         }.justifyContent(FlexAlign.Center).width('100%')
       }

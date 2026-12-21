@@ -13,11 +13,11 @@ export struct TimelineFooter {
   build() {
     Row() {
       if (this.list.loading || !this.list.started) {
-        LoadingProgress().color(this.ui.accent).width($r('app.float.hui_size_34')).height($r('app.float.hui_size_34'))
+        LoadingProgress().color(this.ui.accent).width($r('app.float.hui_size_32')).height($r('app.float.hui_size_32'))
       } else if (this.list.error) {
         RetryAction({ message: this.list.error, run: this.retry })
       } else if (!this.detail && !this.list.next) {
-        HuiEmptyState({ message: this.list.rows.length ? '已到末尾' : this.emptyMessage }).height($r('app.float.hui_control_small'))
+        HuiEmptyState({ message: this.list.rows.length ? '已到末尾' : this.emptyMessage, inlineHint: true })
       }
     }.width('100%').justifyContent(FlexAlign.Center)
   }

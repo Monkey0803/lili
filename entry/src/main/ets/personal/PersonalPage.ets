@@ -1,4 +1,4 @@
-import { huiReportScroll } from 'harmony_ui';
+import { AppButtonVariant, huiExtent, huiReportScroll } from 'harmony_ui';
 import { HuiScrollBinding } from 'harmony_ui';
 import { PagedList } from '../ui/PagedList';
 import { ListPositions } from '../ui/ListPositions';
@@ -292,6 +292,10 @@ export struct PersonalPage {
     });
   }
 
+  private choiceHeight(count: number): number {
+    return Math.min(count * huiExtent(this.getUIContext(), $r('app.float.hui_tap_target_size')), 260);
+  }
+
   @Builder
   editor() {
     Column({ space: $r('app.float.hui_space_m') }) {
@@ -302,13 +306,14 @@ export struct PersonalPage {
         List() {
           ForEach(this.destinations, (f: Folder) => {
             ListItem() {
-              Text(f.title).height($r('app.float.hui_tap_target_size')).width('100%').fontColor($r('app.color.ink')).onClick(() => {
+              Text(f.title).fontSize($r('app.float.hui_font_size_body'))
+                .constraintSize({ minHeight: $r('app.float.hui_tap_target_size') }).width('100%').fontColor($r('app.color.ink')).onClick(() => {
                 const item = this.target;
                 if (item) { this.apply(() => moveVideo(item, this.folder, f.id)); }
               })
             }
           })
-        }.scrollBar(BarState.Off).height(Math.min(this.destinations.length * 46, 260)).width('100%')
+        }.scrollBar(BarState.Off).height(this.choiceHeight(this.destinations.length)).width('100%')
           .edgeEffect(EdgeEffect.Spring, SHORT_SCROLL)
       } else {
         if (this.kind === '设置分组') {
@@ -318,11 +323,11 @@ export struct PersonalPage {
               if (g.tagid > 0) {
                 ListItem() {
                   Row({ space: $r('app.float.hui_space_dense') }) {
-                    Text(g.name).layoutWeight(1).fontColor($r('app.color.ink'))
+                    Text(g.name).fontSize($r('app.float.hui_font_size_body')).layoutWeight(1).fontColor($r('app.color.ink'))
                     if (this.selected.includes(g.tagid)) {
                       SymbolGlyph($r('sys.symbol.checkmark')).fontSize($r('app.float.hui_icon_size_small')).fontColor([this.ui.accent])
                     }
-                  }.height($r('app.float.hui_tap_target_size')).width('100%').accessibilitySelected(this.selected.includes(g.tagid))
+                  }.constraintSize({ minHeight: $r('app.float.hui_tap_target_size') }).width('100%').accessibilitySelected(this.selected.includes(g.tagid))
                     .onClick(() => {
                       this.selected = this.selected.includes(g.tagid) ?
                         this.selected.filter((n: number) => n !== g.tagid) : this.selected.concat([g.tagid]);
@@ -330,7 +335,7 @@ export struct PersonalPage {
                 }
               }
             }, (g: Group) => g.tagid + ':' + this.selected.includes(g.tagid))
-          }.scrollBar(BarState.Off).height(Math.min(this.controls.groups.filter((g: Group) => g.tagid > 0).length * 46, 260)).width('100%')
+          }.scrollBar(BarState.Off).height(this.choiceHeight(this.controls.groups.filter((g: Group) => g.tagid > 0).length)).width('100%')
             .edgeEffect(EdgeEffect.Spring, SHORT_SCROLL)
         } else {
           HuiTextInput({ theme: this.ui, text: this.name, placeholder: '输入名称', limit: this.section === FAVORITES ? 20 : 16,
@@ -347,8 +352,8 @@ export struct PersonalPage {
         HuiButton({ theme: this.ui, label: '保存',
           block: true, disabled: !this.name.trim() && this.kind !== '设置分组', onTap: () => this.save() })
         if (this.kind === '编辑收藏夹' || this.kind === '编辑分组') {
-          Text(this.section === FAVORITES ? '删除收藏夹' : '删除分组').fontColor(this.ui.accent).height($r('app.float.hui_control_compact'))
-            .onClick(() => this.deleteCurrent())
+          HuiButton({ theme: this.ui, label: this.section === FAVORITES ? '删除收藏夹' : '删除分组',
+            variant: AppButtonVariant.DANGER_SOFT, block: true, onTap: () => this.deleteCurrent() })
         }
       }
     }.enabled(!this.controls.removing).padding($r('app.float.hui_space_xl')).width('100%')
@@ -381,20 +386,23 @@ export struct PersonalPage {
 
   @Builder
   identity() {
-    Row({ space: $r('app.float.hui_space_m') }) {
-      if (this.user()?.avatar) {
-        Image(this.user()?.avatar).width($r('app.float.hui_size_58')).height($r('app.float.hui_size_58')).borderRadius($r('app.float.hui_radius_round_29'))
-      } else {
-        Text(this.accounts.current ? '我' : '客').width($r('app.float.hui_size_58')).height($r('app.float.hui_size_58')).borderRadius($r('app.float.hui_radius_round_29'))
-          .backgroundColor(this.ui.tint).fontColor(this.ui.accent).fontSize($r('app.float.hui_font_size_headline')).textAlign(TextAlign.Center)
-      }
-      Column({ space: $r('app.float.hui_space_compact') }) {
-        Text(this.user()?.name ?? '游客').fontSize($r('app.float.hui_font_size_dialog')).fontWeight(FontWeight.Bold).fontColor($r('app.color.ink')).maxLines(1)
-        Text(this.accounts.current ? 'UID ' + this.accounts.current : '登录后查看云端内容').fontSize($r('app.float.hui_font_size_caption')).fontColor($r('app.color.secondary'))
-      }.layoutWeight(1).alignItems(HorizontalAlign.Start)
+    Flex({ wrap: FlexWrap.Wrap, alignItems: ItemAlign.Center }) {
+      Row({ space: $r('app.float.hui_space_m') }) {
+        if (this.user()?.avatar) {
+          Image(this.user()?.avatar).width($r('app.float.hui_size_58')).height($r('app.float.hui_size_58')).borderRadius($r('app.float.hui_radius_round_29'))
+        } else {
+          Text(this.accounts.current ? '我' : '客').width($r('app.float.hui_size_58')).height($r('app.float.hui_size_58')).borderRadius($r('app.float.hui_radius_round_29'))
+            .backgroundColor(this.ui.tint).fontColor(this.ui.accent).fontSize($r('app.float.hui_font_size_headline')).textAlign(TextAlign.Center)
+        }
+        Column({ space: $r('app.float.hui_space_compact') }) {
+          Text(this.user()?.name ?? '游客').fontSize($r('app.float.hui_font_size_dialog')).fontWeight(FontWeight.Bold).fontColor($r('app.color.ink'))
+            .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+          Text(this.accounts.current ? 'UID ' + this.accounts.current : '登录后查看云端内容').fontSize($r('app.float.hui_font_size_caption')).fontColor($r('app.color.secondary'))
+        }.layoutWeight(1).alignItems(HorizontalAlign.Start)
+      }.width('60%').flexGrow(1).padding({ right: $r('app.float.hui_space_s') })
       HuiButton({ theme: this.ui, label: this.accounts.current ? '账号管理' : '登录',
-        compact: true, immersive: this.ui.immersive, onTap: this.manage })
-    }.padding($r('app.float.hui_space_l')).width('100%').backgroundColor(this.ui.tint).borderRadius($r('app.float.hui_radius_round_18'))
+        compact: true, immersive: this.ui.immersive, onTap: this.manage }).margin({ top: $r('app.float.hui_space_xs'), bottom: $r('app.float.hui_space_xs') })
+    }.padding($r('app.float.hui_space_l')).width('100%').backgroundColor(this.ui.tint).borderRadius($r('app.float.hui_radius_card'))
   }
   @Builder
   line(title: string, note: string, action: () => void) {
@@ -420,9 +428,9 @@ export struct PersonalPage {
       Row({ space: $r('app.float.hui_space_dense') }) {
         Row({ space: $r('app.float.hui_space_dense') }) {
           Image(item.cover).width(this.section === FOLLOWING ? 46 : 108).height(this.section === FOLLOWING ? 46 : 64)
-            .backgroundColor($r('app.color.subtle')).borderRadius(this.section === FOLLOWING ? 23 : 8).objectFit(ImageFit.Cover)
+            .backgroundColor($r('app.color.subtle')).borderRadius(this.section === FOLLOWING ? '50%' : $r('app.float.hui_radius_thumbnail')).objectFit(ImageFit.Cover)
           Column({ space: $r('app.float.hui_space_compact') }) {
-            Text(item.title).fontSize($r('app.float.hui_font_size_compact')).fontColor($r('app.color.ink')).maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
+            Text(item.title).fontWeight(FontWeight.Medium).fontSize($r('app.float.hui_font_size_compact')).fontColor($r('app.color.ink')).maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
             Text(caption(item)).fontSize($r('app.float.hui_font_size_label')).fontColor($r('app.color.secondary')).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
           }.layoutWeight(1).alignItems(HorizontalAlign.Start)
         }.layoutWeight(1).onClick(() => {
@@ -457,7 +465,7 @@ export struct PersonalPage {
     List({ scroller: this.page.scroller }) {
       if (this.section === PROFILE) { ListItem() { this.identity() } }
       ForEach(this.listing.rows, (item: EntryItem) => {
-        ListItem() { this.entry(item) }.backgroundColor($r('app.color.surface')).borderRadius($r('app.float.hui_radius_media'))
+        ListItem() { this.entry(item) }.backgroundColor($r('app.color.surface')).borderRadius($r('app.float.hui_radius_card'))
       }, (item: EntryItem) => JSON.stringify(item))
       if (!this.refreshing && (this.controls.busy || this.listing.error || !this.listing.rows.length)) {
         ListItem() {
@@ -489,7 +497,7 @@ export struct PersonalPage {
           Scroll(this.page.scroller) {
             Column({ space: $r('app.float.hui_space_m') }) {
               this.identity()
-              HuiCard({ theme: this.ui }) {
+              HuiCard({ theme: this.ui, surface: $r('app.color.surface') }) {
                 ForEach(this.options, (name: string, index: number) => {
                   if (index) { Divider().color($r('app.color.subtle')).width('90%') }
                   this.line(name, name === HISTORY && !this.accounts.current ? '本机' : '', () => {

@@ -73,7 +73,7 @@ export struct MessagePage {
   }
   @Builder
   menu() {
-    HuiCard({ theme: this.ui }) {
+    HuiCard({ theme: this.ui, surface: $r('app.color.surface') }) {
       ForEach(this.model.counts, (value: number, index: number) => {
         if (index) { Divider().color($r('app.color.subtle')).width('90%') }
         HuiSettingRow({ title: CATEGORIES[index], icon: this.symbols[index], accent: this.ui.accent,
@@ -121,7 +121,7 @@ export struct MessagePage {
           SymbolGlyph($r('sys.symbol.chevron_right')).fontSize($r('app.float.hui_icon_14')).fontColor([this.ui.accent])
         }.height($r('app.float.hui_size_30'))
       }
-    }.width('100%').padding($r('app.float.hui_space_m')).alignItems(HorizontalAlign.Start).backgroundColor($r('app.color.surface')).borderRadius($r('app.float.hui_radius_round_14'))
+    }.width('100%').padding($r('app.float.hui_space_m')).alignItems(HorizontalAlign.Start).backgroundColor($r('app.color.surface')).borderRadius($r('app.float.hui_radius_card'))
       .onClick(() => {
         if (this.model.kind === DIRECT) { this.enter(DIRECT, v); }
         else if (v.video) { this.play(v.video); }
@@ -150,7 +150,7 @@ export struct MessagePage {
       } else if (this.model.error) {
         RetryAction({ message: this.model.error, label: '重试加载消息', run: () => this.model.load(this.model.failedMore) })
       } else if (!this.model.rows.length) {
-        HuiEmptyState({ message: '暂无消息' }).height($r('app.float.hui_size_60'))
+        HuiEmptyState({ message: '暂无消息', inlineHint: true })
       }
     }.width('100%').justifyContent(FlexAlign.Center)
       .constraintSize({ minHeight: this.model.peer ? $r('app.float.hui_control_small') : 0 })
@@ -188,7 +188,7 @@ export struct MessagePage {
         if (this.model.peer) {
           if (this.model.sentError) { Text(this.model.sentError).fontSize($r('app.float.hui_font_size_caption')).fontColor(this.ui.accent) }
           Row({ space: $r('app.float.hui_space_dense') }) {
-            HuiTextInput({ compact: true, theme: this.ui, text: this.model.draft, placeholder: '发私信给 ' + this.model.name,
+            HuiTextInput({ theme: this.ui, text: this.model.draft, placeholder: '发私信给 ' + this.model.name,
               limit: 500, useImmersiveMaterial: true, disabled: this.model.sending,
               onEditChange: (editing: boolean) => { if (editing) { this.model.scroll(true); } },
               onChange: (text: string) => { this.model.draft = text; } }).layoutWeight(1)

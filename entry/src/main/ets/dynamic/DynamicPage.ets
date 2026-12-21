@@ -3,7 +3,7 @@ import { CreatorUploads } from './CreatorUploads';
 import { TITLE_HEIGHT } from '../ui/NavigationStyle';
 import { PagedList } from '../ui/PagedList';
 import { SHORT_SCROLL } from '../ui/ScrollNavigation';
-import { huiExtent, huiReportScroll, HuiTheme, HuiButton } from 'harmony_ui';
+import { huiExtent, huiReportScroll, HuiMediaBadge, HuiTheme, HuiButton } from 'harmony_ui';
 import { TimelineFooter } from './TimelineFooter';
 import { NavigationPage } from '../ui/NavigationPage';
 import { Post } from './Activity';
@@ -60,8 +60,7 @@ export struct DynamicPage {
     Row({ space: $r('app.float.hui_space_dense') }) {
       Stack({ alignContent: Alignment.BottomEnd }) {
         Image(item.cover).width($r('app.float.result_cover_width')).height($r('app.float.hui_size_72')).objectFit(ImageFit.Cover).backgroundColor($r('app.color.subtle')).borderRadius($r('app.float.hui_radius_thumbnail'))
-        Text(item.duration || '播放').fontSize($r('app.float.hui_font_size_metadata')).fontColor(Color.White).backgroundColor($r('app.color.hui_overlay_duration'))
-          .borderRadius($r('app.float.hui_radius_badge')).padding($r('app.float.hui_space_xs')).margin($r('app.float.hui_space_xs'))
+        HuiMediaBadge({ label: item.duration || '播放' })
       }
       Text(item.title).fontSize($r('app.float.hui_font_size_compact')).lineHeight($r('app.float.hui_line_height_section')).fontColor($r('app.color.ink')).layoutWeight(1).maxLines(3)
         .textOverflow({ overflow: TextOverflow.Ellipsis })
@@ -122,7 +121,7 @@ export struct DynamicPage {
           .fontColor($r('app.color.secondary')).fontSize($r('app.float.hui_font_size_caption')).layoutWeight(1)
         if (!full) { Text('详情').fontSize($r('app.float.hui_font_size_caption')).fontColor(this.ui.accent).height($r('app.float.hui_size_32')) }
       }.width('100%')
-    }.padding($r('app.float.hui_space_m')).width('100%').borderRadius(this.model.uid ? 0 : $r('app.float.hui_radius_round_14')).backgroundColor($r('app.color.surface'))
+    }.padding($r('app.float.hui_space_m')).width('100%').borderRadius(this.model.uid ? 0 : $r('app.float.hui_radius_card')).backgroundColor($r('app.color.surface'))
       .onClick(() => { if (!full) { this.open(item); } })
   }
 
@@ -165,7 +164,8 @@ export struct DynamicPage {
 
   @Builder
   tab(label: string, index: number) {
-    Text(label).width($r('app.float.creator_tab_width')).height($r('app.float.creator_tab_height'))
+    Text(label).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+      .width('50%').constraintSize({ maxWidth: $r('app.float.creator_tab_width') }).height($r('app.float.hui_tap_target_size'))
       .textAlign(TextAlign.Center).fontSize($r('app.float.hui_font_size_body'))
       .fontWeight(this.model.videos === (index === 0) ? FontWeight.Bold : FontWeight.Medium)
       .fontColor(this.model.videos === (index === 0) ? this.ui.accent : $r('app.color.secondary'))
@@ -191,14 +191,14 @@ export struct DynamicPage {
               Row() {
                 this.tab('视频投稿', 0)
                 this.tab('动态', 1)
-              }
+              }.width('100%')
               Row() {
                 Row().height($r('app.float.hui_indicator_height')).width($r('app.float.hui_size_26'))
                   .backgroundColor(this.ui.accent).borderRadius($r('app.float.hui_radius_indicator'))
-              }.width($r('app.float.creator_tab_width')).justifyContent(FlexAlign.Center)
+              }.width('50%').constraintSize({ maxWidth: $r('app.float.creator_tab_width') }).justifyContent(FlexAlign.Center)
                 .hitTestBehavior(HitTestMode.None)
-                .translate({ x: huiExtent(this.getUIContext(), $r('app.float.creator_tab_width')) * this.progress })
-            }.width('100%').height($r('app.float.creator_tab_height')).backgroundColor($r('app.color.surface'))
+                .translate({ x: (100 * this.progress) + '%' })
+            }.width('100%').height($r('app.float.hui_tap_target_size')).backgroundColor($r('app.color.surface'))
             Swiper(this.swiper) {
               CreatorUploads({ list: this.submissions, scroller: this.uploads, active: this.model.videos,
                 clearance: this.clearance, play: this.play, more: () => {

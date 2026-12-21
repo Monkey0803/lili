@@ -5,6 +5,7 @@ import { SafeArea, emptyEdges } from '../ui/SafeArea';
 import { HdsNavigation, HdsNavDestination as NavDestination, HdsNavigationTitleMode, HdsNavDestinationTitleMode, HdsNavigationTitleBarOptions, HdsTabs, HdsTabsController, HdsAnimationMode } from '@kit.UIDesignKit';
 import { HuiFloatingTabs, HuiScrollNavigation as ScrollNavigation, huiHiddenBars as hiddenBars } from 'harmony_ui';
 import { navigationConfig, titleOptions, TITLE_HEIGHT } from '../ui/NavigationStyle';
+import { VideoTile } from '../ui/VideoTile';
 import { NavigationPage, VideoTarget } from '../ui/NavigationPage';
 import { SmsLogin } from '../account/SmsLogin';
 import { SHORT_SCROLL } from '../ui/ScrollNavigation';
@@ -111,10 +112,12 @@ struct Index {
   private homeFirst: number = 0;
   private homePosition?: HomePosition;
   private rootVisible: boolean = true;
+  private playerSourceTop: number = 0;
 
   // The bars overlay the scroll views. Hiding them must not resize cached tabs.
   private titleInset(): number {
-    return huiClearance(TITLE_HEIGHT, this.edges.top);
+    // A transient zero inset during fullscreen rotation shifts cached List/Grid offsets.
+    return huiClearance(TITLE_HEIGHT, this.playerId >= 0 ? this.playerSourceTop : this.edges.top);
   }
 
   private rootGridInset(): number {
@@ -411,6 +414,7 @@ struct Index {
   private play(target: VideoTarget, info?: VideoInfo, fromId: number = -1): void {
     // Only the current source can push a player, including nested recommendations.
     if (this.playerId !== fromId) { return; }
+    if (fromId === -1) { this.playerSourceTop = this.edges.top; }
     if (this.tab === 0 && !this.paths.size()) {
       const item = this.homeItem(this.homeFirst);
       this.homePosition = item && item.height > 0 ? { width: this.homeWidth, index: this.homeFirst,
@@ -452,20 +456,8 @@ struct Index {
   @Builder
   card(v: VideoInfo, index: number, ranking: boolean) {
     Column({ space: $r('app.float.hui_space_s') }) {
-      Stack({ alignContent: Alignment.BottomEnd }) {
-        Image(v.pic + '@640w_360h_1c.webp').width('100%').aspectRatio(16 / 9)
-          .objectFit(ImageFit.Cover).backgroundColor($r('app.color.subtle'))
-        Text(v.duration).fontSize($r('app.float.hui_font_size_metadata')).fontColor(Color.White).fontWeight(FontWeight.Medium)
-          .backgroundColor($r('app.color.hui_overlay_duration')).padding({ left: $r('app.float.hui_space_xs'), right: $r('app.float.hui_space_xs'), top: $r('app.float.hui_space_xxs'), bottom: $r('app.float.hui_space_xxs') }).borderRadius($r('app.float.hui_radius_badge')).margin($r('app.float.hui_space_compact'))
-        if (ranking) {
-          Row() {
-            Text(String(index + 1)).fontSize($r('app.float.hui_font_size_section')).fontWeight(FontWeight.Bold).fontColor(Color.White)
-              .backgroundColor(index < 3 ? this.ui.fill : $r('app.color.hui_overlay_rank')).borderRadius($r('app.float.hui_radius_thumbnail')).padding({ left: $r('app.float.hui_space_s'), right: $r('app.float.hui_space_s'), top: $r('app.float.hui_space_xs'), bottom: $r('app.float.hui_space_xs') })
-          }.position({ x: 6, y: 6 })
-        }
-      }.borderRadius($r('app.float.hui_radius_media')).clip(true)
-      Text(v.title).fontColor($r('app.color.ink')).fontWeight(FontWeight.Medium).fontSize($r('app.float.hui_font_size_section')).lineHeight($r('app.float.hui_line_height_dense'))
-        .maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis }).width('100%').constraintSize({ minHeight: $r('app.float.hui_line_pair_dense') }).align(Alignment.TopStart)
+      VideoTile({ cover: v.pic + '@640w_360h_1c.webp', title: v.title, duration: v.duration,
+        rank: ranking ? index + 1 : 0, highlight: this.ui.fill })
       Row({ space: $r('app.float.hui_space_xs') }) {
         Text(v.author).fontSize($r('app.float.hui_font_size_metadata')).fontColor($r('app.color.secondary')).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).layoutWeight(1)
         SymbolGlyph($r('sys.symbol.play_fill')).fontSize($r('app.float.hui_icon_10')).fontColor([$r('app.color.secondary')])
@@ -948,7 +940,7 @@ struct Index {
   }
 
   private destinationInset(name: string): number {
-    return name === 'sms' || name === 'player' ? this.titleInset() : 0;
+    return name === 'sms' || name === 'player' ? huiClearance(TITLE_HEIGHT, this.edges.top) : 0;
   }
 
   private collapsedTitle(name: string, page: NavigationPage): boolean {

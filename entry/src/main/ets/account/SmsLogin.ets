@@ -153,7 +153,8 @@ struct PassportView {
       Text(this.accounts.busy ? '正在验证账号…' : '哔哩哔哩官方登录 · passport.bilibili.com')
         .fontSize($r('app.float.hui_font_size_caption')).fontColor($r('app.color.secondary')).width('100%')
       if (this.error) {
-        Text('登录页面加载失败，请检查网络后重试').fontSize($r('app.float.hui_font_size_section')).margin({ top: $r('app.float.hui_space_wide') })
+        Text('登录页面加载失败，请检查网络后重试').fontColor($r('app.color.secondary'))
+          .textAlign(TextAlign.Center).fontSize($r('app.float.hui_font_size_caption')).margin({ top: $r('app.float.hui_space_wide') })
         HuiButton({ theme: this.ui, label: '重新加载', showIcon: true, icon: $r('sys.symbol.arrow_clockwise'),
           immersive: this.ui.immersive, onTap: () => {
           this.error = false;

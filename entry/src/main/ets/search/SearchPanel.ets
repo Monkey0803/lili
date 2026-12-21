@@ -39,9 +39,9 @@ export struct SearchPanel {
           Text(word).fontSize($r('app.float.hui_font_size_section')).fontColor($r('app.color.ink')).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
             .constraintSize({ maxWidth: '74%' })
           if (this.model.editing) { SymbolGlyph($r('sys.symbol.xmark')).fontSize($r('app.float.hui_icon_14')).fontColor([this.ui.accent]) }
-        }.height($r('app.float.hui_control_small')).accessibilityGroup(true).accessibilityRole(AccessibilityRoleType.BUTTON)
+        }.constraintSize({ minHeight: $r('app.float.hui_control_small') }).accessibilityGroup(true).accessibilityRole(AccessibilityRoleType.BUTTON)
           .accessibilityText((this.model.editing ? '移除搜索历史 ' : '搜索 ') + word)
-          .padding({ left: $r('app.float.hui_space_m'), right: $r('app.float.hui_space_m') }).backgroundColor($r('app.color.subtle')).borderRadius($r('app.float.hui_radius_round_18'))
+          .padding({ left: $r('app.float.hui_space_m'), right: $r('app.float.hui_space_m') }).backgroundColor($r('app.color.subtle')).borderRadius($r('app.float.hui_radius_chip'))
           .margin({ right: $r('app.float.hui_space_s'), bottom: $r('app.float.hui_space_s') }).onClick(() => {
             if (this.model.editing) { this.model.remove(word); } else { this.submit(word); }
           })
@@ -75,7 +75,7 @@ export struct SearchPanel {
               }
               Text(word).fontSize($r('app.float.hui_font_size_compact')).fontColor($r('app.color.ink')).layoutWeight(1).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
               SymbolGlyph($r('sys.symbol.chevron_right')).fontSize($r('app.float.hui_icon_14')).fontColor([$r('app.color.secondary')])
-            }.width('100%').height($r('app.float.hui_tap_target_size')).onClick(() => this.submit(word))
+            }.width('100%').constraintSize({ minHeight: $r('app.float.hui_tap_target_size') }).onClick(() => this.submit(word))
             Divider().color($r('app.color.subtle'))
           })
         }

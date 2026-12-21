@@ -1,5 +1,5 @@
 import { SHORT_SCROLL } from '../ui/ScrollNavigation';
-import { HuiSheetHeader, HuiTheme, HuiSlider, HuiButton, HuiChoiceChip, HuiTextInput } from 'harmony_ui';
+import { HuiSheetHeader, HuiTheme, HuiSliderRow, HuiButton, HuiChoiceChip, HuiTextInput } from 'harmony_ui';
 import { ColorChoice, IconAction, SwitchControl } from '../ui/Appearance';
 import { COLORS, Composer, DanmakuStyle } from './Danmaku';
 import { timeLabel } from '../data/Bili';
@@ -40,13 +40,8 @@ export struct DanmakuSheet {
 
   @Builder
   adjust(name: string, value: () => number, min: number, max: number, step: number, unit: string, update: (n: number) => void) {
-    Row() {
-      Text(name).fontSize($r('app.float.hui_font_size_section')).fontColor($r('app.color.ink')).width($r('app.float.hui_size_64'))
-      HuiSlider({ theme: this.ui, value: value(), min: min, max: max, step: step,
-        config: { selectedColor: this.ui.accent, immersive: this.ui.immersive },
-        onChange: (n: number) => { update(Math.round(n)); this.apply(); } }).layoutWeight(1)
-      Text(value() + unit).width($r('app.float.hui_tap_target_size')).fontSize($r('app.float.hui_font_size_caption')).fontColor(this.ui.accent).textAlign(TextAlign.End)
-    }.width('100%').height($r('app.float.hui_size_42'))
+    HuiSliderRow({ theme: this.ui, label: name, value: value(), min: min, max: max, step: step, unit: unit,
+      onChange: (n: number) => { update(Math.round(n)); this.apply(); } })
   }
 
   @Builder

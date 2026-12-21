@@ -81,7 +81,7 @@ let depth = 0;
 let opened;
 let rect = { y: -20, height: 160 };
 const home = Object.assign(new Home(), {
-  playerId: -1, tab: 0, homeFirst: 15, homeWidth: 400, rootVisible: true, rootGridInset: () => 80,
+  edges: { top: 40 }, playerId: -1, tab: 0, homeFirst: 15, homeWidth: 400, rootVisible: true, rootGridInset: () => 80,
   feed: { source: { version: 1 } }, paths: { size: () => depth }, push: (route, page) => { assert.equal(route, 'player'); opened = page; depth++; },
   scroller: { getItemRect: () => rect, scrollToIndex: (...args) => jumps.push(args) }
 });
@@ -101,7 +101,10 @@ home.rootVisible = false;
 home.homeWidth = 800;
 home.homeFirst = 12;
 rect = { y: 168, height: 160 };
+home.edges.top = 0;
 home.play({ bvid: 'BV2' }, undefined, firstPlayer.id);
+assert.equal(home.playerSourceTop, 40);
+home.edges.top = 40;
 assert.equal(depth, 2);
 const child = opened;
 home.playerId = firstPlayer.id;
@@ -465,6 +468,16 @@ layout.topHidden = layout.bottomHidden = true;
 assert.equal(layout.tabClearance(), 93);
 assert.equal(layout.titleInset(), 96);
 assert.equal(layout.rootGridInset(), 106);
+// A player reached from history also rotates the cached feed, series and dynamic tabs.
+layout.playerSourceTop = layout.edges.top;
+layout.playerId = 17;
+layout.edges = { ...layout.edges, top: 0 };
+assert.equal(layout.titleInset(), 96);
+assert.equal(layout.rootGridInset(), 106);
+assert.equal(layout.destinationInset('player'), 56);
+layout.playerId = -1;
+assert.equal(layout.titleInset(), 56);
+layout.edges = snapshots[0];
 for (const name of ['settings', 'library', 'search', 'season', 'accounts', 'inbox']) {
   assert.equal(layout.destinationInset(name, {}), 0);
 }

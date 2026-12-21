@@ -2,7 +2,7 @@ import { HuiScrollBinding } from 'harmony_ui';
 import { SHORT_SCROLL } from '../ui/ScrollNavigation';
 import { HuiAppearance } from 'harmony_ui';
 import { HuiTheme, HuiMenu, HuiSettingRow, HuiSheet, HuiSheetHeader, huiConfirmDialog, HuiSection, HuiCard } from 'harmony_ui';
-import { choiceMenu } from '../ui/Menu';
+import { choiceMenu, MenuLabel, PREFERENCE_VALUE_MAX } from '../ui/Menu';
 import { SwitchControl, appearance } from '../ui/Appearance';
 import { Toast } from 'toast_kit';
 import { bundleManager } from '@kit.AbilityKit';
@@ -183,8 +183,7 @@ export struct SettingsPage {
   preference(kind: string) {
     Row() {
       HuiSettingRow({ title: kind }) {
-        Text(this.labels(kind)[this.current(kind)]).fontSize($r('app.float.hui_font_size_section')).fontColor($r('app.color.secondary'))
-        SymbolGlyph($r('sys.symbol.chevron_down')).fontSize($r('app.float.hui_icon_14')).fontColor([$r('app.color.secondary')]).margin({ left: $r('app.float.hui_space_s') })
+        MenuLabel({ label: this.labels(kind)[this.current(kind)] }).constraintSize({ maxWidth: PREFERENCE_VALUE_MAX })
       }
     }.width('100%').accessibilityGroup(true).accessibilityRole(AccessibilityRoleType.BUTTON)
       .bindMenu(this.options(kind), { placement: Placement.BottomRight })
@@ -193,7 +192,8 @@ export struct SettingsPage {
   @Builder
   line(label: string, value: () => string, run: () => void, clear: boolean = false) {
     HuiSettingRow({ title: label, clickable: true, onAction: run }) {
-      Text(value()).fontSize($r('app.float.hui_font_size_section')).fontColor($r('app.color.secondary'))
+      Text(value()).constraintSize({ maxWidth: PREFERENCE_VALUE_MAX }).textAlign(TextAlign.End)
+        .fontSize($r('app.float.hui_font_size_section')).fontColor($r('app.color.secondary'))
       SymbolGlyph(clear ? $r('sys.symbol.trash') : $r('sys.symbol.chevron_right'))
         .fontSize(clear ? $r('app.float.hui_icon_size_small') : $r('app.float.hui_icon_14')).fontColor([$r('app.color.secondary')]).margin({ left: $r('app.float.hui_space_s') })
     }
@@ -239,7 +239,7 @@ export struct SettingsPage {
         Scroll(this.list) {
           Column({ space: $r('app.float.hui_space_dense') }) {
             HuiSection({ title: '外观', compact: true })
-            HuiCard({ theme: this.ui }) {
+            HuiCard({ theme: this.ui, surface: $r('app.color.surface') }) {
               this.preference('外观模式')
               this.preference('主题色')
               HuiSettingRow({ title: '上滑时隐藏顶部导航栏' }) {
@@ -252,7 +252,7 @@ export struct SettingsPage {
               }
             }
             HuiSection({ title: this.uid ? '播放偏好 · UID ' + this.uid : '播放偏好 · 游客', compact: true })
-            HuiCard({ theme: this.ui }) {
+            HuiCard({ theme: this.ui, surface: $r('app.color.surface') }) {
               this.preference(QUALITY)
               this.preference(CODEC)
               this.note('所选画质不可用或编码不受支持时自动切换。')
@@ -266,14 +266,14 @@ export struct SettingsPage {
               this.note('下次播放生效。仅支持跳过已标记的片头片尾。')
             }
             HuiSection({ title: '弹幕与字幕', compact: true })
-            HuiCard({ theme: this.ui }) {
+            HuiCard({ theme: this.ui, surface: $r('app.color.surface') }) {
               this.flag('默认显示弹幕', 'showDm', true)
               this.line('弹幕设置', () => '样式与屏蔽', () => { this.panel = '弹幕设置'; })
               this.flag('自动开启在线字幕', 'showSub', false)
               this.line('字幕样式', () => '预览与调整', () => { this.panel = '字幕样式'; })
             }
             HuiSection({ title: '历史记录与隐私', compact: true })
-            HuiCard({ theme: this.ui }) {
+            HuiCard({ theme: this.ui, surface: $r('app.color.surface') }) {
               this.flag('保存本机观看历史', 'watchLog', true)
               this.flag('保存搜索历史', 'searchLog', true)
               this.flag('联网搜索建议', 'suggest', true)
@@ -282,7 +282,7 @@ export struct SettingsPage {
               this.line('清空本机观看历史', () => this.watchCount + ' 条', () => this.clear(true), true)
               this.line('清空搜索历史', () => this.termsCount + ' 条', () => this.clear(false), true)
             }
-            HuiCard({ theme: this.ui }) {
+            HuiCard({ theme: this.ui, surface: $r('app.color.surface') }) {
               this.line(ABOUT, () => 'Lili', () => { this.panel = ABOUT; })
             }
           }.padding({ top: this.topInset, bottom: this.clearance }).width('100%').constraintSize({ maxWidth: 720 })

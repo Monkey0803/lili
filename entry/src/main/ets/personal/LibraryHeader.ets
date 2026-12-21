@@ -20,11 +20,9 @@ export struct LibraryHeader {
           MenuLabel({ label: this.controls.groupLabel() })
             .bindMenu(HuiMenu(this.controls.groupOptions().inWindow(this.getUIContext()), this.ui))
         }.layoutWeight(1)
-      } else if (this.folderName) {
-        Text(this.folderName).fontSize($r('app.float.hui_font_size_title')).fontWeight(FontWeight.Medium)
-          .fontColor($r('app.color.ink')).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).layoutWeight(1)
       } else {
-        Blank()
+        Text(this.folderName || this.section).fontSize($r('app.float.hui_font_size_title')).fontWeight(FontWeight.Medium)
+          .fontColor($r('app.color.ink')).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).layoutWeight(1)
       }
       if (this.controls.removing) {
         LoadingProgress().width($r('app.float.hui_size_32')).height($r('app.float.hui_size_32'))

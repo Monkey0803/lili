@@ -675,10 +675,11 @@ export struct WatchPage {
       this.panel === '取消关注') && this.social.writing;
   }
 
-  private panelHeight(): number {
+  private panelHeight(): Length {
     switch (this.panel) {
       case '画质': return Math.min(560, 190 + this.player.choices.length * 50);
       case '发弹幕': return 318;
+      case '发表评论': return '72%';
       case '字幕与画面': return 510;
       case '弹幕设置': return 480;
       case '登录':

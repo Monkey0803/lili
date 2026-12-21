@@ -1,7 +1,7 @@
 import { SHORT_SCROLL } from '../ui/ScrollNavigation';
-import { MenuLabel, choiceMenu } from '../ui/Menu';
+import { MenuLabel, choiceMenu, PREFERENCE_VALUE_MAX } from '../ui/Menu';
 import { huiExtent, HuiMenu, HuiSettingRow, MenuSpec } from 'harmony_ui';
-import { HuiButton, AppButtonVariant, HuiSheetHeader, HuiTheme, HuiSlider, HuiChoiceChip } from 'harmony_ui';
+import { HuiButton, AppButtonVariant, HuiSheetHeader, HuiTheme, HuiSlider, HuiSliderRow, HuiChoiceChip } from 'harmony_ui';
 import { ColorChoice, IconAction, RetryAction } from '../ui/Appearance';
 import { fileIo, picker } from '@kit.CoreFileKit';
 import { Captions, CaptionStyle, parseLocal, RATIOS, TINTS, Track } from './Captions';
@@ -97,7 +97,7 @@ export struct CaptionSheet {
   preference(title: string, label: () => string, menu: () => MenuSpec) {
     Row() {
       HuiSettingRow({ title: title }) {
-        MenuLabel({ label: label(), fill: true }).width('65%')
+        MenuLabel({ label: label() }).constraintSize({ maxWidth: PREFERENCE_VALUE_MAX })
       }
     }.width('100%').accessibilityGroup(true).accessibilityRole(AccessibilityRoleType.BUTTON)
       .bindMenu(this.options(menu), { placement: Placement.BottomRight })
@@ -105,13 +105,8 @@ export struct CaptionSheet {
 
   @Builder
   adjust(name: string, value: () => number, max: number, min: number, unit: string, change: (n: number) => void) {
-    Row() {
-      Text(name).width($r('app.float.hui_size_64')).fontColor($r('app.color.ink')).fontSize($r('app.float.hui_font_size_section'))
-      HuiSlider({ theme: this.ui, value: value(), min: min, max: max, step: min ? 1 : 5,
-        config: { selectedColor: this.ui.accent, immersive: this.ui.immersive },
-        onChange: (n: number) => { change(Math.round(n)); this.apply(); } }).layoutWeight(1)
-      Text(value() + unit).width($r('app.float.hui_control_small')).textAlign(TextAlign.End).fontColor(this.ui.accent).fontSize($r('app.float.hui_font_size_caption'))
-    }.height($r('app.float.hui_size_34')).width('100%')
+    HuiSliderRow({ theme: this.ui, label: name, value: value(), min: min, max: max, step: min ? 1 : 5, unit: unit,
+      onChange: (n: number) => { change(Math.round(n)); this.apply(); } })
   }
 
   build() {
@@ -166,7 +161,7 @@ export struct CaptionSheet {
               }
             }
             Row({ space: $r('app.float.hui_space_xs') }) {
-              Text('时间偏移').fontColor($r('app.color.ink')).fontSize($r('app.float.hui_font_size_section'))
+              Text('时间偏移').flexShrink(1).fontColor($r('app.color.ink')).fontSize($r('app.float.hui_font_size_section'))
               Blank()
               IconAction({ glass: false, label: '字幕提前 0.1 秒', symbol: $r('sys.symbol.minus'),
                 disabled: this.captions.offset <= -10000, run: () => { this.captions.offset = Math.max(-10000, this.captions.offset - 100); } })

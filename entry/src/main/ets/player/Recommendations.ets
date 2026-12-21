@@ -1,5 +1,5 @@
 import { SHORT_SCROLL } from '../ui/ScrollNavigation';
-import { huiExtent } from 'harmony_ui';
+import { HuiEmptyState, HuiMediaBadge, huiExtent } from 'harmony_ui';
 import { RetryAction } from '../ui/Appearance';
 import { HuiTheme } from 'harmony_ui';
 import { count, VideoInfo } from '../data/Bili';
@@ -31,15 +31,16 @@ export struct Recommendations {
           RetryAction({ message: this.data.error, label: '重新加载推荐', run: () => this.data.load(this.bvid) })
         }
       } else if (this.data.loaded && !this.data.rows.length) {
-        ListItem() { Text('暂无相关推荐').height($r('app.float.hui_size_64')).fontColor($r('app.color.secondary')) }
+        ListItem() { HuiEmptyState({ message: '暂无相关推荐', inlineHint: true }).width('100%') }
       } else {
         ForEach(this.data.rows, (v: VideoInfo) => {
           ListItem() {
             Row({ space: $r('app.float.hui_space_m') }) {
               Stack({ alignContent: Alignment.BottomEnd }) {
                 Image(v.pic + '@320w_180h_1c.webp').width('100%').height('100%').objectFit(ImageFit.Cover)
-                Text(v.duration).fontColor(Color.White).fontSize($r('app.float.hui_font_size_metadata')).backgroundColor($r('app.color.hui_overlay_duration'))
-                  .padding($r('app.float.hui_space_xs')).margin($r('app.float.hui_space_xs')).borderRadius($r('app.float.hui_radius_badge'))
+                if (v.duration) {
+                  HuiMediaBadge({ label: v.duration })
+                }
               }.width('39%').constraintSize({ maxWidth: 190 }).aspectRatio(16 / 9).borderRadius($r('app.float.hui_radius_thumbnail')).clip(true).backgroundColor($r('app.color.subtle'))
               Column({ space: $r('app.float.hui_space_s') }) {
                 Text(v.title).fontSize($r('app.float.hui_font_size_compact')).fontColor($r('app.color.ink')).fontWeight(FontWeight.Medium)

@@ -1,3 +1,4 @@
+import { VideoTile } from '../ui/VideoTile';
 import { huiMediaColumns, huiIsUserScroll, HuiTheme } from 'harmony_ui';
 import { ListPositions } from '../ui/ListPositions';
 import { SHORT_SCROLL } from '../ui/ScrollNavigation';
@@ -37,27 +38,6 @@ export struct CreatorUploads {
     }
   }
 
-  @Builder
-  tile(item: Post) {
-    Column({ space: $r('app.float.hui_space_s') }) {
-      Stack({ alignContent: Alignment.BottomEnd }) {
-        Image(item.cover).width('100%').aspectRatio(16 / 9).objectFit(ImageFit.Cover)
-          .backgroundColor($r('app.color.subtle')).borderRadius($r('app.float.hui_radius_media'))
-        if (item.duration) {
-          Text(item.duration).fontSize($r('app.float.hui_font_size_metadata')).fontColor(Color.White)
-            .backgroundColor($r('app.color.hui_overlay_duration')).borderRadius($r('app.float.hui_radius_badge'))
-            .padding({ left: $r('app.float.hui_space_xs'), right: $r('app.float.hui_space_xs'),
-              top: $r('app.float.hui_space_xxs'), bottom: $r('app.float.hui_space_xxs') })
-            .margin($r('app.float.hui_space_compact'))
-        }
-      }.width('100%')
-      Text(item.title).width('100%').fontSize($r('app.float.hui_font_size_compact')).fontWeight(FontWeight.Medium)
-        .lineHeight($r('app.float.hui_line_height_dense')).height($r('app.float.hui_line_pair_dense'))
-        .textAlign(TextAlign.Start).align(Alignment.TopStart)
-        .fontColor($r('app.color.ink')).maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
-    }.width('100%').onClick(() => this.play(item))
-  }
-
   build() {
     Column() {
       if (this.list.partial) {
@@ -66,7 +46,10 @@ export struct CreatorUploads {
       }
       Grid(this.scroller) {
         ForEach(this.list.rows, (v: Post) => {
-          GridItem() { this.tile(v) }
+          GridItem() {
+            VideoTile({ cover: v.cover, title: v.title, duration: v.duration })
+              .onClick(() => this.play(v))
+          }
         }, (v: Post) => v.id)
         GridItem() {
           TimelineFooter({ list: this.list, retry: this.more,

@@ -1,0 +1,119 @@
+// API 26 uitest dumps from the offline fixture, or a signed-in device with --rotation.
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+const dir = process.argv[2];
+assert.ok(dir, 'usage: node tests/visual/verify.mjs <layout-directory>');
+
+const layout = page => layoutFrom(dir, page);
+function layoutFrom(directory, page) {
+  const nodes = [];
+  function visit({ attributes, children }) {
+    const [left, top, right, bottom] = attributes.bounds.match(/-?\d+/g).map(Number);
+    if (right > left && bottom > top) {
+      nodes.push({ ...attributes, left, top, right, bottom, width: right - left, height: bottom - top });
+    }
+    children?.forEach(visit);
+  }
+  visit(JSON.parse(readFileSync(join(directory, page + '.json'), 'utf8')));
+  return nodes;
+}
+
+// Capture each root at the start of its list, before and after fullscreen from history.
+if (process.argv[3] === '--rotation') {
+  function firstRow(page, type) {
+    const nodes = layout(page);
+    const bar = nodes.find(n => n.type === 'HdsTitleBar');
+    const row = nodes.find(n => n.type === type && n.bottom > bar?.bottom);
+    assert.ok(bar && row, page + ': expected a title bar and populated list');
+    assert.ok(row.top >= bar.bottom, page + ': first row overlaps title by ' + (bar.bottom - row.top) + ' px');
+    return row.top;
+  }
+  for (const tab of ['Home', 'Series', 'Dynamic']) {
+    const type = tab === 'Dynamic' ? 'ListItem' : 'GridItem';
+    const before = firstRow('pre' + tab, type);
+    const after = firstRow('post' + tab, type);
+    assert.ok(Math.abs(before - after) <= 1, tab + ': first row moved after rotation');
+  }
+  console.log('PASS first rows after fullscreen from history');
+  process.exit(0);
+}
+
+function label(nodes, text) {
+  const result = nodes.find(node => node.text === text);
+  assert.ok(result, 'Missing visible label: ' + text);
+  return result;
+}
+
+function tile(page, title) {
+  const nodes = layout(page);
+  const heading = label(nodes, title);
+  const badge = label(nodes, '01:40');
+  const cover = nodes.find(n => n.type === 'Image' && n.left <= badge.left && n.right >= badge.right &&
+    n.top <= badge.top && n.bottom >= badge.bottom);
+  assert.ok(cover, page + ': duration must be inside the image');
+  assert.ok(Math.abs(cover.height - cover.width * 9 / 16) <= 1, page + ': expected 16:9');
+  assert.equal(heading.left, cover.left);
+  assert.equal(heading.width, cover.width);
+  assert.ok(heading.top > cover.bottom);
+  return [heading.height, heading.top - cover.bottom, cover.right - badge.right,
+    cover.bottom - badge.bottom, badge.width, badge.height];
+}
+
+const home = tile('home', '互动测试 · 离线模拟视频');
+const uploads = tile('uploads', '模拟 UP 主的视频投稿');
+assert.ok(home.every((value, i) => Math.abs(value - uploads[i]) <= 1), 'Tile geometry diverged');
+for (const [page, title] of Object.entries({
+  history: '观看历史', later: '稍后再看', folders: '我的收藏', folder: '默认收藏夹'
+})) {
+  const nodes = layout(page);
+  const header = nodes.find(n => n.type === 'HdsTitleBar');
+  const text = label(nodes, title);
+  assert.ok(header && text.top >= header.top && text.bottom <= header.bottom, page + ': missing toolbar title');
+}
+
+function sliders(page, count) {
+  const nodes = layout(page);
+  const heading = label(nodes, page === 'captions' ? '字幕样式' : '弹幕显示');
+  const rows = nodes.filter(n => n.type === 'Slider' && n.top > heading.bottom);
+  assert.equal(rows.length, count, page);
+  for (const [i, row] of rows.entries()) {
+    assert.ok(row.width > 0 && row.left === rows[0].left);
+    if (i) assert.ok(row.top > rows[i - 1].bottom, page + ': overlapping sliders');
+  }
+  return rows[0].left;
+}
+assert.equal(sliders('captions', 3), sliders('danmaku', 4));
+console.log('PASS media tiles, library headers and player slider rows');
+
+function keyboard(directory) {
+  const nodes = layoutFrom(directory, 'keyboard');
+  const viewport = nodes.find(n => n.id?.startsWith('keyboardPanel'));
+  const editor = nodes.find(n => n.type === 'TextArea' && n.focused === 'true');
+  const counter = label(nodes, '0/1000');
+  assert.ok(viewport && editor, 'Expected focused editor and visible keyboard');
+  assert.ok(editor.bottom <= counter.top && counter.bottom <= viewport.bottom, 'Comment toolbar obscured');
+}
+keyboard(dir);
+const failed = layout('failed');
+assert.equal(label(failed, 'SheetQA').type, 'TextArea');
+label(failed, '模拟发送失败，请重试');
+const sent = layout('sent');
+assert.equal(label(sent, 'SheetQA').type, 'Text');
+assert.ok(!sent.some(n => n.type === 'TextArea'));
+console.log('PASS keyboard avoidance, retained draft and offline retry');
+
+if (process.argv[3]) {
+  const large = process.argv[3];
+  keyboard(large);
+  const grid = layoutFrom(large, 'uploads');
+  const title = label(grid, '互动测试 · 离线模拟视频很长的标题需要正确显示两行并在末尾省略');
+  const first = label(layoutFrom(large, 'home'), title.text);
+  assert.ok(first.height > home[0] && first.height === title.height && first.width === title.width);
+  assert.ok(!grid.some(n => n.text === '01:40'), 'Missing duration must not reuse another tile’s badge');
+  const tab = label(grid, '视频投稿');
+  const adjacent = label(grid, '动态');
+  assert.ok(tab.right <= adjacent.left && tab.width > 2 * tab.height, 'Insufficient tab width at 1.75x');
+  console.log('PASS large type, no-duration upload and creator tab layout');
+}

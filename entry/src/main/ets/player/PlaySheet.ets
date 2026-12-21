@@ -1,7 +1,7 @@
 import { SHORT_SCROLL } from '../ui/ScrollNavigation';
 import { HuiSheetHeader, HuiTheme, HuiButton, HuiMenu, HuiSettingRow, MenuSpec } from 'harmony_ui';
 import { SwitchControl } from '../ui/Appearance';
-import { choiceMenu, MenuLabel } from '../ui/Menu';
+import { choiceMenu, MenuLabel, PREFERENCE_VALUE_MAX } from '../ui/Menu';
 import { MODES, playbackModes, PlayPlan, TIMER_LABELS, TIMER_VALUES } from './PlayPlan';
 import { timeLabel } from '../data/Bili';
 
@@ -35,7 +35,7 @@ export struct PlaySheet {
     Row() {
       HuiSettingRow({ title: timer ? '定时关闭' : '播放模式' }) {
         MenuLabel({ label: timer ? (this.plan.remaining ? '剩余 ' + timeLabel(this.plan.remaining) :
-          this.plan.endAfter ? '播完本集' : '关闭') : MODES[this.plan.mode] })
+          this.plan.endAfter ? '播完本集' : '关闭') : MODES[this.plan.mode] }).constraintSize({ maxWidth: PREFERENCE_VALUE_MAX })
       }
     }.width('100%').accessibilityGroup(true).accessibilityRole(AccessibilityRoleType.BUTTON)
       .bindMenu(this.options(timer), { placement: Placement.BottomRight })
@@ -51,7 +51,7 @@ export struct PlaySheet {
             HuiButton({ theme: this.ui, showIcon: true, icon: $r('sys.symbol.smal_window_playback'), label: '画中画',
               compact: true, onTap: () => { this.panel = ''; this.pip(); } })
             Blank()
-            Text('后台播放').fontSize($r('app.float.hui_font_size_compact')).fontColor($r('app.color.ink')).margin({ right: $r('app.float.hui_space_dense') })
+            Text('后台播放').flexShrink(1).fontSize($r('app.float.hui_font_size_compact')).fontColor($r('app.color.ink')).margin({ right: $r('app.float.hui_space_dense') })
             SwitchControl({ label: '后台播放', checked: this.backgroundPlay,
               change: (value: boolean) => { this.backgroundPlay = value; } })
           }.width('100%')

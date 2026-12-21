@@ -1,5 +1,5 @@
 import { SHORT_SCROLL } from '../ui/ScrollNavigation';
-import { HuiButton, HuiTheme, HuiSheetHeader, HuiChoiceChip } from 'harmony_ui';
+import { HuiEmptyState, HuiButton, HuiTheme, HuiSheetHeader, HuiChoiceChip } from 'harmony_ui';
 import { IconAction, RetryAction } from '../ui/Appearance';
 import { Community } from './Community';
 import { CommentEditor, encodePhoto } from './CommentMedia';
@@ -80,7 +80,7 @@ export struct ActionSheet {
             } else if (this.model.folderError) {
               RetryAction({ message: this.model.folderError, label: '重试加载收藏夹', run: () => this.model.openFolders() })
             } else if (!this.model.folders.length) {
-              Text('暂无收藏夹，请先在哔哩哔哩创建').fontColor($r('app.color.ink')).fontSize($r('app.float.hui_font_size_section'))
+              HuiEmptyState({ message: '暂无收藏夹，请先在哔哩哔哩创建', inlineHint: true })
             } else {
               List() {
                 ForEach(this.model.folders, (folder: Folder) => {

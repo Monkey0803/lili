@@ -30,11 +30,7 @@
     },
     {
       "name": "creator_tab_width",
-      "value": "96"
-    },
-    {
-      "name": "creator_tab_height",
-      "value": "46"
+      "value": "96fp"
     }
   ]
 }
