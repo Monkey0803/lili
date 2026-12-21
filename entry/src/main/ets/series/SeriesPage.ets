@@ -1,3 +1,4 @@
+import { SHORT_SCROLL } from '../ui/ScrollNavigation';
 import { huiExtent } from '@yostar/harmony-ui';
 import { FollowButton } from './FollowButton';
 import { RetryAction } from '../ui/Appearance';
@@ -157,6 +158,7 @@ export struct SeriesPage {
                   }, (p: Poster) => p.season_id + ':' + p.new_ep?.id)
                 }
               }.width('100%').align(Alignment.Start).scrollable(ScrollDirection.Horizontal).scrollBar(BarState.Off)
+                .edgeEffect(EdgeEffect.Spring, SHORT_SCROLL)
             }
             if (this.updates.error) {
               RetryAction({ message: this.updates.error, label: '重新检查更新', run: () => this.updates.check(true) })
@@ -190,7 +192,7 @@ export struct SeriesPage {
       }
     }.columnsTemplate('1fr 1fr 1fr').columnsGap($r('app.float.hui_space_dense')).rowsGap($r('app.float.hui_space_l')).layoutWeight(1)
       .width('100%').scrollBar(BarState.Off)
-      .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
+      .edgeEffect(EdgeEffect.Spring, SHORT_SCROLL)
       .contentStartOffset(this.topInset)
       .contentEndOffset(this.clearance)
       .onDidScroll((delta: number, state: ScrollState) => {
@@ -245,6 +247,8 @@ export struct SeriesPage {
         }
       }, (p: Part) => String(p.epId) + this.progress(p))
     }.layoutWeight(1).width('100%').contentStartOffset(this.topInset)
+      .edgeEffect(EdgeEffect.Spring, SHORT_SCROLL)
+      .contentEndOffset(this.clearance)
   }
 
   build() {

@@ -1,11 +1,19 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { stripTypeScriptTypes } from 'node:module';
 import { runInNewContext } from 'node:vm';
 
 const read = name => readFileSync(new URL('../../entry/src/main/ets/' + name + '.ets', import.meta.url), 'utf8');
-const { ScrollNavigation, hiddenBars } = runInNewContext(stripTypeScriptTypes(
-  read('ui/ScrollNavigation').replace(/^export /gm, '')) + '\n({ ScrollNavigation, hiddenBars })');
+const { ScrollNavigation, hiddenBars, SHORT_SCROLL } = runInNewContext(stripTypeScriptTypes(
+  read('ui/ScrollNavigation').replace(/^export /gm, '')) + '\n({ ScrollNavigation, hiddenBars, SHORT_SCROLL })');
+assert.equal(SHORT_SCROLL.alwaysEnabled, true);
+const ets = new URL('../../entry/src/main/ets/', import.meta.url);
+for (const path of readdirSync(ets, { recursive: true }).filter(path => path.endsWith('.ets'))) {
+  const code = readFileSync(new URL(path, ets), 'utf8');
+  const containers = code.match(/^\s*(?:List|Scroll|Grid)\(/gm) ?? [];
+  const springs = code.match(/\.edgeEffect\(EdgeEffect\.Spring, SHORT_SCROLL\)/g) ?? [];
+  assert.equal(springs.length, containers.length, path + ' short-content spring coverage');
+}
 const motion = new ScrollNavigation();
 assert.equal(motion.move(45, 45), false);
 assert.equal(motion.move(15, 60), true);
@@ -271,7 +279,7 @@ assert.deepEqual(snapshots.at(-1), { top: 0, bottom: 0, left: 0, right: 0, full:
 binding.detach();
 assert.equal(listeners.size, 0);
 const Layout = runInNewContext(stripTypeScriptTypes('class Layout {\n' +
-  ['titleInset', 'rootGridInset', 'tabClearance', 'destinationInset'].map(method).join('\n') + '\n}\nLayout'),
+  ['titleInset', 'rootGridInset', 'tabClearance', 'destinationInset', 'destinationPadding'].map(method).join('\n') + '\n}\nLayout'),
   { huiClearance, TITLE_HEIGHT: 56 });
 const layout = Object.assign(new Layout(), { edges: snapshots[0], tabHeight: 48 });
 assert.equal(layout.tabClearance(), 73);
@@ -285,6 +293,14 @@ assert.equal(layout.rootGridInset(), 106);
 assert.equal(layout.destinationInset('settings', {}), 0);
 assert.equal(layout.destinationInset('wall', { timeline: { uid: '42' } }), 96);
 assert.equal(layout.destinationInset('wall', { timeline: { uid: '' } }), 0);
+for (const route of ['search', 'season', 'wall', 'accounts', 'sms', 'library', 'settings', 'inbox', 'player']) {
+  assert.equal(layout.destinationPadding(route, {}).bottom, 25, route);
+}
+layout.fullscreen = true;
+assert.deepEqual({ ...layout.destinationPadding('player', {}) }, {});
+layout.fullscreen = false;
+layout.edges = snapshots.at(-1);
+assert.equal(layout.destinationPadding('inbox', {}).bottom, 0);
 const caption = read('player/WatchPage').match(/^  private captionPadding\(\): Padding \{[\s\S]*?^  \}/m)[0];
 const Caption = runInNewContext(stripTypeScriptTypes('class Caption {\n' + caption + '\n}\nCaption'));
 const overlay = Object.assign(new Caption(), { insets: snapshots[2], heightVp: 400, look: { bottom: 4 },

@@ -1,3 +1,4 @@
+import { SHORT_SCROLL } from '../ui/ScrollNavigation';
 import { huiExtent } from '@yostar/harmony-ui';
 import { HuiButton, AppButtonVariant, HuiSheetHeader, HuiTheme, HuiSlider, HuiChoiceChip } from '@yostar/harmony-ui';
 import { ColorChoice, IconAction, RetryAction } from '../ui/Appearance';
@@ -84,6 +85,7 @@ export struct CaptionSheet {
           }, (t: Track) => t.id)
         }
       }.layoutWeight(1).scrollable(ScrollDirection.Horizontal).scrollBar(BarState.Off).align(Alignment.Start)
+        .edgeEffect(EdgeEffect.Spring, SHORT_SCROLL)
     }.width('100%')
   }
 
@@ -203,6 +205,7 @@ export struct CaptionSheet {
           }
         }.width('100%').alignItems(HorizontalAlign.Start).padding({ bottom: $r('app.float.hui_space_m') })
       }.layoutWeight(1).align(Alignment.Top)
+        .edgeEffect(EdgeEffect.Spring, SHORT_SCROLL)
     }.width('100%').height('100%').padding({ left: $r('app.float.hui_space_l'), right: $r('app.float.hui_space_l') })
   }
 }

@@ -1,3 +1,4 @@
+import { SHORT_SCROLL } from '../ui/ScrollNavigation';
 import { HuiMenu, MenuSpec, MenuItemSpec, HuiButton, AppButtonVariant, HuiTheme, huiConfirmDialog } from '@yostar/harmony-ui';
 import { MoreMenuIcon } from '../ui/Menu';
 import { IconAction } from '../ui/Appearance';
@@ -107,7 +108,7 @@ export struct AccountPage {
         Text('切换到游客会保留账号。移除后需重新登录。')
           .fontSize($r('app.float.hui_font_size_caption')).lineHeight($r('app.float.hui_line_height_section')).fontColor($r('app.color.secondary')).width('100%')
       }
-    }.width('100%').enabled(!this.accounts.busy).padding({ top: $r('app.float.hui_space_m'), bottom: $r('app.float.hui_space_xxl') })
+    }.width('100%').enabled(!this.accounts.busy).padding({ top: $r('app.float.hui_space_m') })
   }
 
   build() {
@@ -115,8 +116,9 @@ export struct AccountPage {
       Column() {
         if (this.accounts.scanning) { this.scanner() }
         else { this.accountList() }
-      }.width('100%').padding({ top: this.topInset })
+      }.width('100%').padding({ top: this.topInset, bottom: $r('app.float.hui_space_l') })
     }.padding({ left: $r('app.float.hui_space_l'), right: $r('app.float.hui_space_l') }).width('100%').height('100%')
+      .edgeEffect(EdgeEffect.Spring, SHORT_SCROLL)
       .align(Alignment.Top).scrollBar(BarState.Off)
   }
 }

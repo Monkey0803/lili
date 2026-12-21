@@ -1,3 +1,4 @@
+import { SHORT_SCROLL } from '../ui/ScrollNavigation';
 import { IconAction } from '../ui/Appearance';
 import { HuiTheme, HuiTextArea } from '@yostar/harmony-ui';
 import { fileIo, picker } from '@kit.CoreFileKit';
@@ -108,6 +109,7 @@ export struct CommentEditor {
             })
           }
         }.scrollable(ScrollDirection.Horizontal).scrollBar(BarState.Off).width('100%')
+          .edgeEffect(EdgeEffect.Spring, SHORT_SCROLL)
       }
     }.width('100%')
   }

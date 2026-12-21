@@ -1,3 +1,5 @@
+export const SHORT_SCROLL: EdgeEffectOptions = { alwaysEnabled: true };
+
 // Accumulate intentional movement in one direction. Bounce and layout changes must not toggle chrome.
 export class ScrollNavigation {
   private distance: number = 0;

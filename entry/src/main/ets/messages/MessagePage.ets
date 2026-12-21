@@ -1,3 +1,4 @@
+import { SHORT_SCROLL } from '../ui/ScrollNavigation';
 import { huiExtent } from '@yostar/harmony-ui';
 import { HuiTheme, HuiButton, HuiTextInput, HuiEmptyState, HuiCard, HuiSettingRow } from '@yostar/harmony-ui';
 import { IconAction, RetryAction } from '../ui/Appearance';
@@ -169,6 +170,8 @@ export struct MessagePage {
           }, (v: Message) => v.key)
           if (!this.model.peer) { ListItem() { this.footer() } }
         }.layoutWeight(1).width('100%').contentStartOffset(this.topInset)
+          .edgeEffect(EdgeEffect.Spring, SHORT_SCROLL)
+          .contentEndOffset(this.model.peer ? 0 : huiExtent(this.getUIContext(), $r('app.float.hui_space_l')))
         if (this.model.peer) {
           if (this.model.sentError) { Text(this.model.sentError).fontSize($r('app.float.hui_font_size_caption')).fontColor(this.ui.accent) }
           Row({ space: $r('app.float.hui_space_dense') }) {

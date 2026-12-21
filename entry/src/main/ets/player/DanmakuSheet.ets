@@ -1,3 +1,4 @@
+import { SHORT_SCROLL } from '../ui/ScrollNavigation';
 import { HuiSheetHeader, HuiTheme, HuiSlider, HuiButton, HuiChoiceChip, HuiTextInput } from '@yostar/harmony-ui';
 import { ColorChoice, IconAction, SwitchControl } from '../ui/Appearance';
 import { COLORS, Composer, DanmakuStyle } from './Danmaku';
@@ -132,6 +133,7 @@ export struct DanmakuSheet {
           else { this.settings() }
         }.width('100%').padding({ bottom: $r('app.float.hui_space_m') })
       }.layoutWeight(1).width('100%').align(Alignment.Top)
+        .edgeEffect(EdgeEffect.Spring, SHORT_SCROLL)
     }.width('100%').height('100%').padding({ left: $r('app.float.hui_space_l'), right: $r('app.float.hui_space_l') })
   }
 }

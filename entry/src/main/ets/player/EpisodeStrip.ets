@@ -1,3 +1,4 @@
+import { SHORT_SCROLL } from '../ui/ScrollNavigation';
 import { huiExtent } from '@yostar/harmony-ui';
 import { HuiTheme } from '@yostar/harmony-ui';
 import { Part } from '../data/Bili';
@@ -36,6 +37,7 @@ export struct EpisodeStrip {
           }
         }, (item: Part) => String(item.epId || item.cid))
       }.listDirection(Axis.Horizontal).height($r('app.float.hui_control_small')).width('100%').scrollBar(BarState.Off)
+        .edgeEffect(EdgeEffect.Spring, SHORT_SCROLL)
     }.width('100%')
   }
 }

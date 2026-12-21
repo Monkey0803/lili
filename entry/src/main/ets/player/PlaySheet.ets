@@ -1,3 +1,4 @@
+import { SHORT_SCROLL } from '../ui/ScrollNavigation';
 import { HuiSheetHeader, HuiTheme, HuiButton, HuiChoiceChip } from '@yostar/harmony-ui';
 import { SwitchControl } from '../ui/Appearance';
 import { MINUTES, MODES, PlayPlan } from './PlayPlan';
@@ -58,6 +59,7 @@ export struct PlaySheet {
           }.width('100%')
         }.width('100%').alignItems(HorizontalAlign.Start).padding({ bottom: $r('app.float.hui_space_m') })
       }.layoutWeight(1).align(Alignment.Top)
+        .edgeEffect(EdgeEffect.Spring, SHORT_SCROLL)
     }.width('100%').height('100%').padding({ left: $r('app.float.hui_space_l'), right: $r('app.float.hui_space_l') })
   }
 }

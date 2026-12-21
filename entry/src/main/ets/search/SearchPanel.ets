@@ -1,3 +1,4 @@
+import { SHORT_SCROLL } from '../ui/ScrollNavigation';
 import { SegmentButtonV2Items, SegmentButtonV2ItemOptions } from '@kit.ArkUI';
 import { HuiTheme, HuiSelect, AppSelectOption, huiConfirmDialog, HuiSegmentButton } from '@yostar/harmony-ui';
 import { IconAction, RetryAction } from '../ui/Appearance';
@@ -75,8 +76,9 @@ export struct SearchPanel {
             Divider().color($r('app.color.subtle'))
           })
         }
-      }.width('100%')
+      }.width('100%').padding({ bottom: $r('app.float.hui_space_l') })
     }.width('100%').height('100%').align(Alignment.Top).scrollBar(BarState.Off)
+      .edgeEffect(EdgeEffect.Spring, SHORT_SCROLL)
   }
 }
 
@@ -129,6 +131,7 @@ export struct SearchFilters {
             }
           }
         }.width('100%').scrollable(ScrollDirection.Horizontal).scrollBar(BarState.Off)
+          .edgeEffect(EdgeEffect.Spring, SHORT_SCROLL)
       }
     }.width('100%')
   }

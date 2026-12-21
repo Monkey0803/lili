@@ -1,3 +1,4 @@
+import { SHORT_SCROLL } from '../ui/ScrollNavigation';
 import { PlaybackControls } from './PlaybackControls';
 import { Updates } from '../series/Updates';
 import { FollowButton } from '../series/FollowButton';
@@ -656,6 +657,7 @@ export struct WatchPage {
           })
         }
       }.width('100%').layoutWeight(1)
+        .edgeEffect(EdgeEffect.Spring, SHORT_SCROLL)
     }.width('100%').height('100%').padding({ left: $r('app.float.hui_space_l'), right: $r('app.float.hui_space_l'), bottom: $r('app.float.hui_space_m') })
   }
 
@@ -720,6 +722,7 @@ export struct WatchPage {
         this.links()
       }.width('100%').alignItems(HorizontalAlign.Start).padding($r('app.float.hui_space_l'))
     }.layoutWeight(1).align(Alignment.Top)
+      .edgeEffect(EdgeEffect.Spring, SHORT_SCROLL)
   }
 
   @Builder

@@ -1,3 +1,4 @@
+import { SHORT_SCROLL } from '../ui/ScrollNavigation';
 import { HuiTheme, HuiChoiceChip } from '@yostar/harmony-ui';
 import { CountAction, IconAction, RetryAction } from '../ui/Appearance';
 import { count } from '../data/Bili';
@@ -131,6 +132,7 @@ export struct Discussion {
           }.justifyContent(FlexAlign.Center).width('100%')
         }
       }.width('100%').layoutWeight(1).scrollBar(BarState.Off)
+        .edgeEffect(EdgeEffect.Spring, SHORT_SCROLL)
       Row({ space: $r('app.float.hui_space_s') }) {
         SymbolGlyph($r('sys.symbol.square_and_pencil')).fontSize($r('app.float.hui_icon_size_small')).fontColor([$r('app.color.secondary')])
         Text('写评论…').fontSize($r('app.float.hui_font_size_section')).fontColor($r('app.color.secondary'))

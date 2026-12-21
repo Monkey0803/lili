@@ -1,3 +1,4 @@
+import { SHORT_SCROLL } from '../ui/ScrollNavigation';
 import { HuiAppearance } from '@yostar/harmony-ui';
 import { HuiTheme, HuiMenu, HuiSettingRow, HuiSheet, HuiSheetHeader, huiConfirmDialog, HuiSection, HuiCard } from '@yostar/harmony-ui';
 import { choiceMenu } from '../ui/Menu';
@@ -221,6 +222,7 @@ export struct SettingsPage {
           this.note('部分 Rust 代码参考 GiliGili · MIT License\nCopyright © 2026 wenmou\n许可全文见项目 rust/GiliGili-LICENSE。')
         }.width('100%')
       }.layoutWeight(1).align(Alignment.Top)
+        .edgeEffect(EdgeEffect.Spring, SHORT_SCROLL)
     }.width('100%').height('100%').padding({ left: $r('app.float.hui_space_xl'), right: $r('app.float.hui_space_xl'), bottom: $r('app.float.hui_space_l') })
   }
 
@@ -276,8 +278,9 @@ export struct SettingsPage {
             HuiCard({ theme: this.ui }) {
               this.line(ABOUT, () => 'Lili', () => { this.panel = ABOUT; })
             }
-          }.padding({ top: this.topInset, bottom: $r('app.float.hui_space_xxl') }).width('100%').constraintSize({ maxWidth: 720 })
+          }.padding({ top: this.topInset, bottom: $r('app.float.hui_space_l') }).width('100%').constraintSize({ maxWidth: 720 })
         }.layoutWeight(1).width('100%').scrollBar(BarState.Off)
+          .edgeEffect(EdgeEffect.Spring, SHORT_SCROLL)
       }.padding({ left: $r('app.float.hui_space_l'), right: $r('app.float.hui_space_l') }).width('100%').height('100%').backgroundColor($r('app.color.start'))
       HuiSheet({ theme: this.ui, inset: this.systemTop, keyboardMode: SheetKeyboardAvoidMode.TRANSLATE_AND_RESIZE,
         visible: !!this.panel, showClose: false,

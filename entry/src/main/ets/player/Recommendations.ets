@@ -1,3 +1,4 @@
+import { SHORT_SCROLL } from '../ui/ScrollNavigation';
 import { huiExtent } from '@yostar/harmony-ui';
 import { RetryAction } from '../ui/Appearance';
 import { HuiTheme } from '@yostar/harmony-ui';
@@ -49,6 +50,8 @@ export struct Recommendations {
           }
         }, (v: VideoInfo) => v.bvid)
       }
-    }.width('100%').height('100%').padding({ left: $r('app.float.hui_space_l'), right: $r('app.float.hui_space_l') }).contentEndOffset(16)
+    }.width('100%').height('100%').padding({ left: $r('app.float.hui_space_l'), right: $r('app.float.hui_space_l') })
+      .edgeEffect(EdgeEffect.Spring, SHORT_SCROLL)
+      .contentEndOffset(huiExtent(this.getUIContext(), $r('app.float.hui_space_l')))
   }
 }

@@ -1,3 +1,4 @@
+import { SHORT_SCROLL } from '../ui/ScrollNavigation';
 import { huiExtent } from '@yostar/harmony-ui';
 import { RetryAction } from '../ui/Appearance';
 import { NavigationPage } from '../ui/NavigationPage';
@@ -190,6 +191,7 @@ export struct DynamicPage {
             }.width('100%').justifyContent(FlexAlign.Center)
           }
         }.width('100%').layoutWeight(1).contentStartOffset(this.topInset).contentEndOffset(this.clearance)
+          .edgeEffect(EdgeEffect.Spring, SHORT_SCROLL)
         .onDidScroll((delta: number, state: ScrollState) => {
           if (state !== ScrollState.Idle) { this.scroll(delta, this.page.scroller.currentOffset()?.yOffset ?? 0); }
         })

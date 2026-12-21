@@ -5,7 +5,7 @@ import { HdsNavigation, HdsNavDestination as NavDestination, HdsNavigationTitleM
 import { FloatingTabs, titleOptions, TITLE_HEIGHT } from '../ui/NavigationStyle';
 import { NavigationPage } from '../ui/NavigationPage';
 import { SmsLogin } from '../account/SmsLogin';
-import { ScrollNavigation, hiddenBars } from '../ui/ScrollNavigation';
+import { ScrollNavigation, hiddenBars, SHORT_SCROLL } from '../ui/ScrollNavigation';
 import { HuiMenu, HuiSheet, HuiSheetHeader, HuiEdges, huiClearance, HuiButton, HuiTheme, HuiSearch,
   HuiMaterialCapability, HuiMaterial, HuiSurface, HuiChoiceChip, HuiEmptyState } from '@yostar/harmony-ui';
 import { IconAction, RetryAction, appearance } from '../ui/Appearance';
@@ -432,6 +432,7 @@ struct Index {
           }, (item: Channel) => String(item.id))
         }.padding({ top: $r('app.float.hui_space_compact'), bottom: $r('app.float.hui_space_l') })
       }.layoutWeight(1).align(Alignment.Top)
+        .edgeEffect(EdgeEffect.Spring, SHORT_SCROLL)
     }.width('100%').height('100%').padding({ left: $r('app.float.hui_space_l'), right: $r('app.float.hui_space_l') })
   }
 
@@ -494,6 +495,7 @@ struct Index {
         }
       })
     }.listDirection(Axis.Horizontal).scrollBar(BarState.Off).fadingEdge(true, { fadingEdgeLength: LengthMetrics.vp(16) })
+      .edgeEffect(EdgeEffect.Spring, SHORT_SCROLL)
       .height($r('app.float.hui_tap_target_size')).layoutWeight(1)
   }
 
@@ -528,9 +530,9 @@ struct Index {
         }
       }.columnsTemplate($$.model.filters.kind ? '1fr' : '1fr '.repeat(this.columns).trim()).rowsGap($r('app.float.hui_space_xl')).columnsGap($r('app.float.hui_space_m'))
         .width('100%').height('100%').cachedCount(2).scrollBar(BarState.Off)
-        .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
+        .edgeEffect(EdgeEffect.Spring, SHORT_SCROLL)
         .contentStartOffset($$.home ? this.rootGridInset() : 0)
-        .contentEndOffset($$.home ? this.tabClearance() : 12)
+        .contentEndOffset($$.home ? this.tabClearance() : huiExtent(this.getUIContext(), $r('app.float.hui_space_l')))
         .onDidScroll((delta: number, state: ScrollState) => {
           if ($$.home && state !== ScrollState.Idle) { this.scroll(0, delta, $$.controller.currentOffset()?.yOffset ?? 0); }
         })
@@ -556,7 +558,7 @@ struct Index {
         } })
       }
       RetryAction({ message: $$.model.error, run: () => $$.model.retry() })
-        .margin({ bottom: $$.home ? this.tabClearance() : 0 })
+        .margin({ bottom: $$.home ? this.tabClearance() : $r('app.float.hui_space_l') })
     } else if ($$.home && this.atEnd && !$$.model.more && $$.model.size > 0) {
       IconAction({ label: '回到顶部', symbol: $r('sys.symbol.arrow_up'), run: (): void => { $$.controller.scrollEdge(Edge.Top); } })
         .margin({ bottom: this.tabClearance() })
@@ -614,7 +616,7 @@ struct Index {
 
   @Builder
   wall(model: Timeline, root: boolean, page: NavigationPage) {
-    DynamicPage({ model: model, page: page, topInset: !model.uid ? this.titleInset() : 0, clearance: root ? this.tabClearance() : 0,
+    DynamicPage({ model: model, page: page, topInset: !model.uid ? this.titleInset() : 0, clearance: root ? this.tabClearance() : huiExtent(this.getUIContext(), $r('app.float.hui_space_l')),
       scroll: (delta: number, offset: number) => { if (root) { this.scroll(2, delta, offset); } },
       login: () => this.openLogin(), play: (id: string) => this.open(id),
       author: (uid: string, name: string) => this.timeline(uid, name),
@@ -628,7 +630,7 @@ struct Index {
       updates: this.updates, recent: this.recent, watching: this.playerId >= 0, seasonId: id,
       uid: this.accounts.current, choose: (value: number) => this.openSeries(value),
       revision: this.revision, invalidate: () => { this.revision++; },
-      navigation: page, topInset: id ? this.titleInset() : this.rootGridInset(), clearance: id ? 0 : this.tabClearance(),
+      navigation: page, topInset: id ? this.titleInset() : this.rootGridInset(), clearance: id ? huiExtent(this.getUIContext(), $r('app.float.hui_space_l')) : this.tabClearance(),
       scroll: (delta: number, offset: number) => this.scroll(1, delta, offset),
       login: () => this.openLogin(),
       play: (video: VideoInfo, cid: number) => this.play(video, cid, 0)
@@ -826,6 +828,11 @@ struct Index {
     this.destinationPage(name, param as NavigationPage)
   }
 
+  private destinationPadding(name: string, page: NavigationPage): Padding {
+    // The fullscreen player positions its own controls. Other routes share one system inset at any depth.
+    return this.fullscreen ? {} : { top: this.destinationInset(name, page), bottom: this.edges.bottom };
+  }
+
   private destinationInset(name: string, page: NavigationPage): number {
     if (name === 'settings' || name === 'accounts' || name === 'season' || name === 'inbox' ||
       (name === 'wall' && !page.timeline?.uid)) { return 0; }
@@ -870,7 +877,7 @@ struct Index {
               login: () => this.openLogin() })
           }
         }
-      }.width('100%').height('100%').padding(this.fullscreen ? {} : { top: this.destinationInset(name, page), bottom: this.edges.bottom })
+      }.width('100%').height('100%').padding(this.destinationPadding(name, page))
     }.titleBar(this.pageTitle(name, page)).titleMode(HdsNavDestinationTitleMode.MINI)
       .bindToScrollable([name === 'search' ? this.searchScroll : page.scroller])
       .hideTitleBar(this.fullscreen).backgroundColor($r('app.color.start'))
