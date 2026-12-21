@@ -17,6 +17,12 @@ export function requestApi(path: string, binary: boolean = false, cookie: string
   return request(API + path, binary, cookie);
 }
 
+// 排行榜响应较大，按原始字节一次解码，并区分临时网络错误与明确的 HTTP 拒绝。
+export function requestRanking(rid: number): Promise<http.HttpResponse> {
+  return request(API + 'web-interface/ranking/v2?rid=' + rid + '&type=all', true, session,
+    undefined, false, undefined, true);
+}
+
 export async function coverBytes(url: string): Promise<ArrayBuffer> {
   if (!/^https:\/\/[a-z0-9.-]+\.hdslb\.com\//i.test(url)) { throw new Error('封面不可用'); }
   return (await request(url + '@360w_360h_1c.webp', true, '')).result as ArrayBuffer;
@@ -52,7 +58,7 @@ export async function messageRequest(path: string, fields?: Record<string, strin
   return response.result as string;
 }
 
-async function request(url: string, binary: boolean, cookie: string, body?: string, messaging: boolean = false, parts?: http.MultiFormData[]): Promise<http.HttpResponse> {
+async function request(url: string, binary: boolean, cookie: string, body?: string, messaging: boolean = false, parts?: http.MultiFormData[], returnStatus: boolean = false): Promise<http.HttpResponse> {
   const client = http.createHttp();
   try {
     const headers: Record<string, string> = { 'User-Agent': AGENT, 'Referer': REFERER };
@@ -82,7 +88,7 @@ async function request(url: string, binary: boolean, cookie: string, body?: stri
       /^\s*\{\s*"code"\s*:\s*(-101|-111)\s*[,}]/.test(response.result as string))) {
       rejected?.();
     }
-    if (response.responseCode !== 200) { throw new Error('HTTP ' + response.responseCode); }
+    if (!returnStatus && response.responseCode !== 200) { throw new Error('HTTP ' + response.responseCode); }
     return response;
   } catch (_) {
     if (parts) { throw new Error('图片上传失败，请稍后再试'); }

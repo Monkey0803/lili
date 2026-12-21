@@ -1,3 +1,4 @@
+import { HuiAppearance } from '@yostar/harmony-ui';
 import { HuiTheme, HuiMenu, HuiSettingRow, HuiSheet, HuiSheetHeader, huiConfirmDialog, HuiSection, HuiCard } from '@yostar/harmony-ui';
 import { choiceMenu } from '../ui/Menu';
 import { SwitchControl, appearance } from '../ui/Appearance';
@@ -64,7 +65,25 @@ export struct SettingsPage {
   @State termsCount: number = 0;
   private timer: number = -1;
 
+  @State colorMode: string = 'system';
+  private savingMode: boolean = false;
+
+  private async changeMode(mode: string): Promise<void> {
+    const ui = this.getUIContext();
+    const host = ui.getHostContext();
+    if (!host || this.savingMode || mode === this.colorMode) { return; }
+    this.savingMode = true;
+    try {
+      await HuiAppearance.select(host, Recent.appearance(host), mode);
+      this.colorMode = mode;
+    } catch (_) {
+      ui.getPromptAction().showToast({ message: '外观模式未保存，请重试' });
+    } finally { this.savingMode = false; }
+  }
+
   aboutToAppear(): void {
+    const host = this.getUIContext().getHostContext();
+    if (host) { this.colorMode = HuiAppearance.read(Recent.appearance(host)); }
     this.codec = this.recent.option(this.uid, 'codec', [0, 1, 2, 3], 0);
     this.quality = this.recent.option(this.uid, 'quality', QUALITIES, 0);
     this.rate = this.recent.option(this.uid, 'rate', RATES, 1);
@@ -110,6 +129,7 @@ export struct SettingsPage {
   }
 
   private labels(kind: string): string[] {
+    if (kind === '外观模式') { return HuiAppearance.labels; }
     if (kind === '主题色') { return ['品牌粉', '鸿蒙蓝']; }
     if (kind === QUALITY) { return QUALITIES.map((q: number) => qualityLabel(q)); }
     if (kind === CODEC) { return CODECS; }
@@ -118,6 +138,7 @@ export struct SettingsPage {
   }
 
   private current(kind: string): number {
+    if (kind === '外观模式') { return HuiAppearance.modes.indexOf(this.colorMode); }
     if (kind === '主题色') { return this.blue ? 1 : 0; }
     if (kind === QUALITY) { return QUALITIES.indexOf(this.quality); }
     if (kind === CODEC) { return this.codec; }
@@ -126,6 +147,7 @@ export struct SettingsPage {
   }
 
   private select(kind: string, index: number): void {
+    if (kind === '外观模式') { this.changeMode(HuiAppearance.modes[index]); return; }
     if (kind === '主题色') { this.chooseTheme(index === 1); return; }
     if (kind === QUALITY) {
       this.quality = QUALITIES[index];
@@ -153,8 +175,8 @@ export struct SettingsPage {
   preference(kind: string) {
     Row() {
       HuiSettingRow({ title: kind }) {
-        Text(this.labels(kind)[this.current(kind)]).fontSize(14).fontColor($r('app.color.secondary'))
-        SymbolGlyph($r('sys.symbol.chevron_down')).fontSize(14).fontColor([$r('app.color.secondary')]).margin({ left: 8 })
+        Text(this.labels(kind)[this.current(kind)]).fontSize($r('app.float.hui_font_size_section')).fontColor($r('app.color.secondary'))
+        SymbolGlyph($r('sys.symbol.chevron_down')).fontSize($r('app.float.hui_icon_14')).fontColor([$r('app.color.secondary')]).margin({ left: $r('app.float.hui_space_s') })
       }
     }.width('100%').accessibilityGroup(true).accessibilityRole(AccessibilityRoleType.BUTTON)
       .bindMenu(this.options(kind), { placement: Placement.BottomRight })
@@ -163,9 +185,9 @@ export struct SettingsPage {
   @Builder
   line(label: string, value: () => string, run: () => void, clear: boolean = false) {
     HuiSettingRow({ title: label, clickable: true, onAction: run }) {
-      Text(value()).fontSize(14).fontColor($r('app.color.secondary'))
+      Text(value()).fontSize($r('app.float.hui_font_size_section')).fontColor($r('app.color.secondary'))
       SymbolGlyph(clear ? $r('sys.symbol.trash') : $r('sys.symbol.chevron_right'))
-        .fontSize(clear ? 18 : 14).fontColor([$r('app.color.secondary')]).margin({ left: 8 })
+        .fontSize(clear ? $r('app.float.hui_icon_size_small') : $r('app.float.hui_icon_14')).fontColor([$r('app.color.secondary')]).margin({ left: $r('app.float.hui_space_s') })
     }
   }
 
@@ -183,7 +205,7 @@ export struct SettingsPage {
 
   @Builder
   note(text: string) {
-    Text(text).fontSize(13).lineHeight(19).fontColor($r('app.color.secondary')).width('100%').padding({ left: 14, right: 14, bottom: 12 })
+    Text(text).fontSize($r('app.float.hui_font_size_caption')).lineHeight($r('app.float.hui_line_height_dense')).fontColor($r('app.color.secondary')).width('100%').padding({ left: $r('app.float.hui_space_m'), right: $r('app.float.hui_space_m'), bottom: $r('app.float.hui_space_m') })
   }
 
   @Builder
@@ -192,23 +214,24 @@ export struct SettingsPage {
       HuiSheetHeader({ theme: this.ui, title: this.panel, close: () => { this.panel = ''; } })
       Scroll() {
         Column() {
-          Text('Lili').fontSize(34).fontWeight(FontWeight.Bold).fontColor(this.ui.accent).margin({ top: 18 })
-          Text(this.version).fontColor($r('app.color.secondary')).fontSize(14).margin({ top: 6, bottom: 22 })
+          Text('Lili').fontSize($r('app.float.hui_font_size_large')).fontWeight(FontWeight.Bold).fontColor(this.ui.accent).margin({ top: $r('app.float.hui_space_l') })
+          Text(this.version).fontColor($r('app.color.secondary')).fontSize($r('app.float.hui_font_size_section')).margin({ top: $r('app.float.hui_space_compact'), bottom: $r('app.float.hui_space_xxl') })
           this.note('非官方视频客户端。内容与播放权限由平台提供。')
           this.note('项目地址  github.com/Monkey0803/lili')
           this.note('部分 Rust 代码参考 GiliGili · MIT License\nCopyright © 2026 wenmou\n许可全文见项目 rust/GiliGili-LICENSE。')
         }.width('100%')
       }.layoutWeight(1).align(Alignment.Top)
-    }.width('100%').height('100%').padding({ left: 20, right: 20, bottom: 16 })
+    }.width('100%').height('100%').padding({ left: $r('app.float.hui_space_xl'), right: $r('app.float.hui_space_xl'), bottom: $r('app.float.hui_space_l') })
   }
 
   build() {
     Stack() {
       Column() {
         Scroll(this.list) {
-          Column({ space: 10 }) {
+          Column({ space: $r('app.float.hui_space_dense') }) {
             HuiSection({ title: '外观', compact: true })
             HuiCard({ theme: this.ui }) {
+              this.preference('外观模式')
               this.preference('主题色')
               HuiSettingRow({ title: '上滑时隐藏顶部导航栏' }) {
                 SwitchControl({ label: '上滑时隐藏顶部导航栏', checked: this.autoTop,
@@ -253,9 +276,9 @@ export struct SettingsPage {
             HuiCard({ theme: this.ui }) {
               this.line(ABOUT, () => 'Lili', () => { this.panel = ABOUT; })
             }
-          }.padding({ top: this.topInset, bottom: 24 }).width('100%').constraintSize({ maxWidth: 720 })
+          }.padding({ top: this.topInset, bottom: $r('app.float.hui_space_xxl') }).width('100%').constraintSize({ maxWidth: 720 })
         }.layoutWeight(1).width('100%').scrollBar(BarState.Off)
-      }.padding({ left: 16, right: 16 }).width('100%').height('100%').backgroundColor($r('app.color.start'))
+      }.padding({ left: $r('app.float.hui_space_l'), right: $r('app.float.hui_space_l') }).width('100%').height('100%').backgroundColor($r('app.color.start'))
       HuiSheet({ theme: this.ui, inset: this.systemTop, keyboardMode: SheetKeyboardAvoidMode.TRANSLATE_AND_RESIZE,
         visible: !!this.panel, showClose: false,
         initialSize: this.panel === ABOUT ? 340 : 510, onDismiss: () => { this.panel = ''; } }) {

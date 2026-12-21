@@ -1,0 +1,32 @@
+{
+  "float": [
+    {
+      "name": "series_cover_width",
+      "value": "102vp"
+    },
+    {
+      "name": "series_cover_height",
+      "value": "138vp"
+    },
+    {
+      "name": "caption_preview_height",
+      "value": "110"
+    },
+    {
+      "name": "result_cover_width",
+      "value": "122vp"
+    },
+    {
+      "name": "preview_height",
+      "value": "170vp"
+    },
+    {
+      "name": "login_qr_size",
+      "value": "208vp"
+    },
+    {
+      "name": "login_qr_area",
+      "value": "248vp"
+    }
+  ]
+}

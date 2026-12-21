@@ -1,3 +1,4 @@
+import { huiExtent, huiMediaColumns } from '@yostar/harmony-ui';
 import { LengthMetrics } from '@kit.ArkUI';
 import { SafeArea, emptyEdges } from '../ui/SafeArea';
 import { HdsNavigation, HdsNavDestination as NavDestination, HdsNavigationTitleMode, HdsNavDestinationTitleMode, HdsNavigationTitleBarOptions, HdsTabs, HdsTabsController, HdsAnimationMode } from '@kit.UIDesignKit';
@@ -33,7 +34,7 @@ import { AccountPage } from '../account/AccountPage';
 import { Accounts } from '../account/Accounts';
 import { Identity } from '../account/Passport';
 import { CHANNELS, Channel, Feed, Load } from '../data/Feed';
-import { Part, FeedTab, count, detail, VideoInfo } from '../data/Bili';
+import { Part, FeedTab, count, detail, RANK_RESTRICTED, VideoInfo } from '../data/Bili';
 import { WatchPage } from '../player/WatchPage';
 
 const MIN_TAB_HEIGHT: number = 48;
@@ -97,12 +98,17 @@ struct Index {
   private selection: number = 0;
   private scroller: Scroller = new Scroller();
 
-  private titleInset(root: boolean = false): number {
-    return huiClearance(root && this.topHidden ? 0 : TITLE_HEIGHT, this.edges.top);
+  // The bars overlay the scroll views. Hiding them must not resize cached tabs.
+  private titleInset(): number {
+    return huiClearance(TITLE_HEIGHT, this.edges.top);
+  }
+
+  private rootGridInset(): number {
+    return this.titleInset() + 10;
   }
 
   private tabClearance(): number {
-    return huiClearance(this.bottomHidden ? 0 : this.tabHeight, this.edges.bottom);
+    return huiClearance(this.tabHeight, this.edges.bottom);
   }
 
   private chrome(hidden: boolean): void {
@@ -138,6 +144,7 @@ struct Index {
         this.edges = edges;
       });
       this.recent.init(context);
+      this.feed.rankStore = this.recent;
       this.blue = this.recent.blueTheme();
       this.autoTop = this.recent.autoHide(true);
       this.autoBottom = this.recent.autoHide(false);
@@ -259,7 +266,7 @@ struct Index {
     if (name) { this.popPage(); return true; }
     if (this.tab === 0 && this.channelsVisible) { this.channelsVisible = false; return true; }
     if (this.topHidden || this.bottomHidden) { this.chrome(false); return true; }
-    if (this.tab !== 0) { this.tab = 0; return true; }
+    if (this.tab !== 0) { this.selectTab(0); return true; }
     return false;
   }
 
@@ -308,9 +315,13 @@ struct Index {
   private async openHit(hit: Hit): Promise<void> {
     if (hit.season) { this.openSeries(Number(hit.id)); return; }
     if (!hit.link) { this.timeline(hit.id, hit.title); return; }
+    await this.openWeb(hit.link);
+  }
+
+  private async openWeb(link: string): Promise<void> {
     try {
       const host = this.getUIContext().getHostContext() as common.UIAbilityContext;
-      await host.openLink(hit.link);
+      await host.openLink(link);
     } catch (_) {
       Toast.showIn(this.getUIContext(), '未找到可打开该页面的应用');
     }
@@ -318,16 +329,16 @@ struct Index {
 
   @Builder
   hitCard(hit: Hit) {
-    Row({ space: 12 }) {
-      Image(hit.image).width(hit.link || hit.season ? 104 : 68).height(68).borderRadius(hit.link || hit.season ? 9 : 34)
+    Row({ space: $r('app.float.hui_space_m') }) {
+      Image(hit.image).width(hit.link || hit.season ? 104 : 68).height($r('app.float.hui_size_68')).borderRadius(hit.link || hit.season ? 9 : 34)
         .objectFit(ImageFit.Cover).backgroundColor($r('app.color.subtle'))
-      Column({ space: 7 }) {
-        Text(hit.title).fontSize(16).fontWeight(FontWeight.Medium).fontColor($r('app.color.ink'))
+      Column({ space: $r('app.float.hui_space_s') }) {
+        Text(hit.title).fontSize($r('app.float.hui_font_size_body')).fontWeight(FontWeight.Medium).fontColor($r('app.color.ink'))
           .maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
-        Text(hit.subtitle).fontSize(13).fontColor($r('app.color.secondary')).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+        Text(hit.subtitle).fontSize($r('app.float.hui_font_size_caption')).fontColor($r('app.color.secondary')).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
       }.alignItems(HorizontalAlign.Start).layoutWeight(1)
-      SymbolGlyph(hit.link ? $r('sys.symbol.link') : $r('sys.symbol.chevron_right')).fontSize(16).fontColor([this.ui.accent])
-    }.width('100%').padding({ top: 4, bottom: 4 }).onClick(() => this.openHit(hit))
+      SymbolGlyph(hit.link ? $r('sys.symbol.link') : $r('sys.symbol.chevron_right')).fontSize($r('app.float.hui_icon_16')).fontColor([this.ui.accent])
+    }.width('100%').padding({ top: $r('app.float.hui_space_xs'), bottom: $r('app.float.hui_space_xs') }).onClick(() => this.openHit(hit))
   }
 
   private refresh(): void {
@@ -371,28 +382,28 @@ struct Index {
 
   @Builder
   card(v: VideoInfo, index: number, ranking: boolean) {
-    Column({ space: 7 }) {
+    Column({ space: $r('app.float.hui_space_s') }) {
       Stack({ alignContent: Alignment.BottomEnd }) {
         Image(v.pic + '@640w_360h_1c.webp').width('100%').aspectRatio(16 / 9)
           .objectFit(ImageFit.Cover).backgroundColor($r('app.color.subtle'))
-        Text(v.duration).fontSize(11).fontColor(Color.White).fontWeight(FontWeight.Medium)
-          .backgroundColor('#AA11131C').padding({ left: 5, right: 5, top: 2, bottom: 2 }).borderRadius(5).margin(6)
+        Text(v.duration).fontSize($r('app.float.hui_font_size_metadata')).fontColor(Color.White).fontWeight(FontWeight.Medium)
+          .backgroundColor($r('app.color.hui_overlay_duration')).padding({ left: $r('app.float.hui_space_xs'), right: $r('app.float.hui_space_xs'), top: $r('app.float.hui_space_xxs'), bottom: $r('app.float.hui_space_xxs') }).borderRadius($r('app.float.hui_radius_badge')).margin($r('app.float.hui_space_compact'))
         if (ranking) {
           Row() {
-            Text(String(index + 1)).fontSize(14).fontWeight(FontWeight.Bold).fontColor(Color.White)
-              .backgroundColor(index < 3 ? this.ui.fill : '#C52C3144').borderRadius(7).padding({ left: 8, right: 8, top: 3, bottom: 3 })
+            Text(String(index + 1)).fontSize($r('app.float.hui_font_size_section')).fontWeight(FontWeight.Bold).fontColor(Color.White)
+              .backgroundColor(index < 3 ? this.ui.fill : $r('app.color.hui_overlay_rank')).borderRadius($r('app.float.hui_radius_thumbnail')).padding({ left: $r('app.float.hui_space_s'), right: $r('app.float.hui_space_s'), top: $r('app.float.hui_space_xs'), bottom: $r('app.float.hui_space_xs') })
           }.position({ x: 6, y: 6 })
         }
         if (this.loadingId === v.bvid) {
-          LoadingProgress().color(Color.White).width(30).height(30).align(Alignment.Center)
+          LoadingProgress().color(Color.White).width($r('app.float.hui_size_30')).height($r('app.float.hui_size_30')).align(Alignment.Center)
         }
-      }.borderRadius(12).clip(true)
-      Text(v.title).fontColor($r('app.color.ink')).fontWeight(FontWeight.Medium).fontSize(14).lineHeight(20)
-        .maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis }).width('100%').height('40fp').align(Alignment.TopStart)
-      Row({ space: 4 }) {
-        Text(v.author).fontSize(11).fontColor($r('app.color.secondary')).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).layoutWeight(1)
-        SymbolGlyph($r('sys.symbol.play_fill')).fontSize(10).fontColor([$r('app.color.secondary')])
-        Text(count(v.views)).fontSize(11).fontColor($r('app.color.secondary'))
+      }.borderRadius($r('app.float.hui_radius_media')).clip(true)
+      Text(v.title).fontColor($r('app.color.ink')).fontWeight(FontWeight.Medium).fontSize($r('app.float.hui_font_size_section')).lineHeight($r('app.float.hui_line_height_dense'))
+        .maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis }).width('100%').constraintSize({ minHeight: $r('app.float.hui_line_pair_dense') }).align(Alignment.TopStart)
+      Row({ space: $r('app.float.hui_space_xs') }) {
+        Text(v.author).fontSize($r('app.float.hui_font_size_metadata')).fontColor($r('app.color.secondary')).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).layoutWeight(1)
+        SymbolGlyph($r('sys.symbol.play_fill')).fontSize($r('app.float.hui_icon_10')).fontColor([$r('app.color.secondary')])
+        Text(count(v.views)).fontSize($r('app.float.hui_font_size_metadata')).fontColor($r('app.color.secondary'))
       }.width('100%')
     }.alignItems(HorizontalAlign.Start).onClick(() => this.open(v.bvid))
   }
@@ -419,25 +430,25 @@ struct Index {
                 onPick: () => this.chooseChannel(index) })
             }
           }, (item: Channel) => String(item.id))
-        }.padding({ top: 6, bottom: 16 })
+        }.padding({ top: $r('app.float.hui_space_compact'), bottom: $r('app.float.hui_space_l') })
       }.layoutWeight(1).align(Alignment.Top)
-    }.width('100%').height('100%').padding({ left: 16, right: 16 })
+    }.width('100%').height('100%').padding({ left: $r('app.float.hui_space_l'), right: $r('app.float.hui_space_l') })
   }
 
   @Builder
   categoryItem($$: CategoryOptions) {
-    Column({ space: 3 }) {
+    Column({ space: $r('app.float.hui_space_xs') }) {
       Row() {
         Text($$.label)
-          .maxLines(1).maxFontSize($$.selected ? 18 : 16).minFontSize(12)
+          .maxLines(1).maxFontSize($$.selected ? $r('app.float.hui_font_size_title') : $r('app.float.hui_font_size_body')).minFontSize($r('app.float.hui_font_size_label'))
           .fontWeight($$.selected ? FontWeight.Bold : FontWeight.Medium)
           .fontColor($$.selected ? $r('app.color.ink') : $r('app.color.secondary'))
         if ($$.dropdown) {
-          SymbolGlyph($r('sys.symbol.chevron_down')).fontSize(12).fontColor([$r('app.color.secondary')])
+          SymbolGlyph($r('sys.symbol.chevron_down')).fontSize($r('app.float.hui_icon_12')).fontColor([$r('app.color.secondary')])
         }
-      }.height(26)
-      Row().width(20).height(3).borderRadius(2).backgroundColor($$.selected ? this.ui.accent : Color.Transparent)
-    }.height(48).justifyContent(FlexAlign.Center).layoutWeight($$.weight)
+      }.height($r('app.float.hui_size_26'))
+      Row().width($r('app.float.hui_size_20')).height($r('app.float.hui_indicator_height')).borderRadius($r('app.float.hui_radius_indicator')).backgroundColor($$.selected ? this.ui.accent : Color.Transparent)
+    }.height($r('app.float.hui_tap_target_size')).justifyContent(FlexAlign.Center).layoutWeight($$.weight)
       .accessibilityGroup(true).accessibilityRole(AccessibilityRoleType.BUTTON).accessibilitySelected($$.selected)
       .onClick(() => $$.pick())
   }
@@ -469,7 +480,7 @@ struct Index {
 
   @Builder
   seriesCategories() {
-    List({ scroller: this.seriesTabs, initialIndex: this.seriesKind, space: 16 }) {
+    List({ scroller: this.seriesTabs, initialIndex: this.seriesKind, space: huiExtent(this.getUIContext(), $r('app.float.hui_space_l')) }) {
       ForEach(CATEGORIES, (name: string, index: number) => {
         ListItem() {
           this.categoryItem({
@@ -483,20 +494,20 @@ struct Index {
         }
       })
     }.listDirection(Axis.Horizontal).scrollBar(BarState.Off).fadingEdge(true, { fadingEdgeLength: LengthMetrics.vp(16) })
-      .height(48).layoutWeight(1)
+      .height($r('app.float.hui_tap_target_size')).layoutWeight(1)
   }
 
   @Builder
   feedNotice() {
     Row() {
-      Text(this.feed.fallback ? '推荐暂不可用，正在展示热门视频' :
-        (this.feed.section === FeedTab.Ranking ? '全站榜' : CHANNELS[this.feed.channel].name + '分区榜'))
-        .fontSize(13).fontColor($r('app.color.secondary'))
+      Text((this.feed.cachedRank ? '缓存 · ' : '') + (this.feed.fallback ? '推荐暂不可用，正在展示热门视频' :
+        (this.feed.section === FeedTab.Ranking ? '全站榜' : CHANNELS[this.feed.channel].name + '分区榜')))
+        .fontSize($r('app.float.hui_font_size_caption')).fontColor($r('app.color.secondary'))
       Blank()
       if (this.feed.size > 0) {
-        Text('共 ' + this.feed.size + ' 条').fontColor($r('app.color.secondary')).fontSize(12)
+        Text('共 ' + this.feed.size + ' 条').fontColor($r('app.color.secondary')).fontSize($r('app.float.hui_font_size_label'))
       }
-    }.width('100%').height(22)
+    }.width('100%').height($r('app.float.hui_size_22'))
   }
 
   @Builder
@@ -515,10 +526,10 @@ struct Index {
             GridItem() { this.card(v, index, $$.model.section === FeedTab.Ranking) }
           }, (v: VideoInfo) => $$.model.source.key(v))
         }
-      }.columnsTemplate($$.model.filters.kind ? '1fr' : '1fr '.repeat(this.columns).trim()).rowsGap(20).columnsGap(12)
+      }.columnsTemplate($$.model.filters.kind ? '1fr' : '1fr '.repeat(this.columns).trim()).rowsGap($r('app.float.hui_space_xl')).columnsGap($r('app.float.hui_space_m'))
         .width('100%').height('100%').cachedCount(2).scrollBar(BarState.Off)
         .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
-        .contentStartOffset($$.home ? this.titleInset(true) + 10 : 0)
+        .contentStartOffset($$.home ? this.rootGridInset() : 0)
         .contentEndOffset($$.home ? this.tabClearance() : 12)
         .onDidScroll((delta: number, state: ScrollState) => {
           if ($$.home && state !== ScrollState.Idle) { this.scroll(0, delta, $$.controller.currentOffset()?.yOffset ?? 0); }
@@ -533,14 +544,19 @@ struct Index {
           this.next($$.model);
         })
         .onAreaChange((_old: Area, area: Area) => {
-          this.columns = Math.min(6, Math.max(2, Math.floor(Number(area.width) / 180)));
+          const columns = huiMediaColumns(Number(area.width));
+          if (this.columns !== columns) { this.columns = columns; }
         })
     }.width('100%').layoutWeight(1).margin({ top: $$.home ? 0 : 10 }).onRefreshing(() => $$.model.load(Load.Refresh))
     if ($$.model.error) {
+      if ($$.home && $$.model.error === RANK_RESTRICTED && (this.feed.section === FeedTab.Ranking ||
+        (this.feed.section === FeedTab.Channel && CHANNELS[this.feed.channel].id === 1008))) {
+        HuiButton({ theme: this.ui, label: '打开官方榜单', compact: true, onTap: () => {
+          this.openWeb('https://www.bilibili.com/v/popular/rank/' + (this.feed.section === FeedTab.Ranking ? 'all' : 'game'));
+        } })
+      }
       RetryAction({ message: $$.model.error, run: () => $$.model.retry() })
         .margin({ bottom: $$.home ? this.tabClearance() : 0 })
-    } else if ($$.model.busy && !$$.model.refreshing && $$.model.size > 0) {
-      LoadingProgress().height(28).width(28).color(this.ui.accent)
     } else if ($$.home && this.atEnd && !$$.model.more && $$.model.size > 0) {
       IconAction({ label: '回到顶部', symbol: $r('sys.symbol.arrow_up'), run: (): void => { $$.controller.scrollEdge(Edge.Top); } })
         .margin({ bottom: this.tabClearance() })
@@ -549,9 +565,15 @@ struct Index {
 
   @Builder
   empty($$: FeedOptions) {
-    if (!$$.model.size && !$$.model.error && !$$.model.refreshing) {
+    if ($$.model.busy && !$$.model.refreshing && $$.model.size > 0) {
+      // 分页提示覆盖在网格上，避免每次加载都改变可视区高度。
+      Column() {
+        LoadingProgress().height($r('app.float.hui_size_28')).width($r('app.float.hui_size_28')).color(this.ui.accent)
+      }.height('100%').justifyContent(FlexAlign.End).hitTestBehavior(HitTestMode.None)
+        .padding({ bottom: $$.model === this.feed ? this.tabClearance() : $r('app.float.hui_space_m') })
+    } else if (!$$.model.size && !$$.model.error && !$$.model.refreshing) {
       if (!this.initialized || $$.model.busy) {
-        LoadingProgress().width(38).height(38).color(this.ui.accent).hitTestBehavior(HitTestMode.None)
+        LoadingProgress().width($r('app.float.hui_control_compact')).height($r('app.float.hui_control_compact')).color(this.ui.accent).hitTestBehavior(HitTestMode.None)
       } else {
         HuiEmptyState({ message: $$.model.query ? '没有找到相关结果' : '暂无视频，下拉刷新' })
           .hitTestBehavior(HitTestMode.None)
@@ -564,7 +586,7 @@ struct Index {
     Stack() {
       Column() {
         this.catalog({ model: this.feed, controller: this.scroller, home: true })
-      }.padding({ left: 16, right: 16 }).height('100%').width('100%')
+      }.padding({ left: $r('app.float.hui_space_l'), right: $r('app.float.hui_space_l') }).height('100%').width('100%')
       this.empty({ model: this.feed })
       HuiSheet({ theme: this.ui, visible: this.channelsVisible, inset: this.edges.top, initialSize: 350,
         showClose: false, onDismiss: () => { this.channelsVisible = false; } }) {
@@ -587,12 +609,12 @@ struct Index {
           this.empty({ model: this.results })
         }
       }.width('100%').layoutWeight(1)
-    }.padding({ left: 16, right: 16 }).height('100%').width('100%')
+    }.padding({ left: $r('app.float.hui_space_l'), right: $r('app.float.hui_space_l') }).height('100%').width('100%')
   }
 
   @Builder
   wall(model: Timeline, root: boolean, page: NavigationPage) {
-    DynamicPage({ model: model, page: page, topInset: !model.uid ? this.titleInset(root) : 0, clearance: root ? this.tabClearance() : 0,
+    DynamicPage({ model: model, page: page, topInset: !model.uid ? this.titleInset() : 0, clearance: root ? this.tabClearance() : 0,
       scroll: (delta: number, offset: number) => { if (root) { this.scroll(2, delta, offset); } },
       login: () => this.openLogin(), play: (id: string) => this.open(id),
       author: (uid: string, name: string) => this.timeline(uid, name),
@@ -606,7 +628,7 @@ struct Index {
       updates: this.updates, recent: this.recent, watching: this.playerId >= 0, seasonId: id,
       uid: this.accounts.current, choose: (value: number) => this.openSeries(value),
       revision: this.revision, invalidate: () => { this.revision++; },
-      navigation: page, topInset: this.titleInset(), clearance: id ? 0 : this.tabClearance(),
+      navigation: page, topInset: id ? this.titleInset() : this.rootGridInset(), clearance: id ? 0 : this.tabClearance(),
       scroll: (delta: number, offset: number) => this.scroll(1, delta, offset),
       login: () => this.openLogin(),
       play: (video: VideoInfo, cid: number) => this.play(video, cid, 0)
@@ -641,7 +663,7 @@ struct Index {
 
   @Builder
   personal(page: NavigationPage) {
-    PersonalPage({ accounts: this.accounts, page: page, topInset: page.section ? 0 : this.titleInset(true),
+    PersonalPage({ accounts: this.accounts, page: page, topInset: page.section ? 0 : this.titleInset(),
       section: page.section, folder: page.folder, recent: this.recent,
       scroll: (delta: number, offset: number) => this.scroll(3, delta, offset),
       watching: this.playerId >= 0, enter: (section: string, folder: string = '', title: string = '') => {
@@ -655,12 +677,22 @@ struct Index {
       author: (uid: string, name: string) => this.timeline(uid, name) })
   }
 
+  private selectTab(index: number): void {
+    if (this.tab === index) { return; }
+    this.selection++;
+    this.loadingId = '';
+    this.seriesOrderVisible = false;
+    this.channelsVisible = false;
+    this.chrome(false);
+    this.tab = index;
+  }
+
   @Builder
   tabItem(index: number, icon: Resource, label: string) {
     Column({ space: TAB_GAP }) {
       SymbolGlyph(icon).fontSize(TAB_ICON.toString() + 'vp').height(TAB_ICON)
         .fontColor([this.tab === index ? this.ui.accent : $r('app.color.secondary')])
-      Text(label).fontSize(11).maxLines(1)
+      Text(label).fontSize($r('app.float.hui_font_size_metadata')).maxLines(1)
         .fontColor(this.tab === index ? this.ui.accent : $r('app.color.secondary'))
         .onAreaChange((_old: Area, area: Area) => {
           // Measure the label independently of the fixed HDS bar so the bar can shrink again.
@@ -672,7 +704,7 @@ struct Index {
     }.width('100%').padding({ top: TAB_PADDING, bottom: TAB_PADDING }).constraintSize({ minHeight: MIN_TAB_HEIGHT })
       .justifyContent(FlexAlign.Center).accessibilityGroup(true).accessibilityText(label)
       .accessibilitySelected(this.tab === index).accessibilityRole(AccessibilityRoleType.BUTTON)
-      .onClick(() => { this.controller.changeIndex(index); })
+      .onClick(() => { this.selectTab(index); })
   }
 
   @Builder
@@ -696,12 +728,9 @@ struct Index {
     }
     .barPosition(BarPosition.End).barOverlap(true).scrollable(false).barHeight(this.tabHeight)
     .attributeModifier(new FloatingTabs(this.edges.bottom, this.ui.immersive))
-    .onChange((index: number) => {
-      this.selection++;
-      this.loadingId = '';
-      this.chrome(false);
-      this.tab = index;
-    })
+    .animationDuration(0)
+    .onTabBarClick((index: number) => this.selectTab(index))
+    .onChange((index: number) => this.selectTab(index))
     .width('100%').height('100%')
   }
 
@@ -711,17 +740,17 @@ struct Index {
       Row() {
         Stack() {
           if (this.accounts.current) {
-            Image(this.avatar()).width(36).height(36).borderRadius(18).backgroundColor(this.ui.tint)
+            Image(this.avatar()).width($r('app.float.hui_choice_compact')).height($r('app.float.hui_choice_compact')).borderRadius($r('app.float.hui_radius_round_18')).backgroundColor(this.ui.tint)
           } else {
             IconAction({ compact: true, label: '账号管理', symbol: $r('sys.symbol.person'), run: () => this.openLogin() })
           }
-        }.width(48).height(48).accessibilityText('账号管理').onClick(() => { if (this.accounts.current) { this.openLogin(); } })
+        }.width($r('app.float.hui_tap_target_size')).height($r('app.float.hui_tap_target_size')).accessibilityText('账号管理').onClick(() => { if (this.accounts.current) { this.openLogin(); } })
         this.categories()
         IconAction({ compact: true, label: '搜索', symbol: $r('sys.symbol.magnifyingglass'), run: () => {
           this.discover('');
           this.push('search', new NavigationPage());
         } })
-      }.width('100%').padding({ left: 8, right: 8 }).height(TITLE_HEIGHT)
+      }.width('100%').padding({ left: $r('app.float.hui_space_s'), right: $r('app.float.hui_space_s') }).height(TITLE_HEIGHT)
     } else if (this.tab === 1) {
       Row() {
         this.seriesCategories()
@@ -733,7 +762,7 @@ struct Index {
             })
         }
         this.refreshAction(this.seriesRoot)
-      }.width('100%').padding({ left: 16, right: 8 }).height(TITLE_HEIGHT)
+      }.width('100%').padding({ left: $r('app.float.hui_space_l'), right: $r('app.float.hui_space_s') }).height(TITLE_HEIGHT)
     } else if (this.tab === 2 && this.accounts.current) {
       this.refreshButton(this.dynamicRoot)
     }
@@ -750,13 +779,13 @@ struct Index {
     Row() {
       Blank()
       this.refreshAction(page)
-    }.width('100%').height(TITLE_HEIGHT).padding({ right: 16 }).hitTestBehavior(HitTestMode.Transparent)
+    }.width('100%').height(TITLE_HEIGHT).padding({ right: $r('app.float.hui_space_l') }).hitTestBehavior(HitTestMode.Transparent)
   }
 
   @Builder
   pageHeader(name: string, page: NavigationPage) {
     if (name === 'search') {
-      Row({ space: 8 }) {
+      Row({ space: $r('app.float.hui_space_s') }) {
         HuiSearch({ compact: true, theme: this.ui, inputId: 'query', limit: 100, text: this.draft, placeholder: '搜索视频、用户',
           useImmersiveMaterial: this.ui.immersive, onSearchFocus: () => this.discover(this.draft),
           onChange: (s: string) => {
@@ -768,14 +797,14 @@ struct Index {
           IconAction({ compact: true, label: '重置搜索筛选', symbol: $r('sys.symbol.arrow_counterclockwise'),
             run: () => this.search(this.results.query, new Query(this.results.filters.kind)) })
         }
-      }.width('100%').padding({ left: 68, right: 16 }).height(TITLE_HEIGHT)
+      }.width('100%').padding({ left: $r('app.float.hui_title_leading'), right: $r('app.float.hui_space_l') }).height(TITLE_HEIGHT)
     } else if (name === 'player') {
-      Row({ space: 10 }) {
+      Row({ space: $r('app.float.hui_space_dense') }) {
         Blank()
-        Text('字幕与画面').fontColor(this.ui.accent).fontSize(15).height(48)
+        Text('字幕与画面').fontColor(this.ui.accent).fontSize($r('app.float.hui_font_size_compact')).height($r('app.float.hui_tap_target_size'))
           .onClick(() => { this.panel = '字幕与画面'; })
         IconAction({ compact: true, label: '播放设置', symbol: $r('sys.symbol.gearshape'), run: () => { this.panel = '播放设置'; } })
-      }.height(TITLE_HEIGHT).width('100%').padding({ right: 16 }).hitTestBehavior(HitTestMode.Transparent)
+      }.height(TITLE_HEIGHT).width('100%').padding({ right: $r('app.float.hui_space_l') }).hitTestBehavior(HitTestMode.Transparent)
     } else if (name === 'inbox') {
       InboxActions({ model: page.inbox!, author: (uid: string, name: string) => this.timeline(uid, name) })
     } else if (name === 'wall' || name === 'library' || name === 'season') {
@@ -819,7 +848,7 @@ struct Index {
             if (this.accounts.sms) { this.push('sms', new NavigationPage('手机号登录')); }
           } })
         } else if (name === 'sms') {
-          SmsLogin({ accounts: this.accounts }).padding({ left: 18, right: 18 }).height('100%')
+          SmsLogin({ accounts: this.accounts }).padding({ left: $r('app.float.hui_space_l'), right: $r('app.float.hui_space_l') }).height('100%')
         } else if (name === 'library') {
           this.personal(page)
         } else if (name === 'settings') {
@@ -856,7 +885,7 @@ struct Index {
       HdsNavigation(this.paths) {
         Column() {
           this.tabsView()
-        }.width('100%').height('100%').padding({ top: this.tab === 1 ? this.titleInset(true) : 0 })
+        }.width('100%').height('100%')
       }.navDestination(this.destination).mode(NavigationMode.Stack)
         .titleBar(this.rootTitle()).titleMode(HdsNavigationTitleMode.MINI).hideBackButton(true)
         .hideTitleBar(this.topHidden, true)
@@ -867,19 +896,19 @@ struct Index {
           .position({ x: 0, y: 0 }).hitTestBehavior(HitTestMode.None)
       }
       if (!this.fullscreen && this.accounts.expired && this.route() !== 'accounts') {
-        Row({ space: 8 }) {
-          Text('登录已失效').fontColor(Color.White).fontSize(15).layoutWeight(1)
+        Row({ space: $r('app.float.hui_space_s') }) {
+          Text('登录已失效').fontColor(Color.White).fontSize($r('app.float.hui_font_size_compact')).layoutWeight(1)
           HuiButton({ theme: this.ui, label: '重新登录',
             compact: true, onTap: () => this.openLogin() })
-          Text('稍后').fontColor(Color.White).height(40).onClick(() => { this.accounts.expired = false; })
-        }.padding(12).width('94%').borderRadius(16).backgroundColor('#30313D')
+          Text('稍后').fontColor(Color.White).height($r('app.float.hui_control_compact')).onClick(() => { this.accounts.expired = false; })
+        }.padding($r('app.float.hui_space_m')).width('94%').borderRadius($r('app.float.hui_radius_card')).backgroundColor($r('app.color.hui_overlay_notice'))
           .attributeModifier(new HuiSurface(HuiMaterial.overlay(this.ui.immersive, this.ui)))
           .position({ x: '3%', y: this.edges.top + 12 })
       }
       if (this.loadingId) {
         Column() {
-          LoadingProgress().width(38).height(38).color(Color.White)
-        }.width('100%').height('100%').justifyContent(FlexAlign.Center).backgroundColor('#44191D2A')
+          LoadingProgress().width($r('app.float.hui_control_compact')).height($r('app.float.hui_control_compact')).color(Color.White)
+        }.width('100%').height('100%').justifyContent(FlexAlign.Center).backgroundColor($r('app.color.hui_overlay_backdrop'))
           .hitTestBehavior(HitTestMode.Block)
       }
     }.width('100%').height('100%').padding(this.fullscreen ? 0 : { left: this.edges.left, right: this.edges.right }).backgroundColor($r('app.color.start'))

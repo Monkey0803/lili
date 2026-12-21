@@ -20,8 +20,8 @@ export struct SearchPanel {
 
   @Builder
   history() {
-    Row({ space: 18 }) {
-      Text(this.model.editing ? '搜索历史 · 点击移除' : '搜索历史').fontSize(18).fontWeight(FontWeight.Bold).fontColor($r('app.color.ink')).layoutWeight(1)
+    Row({ space: $r('app.float.hui_space_l') }) {
+      Text(this.model.editing ? '搜索历史 · 点击移除' : '搜索历史').fontSize($r('app.float.hui_font_size_title')).fontWeight(FontWeight.Bold).fontColor($r('app.color.ink')).layoutWeight(1)
       if (this.model.editing) {
         IconAction({ label: '清空搜索历史', symbol: $r('sys.symbol.trash'), run: () => this.clear() })
       }
@@ -31,14 +31,14 @@ export struct SearchPanel {
     }.width('100%')
     Flex({ wrap: FlexWrap.Wrap }) {
       ForEach(this.model.history, (word: string) => {
-        Row({ space: 8 }) {
-          Text(word).fontSize(14).fontColor($r('app.color.ink')).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+        Row({ space: $r('app.float.hui_space_s') }) {
+          Text(word).fontSize($r('app.float.hui_font_size_section')).fontColor($r('app.color.ink')).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
             .constraintSize({ maxWidth: '74%' })
-          if (this.model.editing) { SymbolGlyph($r('sys.symbol.xmark')).fontSize(14).fontColor([this.ui.accent]) }
-        }.height(44).accessibilityGroup(true).accessibilityRole(AccessibilityRoleType.BUTTON)
+          if (this.model.editing) { SymbolGlyph($r('sys.symbol.xmark')).fontSize($r('app.float.hui_icon_14')).fontColor([this.ui.accent]) }
+        }.height($r('app.float.hui_control_small')).accessibilityGroup(true).accessibilityRole(AccessibilityRoleType.BUTTON)
           .accessibilityText((this.model.editing ? '移除搜索历史 ' : '搜索 ') + word)
-          .padding({ left: 14, right: 14 }).backgroundColor($r('app.color.subtle')).borderRadius(18)
-          .margin({ right: 8, bottom: 8 }).onClick(() => {
+          .padding({ left: $r('app.float.hui_space_m'), right: $r('app.float.hui_space_m') }).backgroundColor($r('app.color.subtle')).borderRadius($r('app.float.hui_radius_round_18'))
+          .margin({ right: $r('app.float.hui_space_s'), bottom: $r('app.float.hui_space_s') }).onClick(() => {
             if (this.model.editing) { this.model.remove(word); } else { this.submit(word); }
           })
       }, (word: string) => word)
@@ -51,27 +51,27 @@ export struct SearchPanel {
         if (!this.text.trim()) {
           if (this.model.history.length) { this.history() }
           Row() {
-            Text('热搜榜').fontSize(18).fontWeight(FontWeight.Bold).fontColor($r('app.color.ink')).layoutWeight(1)
+            Text('热搜榜').fontSize($r('app.float.hui_font_size_title')).fontWeight(FontWeight.Bold).fontColor($r('app.color.ink')).layoutWeight(1)
             IconAction({ label: '刷新', symbol: $r('sys.symbol.arrow_clockwise'), run: () => this.model.input('', true) })
           }.width('100%')
         } else {
-          Text('搜索「' + this.text.trim() + '」').fontSize(15).fontColor(this.ui.accent).height(46)
+          Text('搜索「' + this.text.trim() + '」').fontSize($r('app.float.hui_font_size_compact')).fontColor(this.ui.accent).height($r('app.float.hui_tap_target_size'))
             .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).width('100%').onClick(() => this.submit(this.text))
         }
         if (this.model.pending) {
-          LoadingProgress().color(this.ui.accent).width(32).height(32)
+          LoadingProgress().color(this.ui.accent).width($r('app.float.hui_size_32')).height($r('app.float.hui_size_32'))
         } else if (this.model.error) {
           RetryAction({ message: '暂时无法加载', label: '重试搜索建议', run: () => this.model.input(this.text, true) })
         } else {
           ForEach(this.text.trim() ? this.model.hints : this.model.hot, (word: string, i: number) => {
-            Row({ space: 10 }) {
+            Row({ space: $r('app.float.hui_space_dense') }) {
               if (!this.text.trim()) {
-                Text(String(i + 1)).width(23).fontWeight(FontWeight.Bold).fontSize(16)
+                Text(String(i + 1)).width($r('app.float.hui_size_23')).fontWeight(FontWeight.Bold).fontSize($r('app.float.hui_font_size_body'))
                   .fontColor(i < 3 ? this.ui.accent : $r('app.color.secondary'))
               }
-              Text(word).fontSize(15).fontColor($r('app.color.ink')).layoutWeight(1).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
-              SymbolGlyph($r('sys.symbol.chevron_right')).fontSize(14).fontColor([$r('app.color.secondary')])
-            }.width('100%').height(46).onClick(() => this.submit(word))
+              Text(word).fontSize($r('app.float.hui_font_size_compact')).fontColor($r('app.color.ink')).layoutWeight(1).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+              SymbolGlyph($r('sys.symbol.chevron_right')).fontSize($r('app.float.hui_icon_14')).fontColor([$r('app.color.secondary')])
+            }.width('100%').height($r('app.float.hui_tap_target_size')).onClick(() => this.submit(word))
             Divider().color($r('app.color.subtle'))
           })
         }
@@ -98,7 +98,7 @@ export struct SearchFilters {
   }
 
   build() {
-    Column({ space: 6 }) {
+    Column({ space: $r('app.float.hui_space_compact') }) {
       Row() {
         HuiSegmentButton({ theme: this.ui, items: this.categories, selectedIndex: this.feed.filters.kind,
           config: { compact: true, immersive: this.ui.immersive, inMaterialScope: true },
@@ -113,7 +113,7 @@ export struct SearchFilters {
       }.width('100%')
       if (this.expanded && this.feed.filters.orders().length) {
         Scroll() {
-          Row({ space: 8 }) {
+          Row({ space: $r('app.float.hui_space_s') }) {
             HuiSelect({ theme: this.ui, options: this.options(this.feed.filters.orders()),
                 selectedId: String(this.feed.filters.order), config: { font: { size: 13 }, immersive: this.ui.immersive },
                 onChange: (id: string, index: number) => this.choose(index, 0) })

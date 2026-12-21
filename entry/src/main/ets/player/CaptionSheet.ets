@@ -1,3 +1,4 @@
+import { huiExtent } from '@yostar/harmony-ui';
 import { HuiButton, AppButtonVariant, HuiSheetHeader, HuiTheme, HuiSlider, HuiChoiceChip } from '@yostar/harmony-ui';
 import { ColorChoice, IconAction, RetryAction } from '../ui/Appearance';
 import { fileIo, picker } from '@kit.CoreFileKit';
@@ -64,13 +65,13 @@ export struct CaptionSheet {
   @Builder
   choice(title: string, selected: () => boolean, action: () => void) {
     HuiChoiceChip({ theme: this.ui, compact: true, label: title, selected: selected(), onPick: action })
-      .margin({ right: 6, bottom: 6 })
+      .margin({ right: $r('app.float.hui_space_compact'), bottom: $r('app.float.hui_space_compact') })
   }
 
   @Builder
   languages(second: boolean) {
-    Row({ space: 8 }) {
-      Text(second ? '副字幕' : '主字幕').fontSize(14).fontColor($r('app.color.ink'))
+    Row({ space: $r('app.float.hui_space_s') }) {
+      Text(second ? '副字幕' : '主字幕').fontSize($r('app.float.hui_font_size_section')).fontColor($r('app.color.ink'))
       Scroll() {
         Row() {
           this.choice('关闭', () => !(second ? this.captions.secondary.id : this.captions.primary.id),
@@ -89,12 +90,12 @@ export struct CaptionSheet {
   @Builder
   adjust(name: string, value: () => number, max: number, min: number, unit: string, change: (n: number) => void) {
     Row() {
-      Text(name).width(64).fontColor($r('app.color.ink')).fontSize(14)
+      Text(name).width($r('app.float.hui_size_64')).fontColor($r('app.color.ink')).fontSize($r('app.float.hui_font_size_section'))
       HuiSlider({ theme: this.ui, value: value(), min: min, max: max, step: min ? 1 : 5,
         config: { selectedColor: this.ui.accent, immersive: this.ui.immersive },
         onChange: (n: number) => { change(Math.round(n)); this.apply(); } }).layoutWeight(1)
-      Text(value() + unit).width(44).textAlign(TextAlign.End).fontColor(this.ui.accent).fontSize(13)
-    }.height(34).width('100%')
+      Text(value() + unit).width($r('app.float.hui_control_small')).textAlign(TextAlign.End).fontColor(this.ui.accent).fontSize($r('app.float.hui_font_size_caption'))
+    }.height($r('app.float.hui_size_34')).width('100%')
   }
 
   build() {
@@ -107,69 +108,69 @@ export struct CaptionSheet {
         }
       }
       Scroll() {
-        Column({ space: 6 }) {
+        Column({ space: $r('app.float.hui_space_compact') }) {
           if (this.defaultsOnly) {
             Column() {
               Text('字幕效果预览').fontSize(this.look.size).fontColor(this.look.color)
                 .fontWeight(this.look.bold ? FontWeight.Bold : FontWeight.Normal)
-                .padding(5).backgroundColor('rgba(0,0,0,' + this.look.shade / 100 + ')')
-            }.height(110).width('100%').backgroundColor('#647894').borderRadius(12)
-              .justifyContent(FlexAlign.End).padding({ bottom: 110 * this.look.bottom / 100 })
+                .padding($r('app.float.hui_space_xs')).backgroundColor('rgba(0,0,0,' + this.look.shade / 100 + ')')
+            }.height($r('app.float.caption_preview_height')).width('100%').backgroundColor($r('app.color.hui_overlay_caption_preview')).borderRadius($r('app.float.hui_radius_media'))
+              .justifyContent(FlexAlign.End).padding({ bottom: huiExtent(this.getUIContext(), $r('app.float.caption_preview_height')) * this.look.bottom / 100 })
           } else {
             if (this.captions.message) {
               if (this.captions.discovering) {
-                Row({ space: 10 }) {
-                  LoadingProgress().width(20).height(20).color(this.ui.accent)
-                  Text(this.captions.message).fontSize(13).fontColor($r('app.color.secondary'))
-                }.height(44)
+                Row({ space: $r('app.float.hui_space_dense') }) {
+                  LoadingProgress().width($r('app.float.hui_size_20')).height($r('app.float.hui_size_20')).color(this.ui.accent)
+                  Text(this.captions.message).fontSize($r('app.float.hui_font_size_caption')).fontColor($r('app.color.secondary'))
+                }.height($r('app.float.hui_control_small'))
               } else {
                 RetryAction({ message: this.captions.message, label: '刷新在线字幕', run: () => this.captions.discover(true) })
               }
             }
-            if (this.warning) { Text(this.warning).fontSize(13).fontColor(this.ui.accent) }
+            if (this.warning) { Text(this.warning).fontSize($r('app.float.hui_font_size_caption')).fontColor(this.ui.accent) }
             if (this.captions.tracks.length) {
               this.languages(false)
               this.languages(true)
               ForEach(this.captions.tracks, (t: Track) => {
                 if (t.local) {
-                  Row({ space: 8 }) {
+                  Row({ space: $r('app.float.hui_space_s') }) {
                     Text(this.captions.primary.id === t.id ? '主字幕' : this.captions.secondary.id === t.id ? '副字幕' : '本地')
-                      .fontSize(13).fontColor(this.ui.accent)
-                    Text(t.label).fontSize(14).fontColor($r('app.color.ink')).layoutWeight(1)
+                      .fontSize($r('app.float.hui_font_size_caption')).fontColor(this.ui.accent)
+                    Text(t.label).fontSize($r('app.float.hui_font_size_section')).fontColor($r('app.color.ink')).layoutWeight(1)
                       .maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
                     IconAction({ glass: false, label: '移除 ' + t.label, symbol: $r('sys.symbol.trash'), run: () => this.remove(t) })
                   }.width('100%')
                 }
               }, (t: Track) => t.id)
               if (this.captions.primary.loading || this.captions.secondary.loading) {
-                Text('正在加载字幕…').fontSize(13).fontColor($r('app.color.secondary'))
+                Text('正在加载字幕…').fontSize($r('app.float.hui_font_size_caption')).fontColor($r('app.color.secondary'))
               } else if (this.captions.primary.error || this.captions.secondary.error) {
-                Text('字幕加载失败，点击轨道重试').fontColor(this.ui.accent).fontSize(13)
+                Text('字幕加载失败，点击轨道重试').fontColor(this.ui.accent).fontSize($r('app.float.hui_font_size_caption'))
               }
             }
-            Row({ space: 4 }) {
-              Text('时间偏移').fontColor($r('app.color.ink')).fontSize(14)
+            Row({ space: $r('app.float.hui_space_xs') }) {
+              Text('时间偏移').fontColor($r('app.color.ink')).fontSize($r('app.float.hui_font_size_section'))
               Blank()
               IconAction({ glass: false, label: '字幕提前 0.1 秒', symbol: $r('sys.symbol.minus'),
                 disabled: this.captions.offset <= -10000, run: () => { this.captions.offset = Math.max(-10000, this.captions.offset - 100); } })
               Text((this.captions.offset > 0 ? '+' : '') + (this.captions.offset / 1000).toFixed(1) + ' s')
-                .fontColor(this.ui.accent).fontSize(14)
+                .fontColor(this.ui.accent).fontSize($r('app.float.hui_font_size_section'))
               IconAction({ glass: false, label: '字幕延后 0.1 秒', symbol: $r('sys.symbol.plus'),
                 disabled: this.captions.offset >= 10000, run: () => { this.captions.offset = Math.min(10000, this.captions.offset + 100); } })
               this.choice('归零', () => false, () => { this.captions.offset = 0; })
             }.width('100%')
             Row() {
-              Text('提前').fontSize(12).fontColor($r('app.color.secondary'))
+              Text('提前').fontSize($r('app.float.hui_font_size_label')).fontColor($r('app.color.secondary'))
               HuiSlider({ theme: this.ui, value: this.captions.offset, min: -10000, max: 10000, step: 100,
                 config: { selectedColor: this.ui.accent, immersive: this.ui.immersive },
                 onChange: (n: number) => { this.captions.offset = Math.round(n / 100) * 100; } }).layoutWeight(1)
-              Text('延后').fontSize(12).fontColor($r('app.color.secondary'))
-            }.height(26).width('100%')
+              Text('延后').fontSize($r('app.float.hui_font_size_label')).fontColor($r('app.color.secondary'))
+            }.height($r('app.float.hui_size_26')).width('100%')
           }
           Row() {
-            Text(this.defaultsOnly ? '默认样式' : '字幕样式').fontWeight(FontWeight.Medium).fontSize(15).fontColor($r('app.color.ink'))
+            Text(this.defaultsOnly ? '默认样式' : '字幕样式').fontWeight(FontWeight.Medium).fontSize($r('app.float.hui_font_size_compact')).fontColor($r('app.color.ink'))
             Blank()
-            Text('重置样式').fontSize(13).fontColor(this.ui.accent).height(44).accessibilityRole(AccessibilityRoleType.BUTTON).onClick(() => {
+            Text('重置样式').fontSize($r('app.float.hui_font_size_caption')).fontColor(this.ui.accent).height($r('app.float.hui_control_small')).accessibilityRole(AccessibilityRoleType.BUTTON).onClick(() => {
               const defaults = new CaptionStyle();
               this.look.color = defaults.color;
               this.look.bold = defaults.bold;
@@ -179,8 +180,8 @@ export struct CaptionSheet {
               this.apply();
             })
           }.width('100%')
-          Row({ space: 9 }) {
-            Text('颜色').width(55).fontColor($r('app.color.ink')).fontSize(14)
+          Row({ space: $r('app.float.hui_space_s') }) {
+            Text('颜色').width($r('app.float.hui_size_55')).fontColor($r('app.color.ink')).fontSize($r('app.float.hui_font_size_section'))
             ForEach(TINTS, (tint: string, index: number) => {
               ColorChoice({ value: tint, chosen: this.look.color === tint,
                 name: ['白色', '黄色', '青色', '绿色'][index],
@@ -193,15 +194,15 @@ export struct CaptionSheet {
           this.adjust('底色浓度', () => this.look.shade, 100, 0, '%', (n: number) => { this.look.shade = n; })
           this.adjust('底部距离', () => this.look.bottom, 50, 0, '%', (n: number) => { this.look.bottom = n; })
           if (!this.defaultsOnly) {
-            Text('画面比例').fontWeight(FontWeight.Medium).fontSize(15).fontColor($r('app.color.ink'))
+            Text('画面比例').fontWeight(FontWeight.Medium).fontSize($r('app.float.hui_font_size_compact')).fontColor($r('app.color.ink'))
             Flex({ wrap: FlexWrap.Wrap }) {
               ForEach(RATIOS, (label: string, i: number) => {
                 this.choice(label, () => this.ratio === i, () => { this.ratio = i; })
               })
             }.width('100%')
           }
-        }.width('100%').alignItems(HorizontalAlign.Start).padding({ bottom: 12 })
+        }.width('100%').alignItems(HorizontalAlign.Start).padding({ bottom: $r('app.float.hui_space_m') })
       }.layoutWeight(1).align(Alignment.Top)
-    }.width('100%').height('100%').padding({ left: 16, right: 16 })
+    }.width('100%').height('100%').padding({ left: $r('app.float.hui_space_l'), right: $r('app.float.hui_space_l') })
   }
 }

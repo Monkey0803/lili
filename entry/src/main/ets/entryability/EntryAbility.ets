@@ -1,7 +1,13 @@
+import { Recent } from '../personal/Recent';
+import { HuiAppearance } from '@yostar/harmony-ui';
 import { Configuration, ConfigurationConstant, UIAbility } from '@kit.AbilityKit';
 import { window } from '@kit.ArkUI';
 
 export default class EntryAbility extends UIAbility {
+  onCreate(): void {
+    HuiAppearance.restore(this.context, Recent.appearance(this.context));
+  }
+
   private main?: window.Window;
 
   private updateBars(config: Configuration): void {

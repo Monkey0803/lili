@@ -29,14 +29,14 @@ const method = name => {
   return match[0];
 };
 const Page = runInNewContext(stripTypeScriptTypes(
-  'class Page {\n' + ['route', 'onBackPress', 'closeAccounts', 'currentPage', 'popPage', 'chrome', 'scroll', 'chooseChannel'].map(method).join('\n') + '\n}\nPage'), { hiddenBars, FeedTab: { Channel: 3 }, HdsAnimationMode: { SCROLL_ANIMATION: 1 } });
+  'class Page {\n' + ['route', 'onBackPress', 'closeAccounts', 'currentPage', 'popPage', 'chrome', 'scroll', 'selectTab', 'chooseChannel'].map(method).join('\n') + '\n}\nPage'), { hiddenBars, FeedTab: { Channel: 3 }, HdsAnimationMode: { SCROLL_ANIMATION: 1 } });
 const stack = ['season', 'player', 'player'];
 const chat = { sending: true };
 const routes = [{ inbox: chat }, { id: 7, cid: 12, ms: 12500 }, { id: 9 }];
 const page = Object.assign(new Page(), {
   paths: { size: () => stack.length, getParamByIndex: i => routes[i], getAllPathName: () => stack.slice(), pop: () => stack.pop() },
   panel: '画质', fullscreen: true, playerId: 9,
-  tab: 1, accounts: { busy: true }, selection: 0
+  tab: 1, motion: new ScrollNavigation(), bottomHidden: false, accounts: { busy: true }, selection: 0
 });
 const back = () => assert.equal(page.onBackPress(), true);
 routes[2].blocksDismiss = () => true;
@@ -113,6 +113,27 @@ assert.deepEqual(animations, ['hide']);
 page.scroll(1, -12, 68);
 assert.deepEqual(animations, ['hide', 'show']);
 
+// A tab click and the HDS change notification describe the same selection.
+Object.assign(page, { autoTop: true, seriesOrderVisible: true, loadingId: 'old', channelsVisible: false });
+page.scroll(1, 60, 100);
+assert.equal(page.topHidden, true);
+const previousSelection = page.selection;
+for (const tab of [2, 3, 0, 1]) {
+  const previous = page.tab;
+  page.selectTab(tab);
+  page.selectTab(tab);
+  page.scroll(previous, 60, 120);
+  assert.equal(page.tab, tab);
+  assert.equal(page.topHidden, false);
+  assert.equal(page.bottomHidden, false);
+  assert.equal(page.motion.hidden, false);
+}
+assert.equal(page.selection, previousSelection + 4);
+assert.equal(page.seriesOrderVisible, false);
+assert.equal(page.loadingId, '');
+back();
+assert.equal(page.tab, 0);
+
 let refreshes = 0;
 const selections = [];
 Object.assign(page, {
@@ -142,9 +163,16 @@ console.log('Navigation scroll and back tests passed');
 
 // A disposed fullscreen player must restore bars even when the page leaves without a back gesture.
 const system = { Orientation: { LANDSCAPE: 1, UNSPECIFIED: 0 }, getLastWindow: async () => win };
+const edgeTimers = new Map();
+let edgeId = 0;
 const PlayerWindow = runInNewContext(stripTypeScriptTypes(
-  read('player/PlayerWindow').replace(/^import .*$/m, '').replace('export class', 'class')
-) + '\nPlayerWindow', { window: system });
+  readFileSync(new URL('../../entry/oh_modules/@yostar/harmony-ui/src/main/ets/media/HuiVideoWindow.ets',
+    import.meta.url), 'utf8').replace(/^import .*$/gm, '').replace('export class', 'class') + '\n' +
+  read('player/PlayerWindow').replace(/^import .*$/gm, '').replace('export class', 'class')
+) + '\nPlayerWindow', { window: system,
+  setTimeout(fn, ms) { assert.equal(ms, 350); edgeTimers.set(++edgeId, fn); return edgeId; },
+  clearTimeout(id) { edgeTimers.delete(id); }
+});
 const changes = [];
 const win = {
   getWindowProperties: () => ({ isLayoutFullScreen: true, brightness: -1 }),
@@ -160,6 +188,36 @@ player.setFull(true);
 player.dispose();
 assert.deepEqual(changes, ['', 'navigationIndicator=false', 1, 'status,navigation', 'navigationIndicator=true', 2]);
 console.log('Fullscreen restoration passed');
+
+const edgeChanges = [];
+let edgeEnabled = true;
+win.isGestureBackEnabled = () => edgeEnabled;
+win.setGestureBackEnabled = async value => { edgeEnabled = value; edgeChanges.push(value); };
+const guarded = new PlayerWindow();
+await guarded.attach({ getHostContext: () => ({}) });
+guarded.guardDoubleTap();
+guarded.guardDoubleTap();
+assert.deepEqual(edgeChanges, [false]);
+assert.equal(edgeTimers.size, 1);
+edgeTimers.get(edgeId)();
+assert.deepEqual(edgeChanges, [false, true]);
+guarded.guardDoubleTap();
+guarded.setFull(true);
+guarded.guardDoubleTap();
+assert.deepEqual(edgeChanges, [false, true, false, true]);
+assert.equal(edgeTimers.size, 0);
+guarded.setFull(false);
+edgeEnabled = false;
+guarded.guardDoubleTap();
+guarded.restoreBack();
+assert.equal(edgeEnabled, false);
+edgeEnabled = true;
+guarded.guardDoubleTap();
+guarded.dispose();
+guarded.guardDoubleTap();
+assert.equal(edgeEnabled, true);
+assert.equal(edgeTimers.size, 0);
+console.log('Double tap guards only edge back and restores on timeout, fullscreen and disposal');
 
 // Use the same HAR geometry as the app, including overlapping system and gesture areas.
 const geometry = readFileSync(new URL('../../entry/oh_modules/@yostar/harmony-ui/src/main/ets/layout/HuiWindowInsets.ets',
@@ -213,15 +271,17 @@ assert.deepEqual(snapshots.at(-1), { top: 0, bottom: 0, left: 0, right: 0, full:
 binding.detach();
 assert.equal(listeners.size, 0);
 const Layout = runInNewContext(stripTypeScriptTypes('class Layout {\n' +
-  ['titleInset', 'tabClearance', 'destinationInset'].map(method).join('\n') + '\n}\nLayout'),
+  ['titleInset', 'rootGridInset', 'tabClearance', 'destinationInset'].map(method).join('\n') + '\n}\nLayout'),
   { huiClearance, TITLE_HEIGHT: 56 });
 const layout = Object.assign(new Layout(), { edges: snapshots[0], tabHeight: 48 });
 assert.equal(layout.tabClearance(), 73);
+assert.equal(layout.rootGridInset(), 106);
 layout.tabHeight = 68;
 assert.equal(layout.tabClearance(), 93);
 layout.topHidden = layout.bottomHidden = true;
-assert.equal(layout.tabClearance(), 25);
-assert.equal(layout.titleInset(true), 40);
+assert.equal(layout.tabClearance(), 93);
+assert.equal(layout.titleInset(), 96);
+assert.equal(layout.rootGridInset(), 106);
 assert.equal(layout.destinationInset('settings', {}), 0);
 assert.equal(layout.destinationInset('wall', { timeline: { uid: '42' } }), 96);
 assert.equal(layout.destinationInset('wall', { timeline: { uid: '' } }), 0);

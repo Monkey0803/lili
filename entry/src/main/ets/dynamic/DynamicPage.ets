@@ -1,3 +1,4 @@
+import { huiExtent } from '@yostar/harmony-ui';
 import { RetryAction } from '../ui/Appearance';
 import { NavigationPage } from '../ui/NavigationPage';
 import { HuiTheme, HuiButton, AppButtonVariant, huiConfirmDialog, HuiEmptyState, HuiChoiceChip } from '@yostar/harmony-ui';
@@ -51,13 +52,13 @@ export struct DynamicPage {
 
   @Builder
   profile() {
-    Column({ space: 10 }) {
-      Row({ space: 12 }) {
-        Image(this.model.profile?.card.face || '').width(54).height(54).backgroundColor($r('app.color.start')).borderRadius(27)
-        Column({ space: 4 }) {
-          Text(this.model.name).fontColor($r('app.color.ink')).fontSize(18).fontWeight(FontWeight.Bold).maxLines(1)
+    Column({ space: $r('app.float.hui_space_dense') }) {
+      Row({ space: $r('app.float.hui_space_m') }) {
+        Image(this.model.profile?.card.face || '').width($r('app.float.hui_size_54')).height($r('app.float.hui_size_54')).backgroundColor($r('app.color.start')).borderRadius($r('app.float.hui_radius_round_27'))
+        Column({ space: $r('app.float.hui_space_xs') }) {
+          Text(this.model.name).fontColor($r('app.color.ink')).fontSize($r('app.float.hui_font_size_title')).fontWeight(FontWeight.Bold).maxLines(1)
             .textOverflow({ overflow: TextOverflow.Ellipsis })
-          Text('UID ' + this.model.uid).fontSize(12).fontColor($r('app.color.secondary'))
+          Text('UID ' + this.model.uid).fontSize($r('app.float.hui_font_size_label')).fontColor($r('app.color.secondary'))
         }.alignItems(HorizontalAlign.Start).layoutWeight(1)
         if (this.model.profile && this.model.user !== this.model.uid) {
           HuiButton({ theme: this.ui, label: this.model.following ? '已关注' : '关注',
@@ -67,58 +68,58 @@ export struct DynamicPage {
       }.width('100%')
       if (this.model.profile) {
         Text(count(this.model.profile.follower ?? this.model.profile.card.fans) + ' 粉丝    ' +
-          count(this.model.profile.archive_count ?? 0) + ' 投稿').fontSize(14).fontWeight(FontWeight.Medium).fontColor($r('app.color.ink'))
+          count(this.model.profile.archive_count ?? 0) + ' 投稿').fontSize($r('app.float.hui_font_size_section')).fontWeight(FontWeight.Medium).fontColor($r('app.color.ink'))
         if (this.model.profile.card.sign) {
-          Text(this.model.profile.card.sign).fontColor($r('app.color.secondary')).fontSize(13).maxLines(3).textOverflow({ overflow: TextOverflow.Ellipsis })
+          Text(this.model.profile.card.sign).fontColor($r('app.color.secondary')).fontSize($r('app.float.hui_font_size_caption')).maxLines(3).textOverflow({ overflow: TextOverflow.Ellipsis })
         }
       } else if (this.model.profileError) {
         RetryAction({ message: '资料加载失败', run: () => this.model.author() })
       }
-    }.padding(16).alignItems(HorizontalAlign.Start).backgroundColor($r('app.color.surface')).width('100%').borderRadius(16)
+    }.padding($r('app.float.hui_space_l')).alignItems(HorizontalAlign.Start).backgroundColor($r('app.color.surface')).width('100%').borderRadius($r('app.float.hui_radius_card'))
   }
 
   @Builder
   mediaCard(item: Post) {
-    Row({ space: 10 }) {
+    Row({ space: $r('app.float.hui_space_dense') }) {
       Stack({ alignContent: Alignment.BottomEnd }) {
-        Image(item.cover).width(122).height(72).objectFit(ImageFit.Cover).backgroundColor($r('app.color.subtle')).borderRadius(8)
-        Text(item.duration || '播放').fontSize(11).fontColor(Color.White).backgroundColor('#AA11131C')
-          .borderRadius(4).padding(3).margin(4)
+        Image(item.cover).width($r('app.float.result_cover_width')).height($r('app.float.hui_size_72')).objectFit(ImageFit.Cover).backgroundColor($r('app.color.subtle')).borderRadius($r('app.float.hui_radius_thumbnail'))
+        Text(item.duration || '播放').fontSize($r('app.float.hui_font_size_metadata')).fontColor(Color.White).backgroundColor($r('app.color.hui_overlay_duration'))
+          .borderRadius($r('app.float.hui_radius_badge')).padding($r('app.float.hui_space_xs')).margin($r('app.float.hui_space_xs'))
       }
-      Text(item.title).fontSize(15).lineHeight(21).fontColor($r('app.color.ink')).layoutWeight(1).maxLines(3)
+      Text(item.title).fontSize($r('app.float.hui_font_size_compact')).lineHeight($r('app.float.hui_line_height_section')).fontColor($r('app.color.ink')).layoutWeight(1).maxLines(3)
         .textOverflow({ overflow: TextOverflow.Ellipsis })
-    }.width('100%').padding(10).backgroundColor(this.model.videos ? $r('app.color.surface') : $r('app.color.start'))
-      .borderRadius(12).onClick(() => this.play(item.bvid))
+    }.width('100%').padding($r('app.float.hui_space_dense')).backgroundColor(this.model.videos ? $r('app.color.surface') : $r('app.color.start'))
+      .borderRadius($r('app.float.hui_radius_media')).onClick(() => this.play(item.bvid))
   }
 
   @Builder
   body(item: Post, full: boolean) {
-    Column({ space: 10 }) {
-      Row({ space: 10 }) {
-        Image(item.avatar).width(36).height(36).backgroundColor($r('app.color.subtle')).borderRadius(18)
-        Column({ space: 3 }) {
-          Text(item.name).fontSize(15).fontColor(this.ui.accent).fontWeight(FontWeight.Medium).maxLines(1)
-          Text(item.time).fontSize(12).fontColor($r('app.color.secondary'))
+    Column({ space: $r('app.float.hui_space_dense') }) {
+      Row({ space: $r('app.float.hui_space_dense') }) {
+        Image(item.avatar).width($r('app.float.hui_choice_compact')).height($r('app.float.hui_choice_compact')).backgroundColor($r('app.color.subtle')).borderRadius($r('app.float.hui_radius_round_18'))
+        Column({ space: $r('app.float.hui_space_xs') }) {
+          Text(item.name).fontSize($r('app.float.hui_font_size_compact')).fontColor(this.ui.accent).fontWeight(FontWeight.Medium).maxLines(1)
+          Text(item.time).fontSize($r('app.float.hui_font_size_label')).fontColor($r('app.color.secondary'))
         }.alignItems(HorizontalAlign.Start).layoutWeight(1)
       }.onClick(() => { if (item.uid && item.uid !== this.model.uid) { this.author(item.uid, item.name); } })
       if (item.title && !item.bvid) {
-        Text(item.title).fontColor($r('app.color.ink')).fontWeight(FontWeight.Bold).fontSize(17)
+        Text(item.title).fontColor($r('app.color.ink')).fontWeight(FontWeight.Bold).fontSize($r('app.float.hui_font_size_title'))
       }
       if (item.text) {
-        Text(item.text).width('100%').fontColor($r('app.color.ink')).fontSize(15).lineHeight(23).maxLines(full ? 10000 : 5)
+        Text(item.text).width('100%').fontColor($r('app.color.ink')).fontSize($r('app.float.hui_font_size_compact')).lineHeight($r('app.float.hui_line_height_body')).maxLines(full ? 10000 : 5)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
       }
       if (item.bvid) { this.mediaCard(item) }
       if (item.pictures.length) {
         if (full) {
           ForEach(item.pictures, (pic: string) => {
-            Image(pic).width('100%').autoResize(true).fitOriginalSize(true).objectFit(ImageFit.Contain).borderRadius(10)
+            Image(pic).width('100%').autoResize(true).fitOriginalSize(true).objectFit(ImageFit.Contain).borderRadius($r('app.float.hui_radius_media'))
           })
         } else {
-          Row({ space: 5 }) {
+          Row({ space: $r('app.float.hui_space_xs') }) {
             ForEach(item.pictures.slice(0, 3), (pic: string) => {
               Image(pic).layoutWeight(1).height(item.pictures.length === 1 ? 166 : 95)
-                .objectFit(ImageFit.Cover).borderRadius(8).backgroundColor($r('app.color.subtle'))
+                .objectFit(ImageFit.Cover).borderRadius($r('app.float.hui_radius_thumbnail')).backgroundColor($r('app.color.subtle'))
             })
           }.width('100%')
         }
@@ -128,43 +129,43 @@ export struct DynamicPage {
 
   @Builder
   card(item: Post, full: boolean) {
-    Column({ space: 10 }) {
+    Column({ space: $r('app.float.hui_space_dense') }) {
       this.body(item, full)
       if (item.original) {
-        Column() { this.body(item.original, full) }.padding(12).width('100%').backgroundColor($r('app.color.start')).borderRadius(10)
+        Column() { this.body(item.original, full) }.padding($r('app.float.hui_space_m')).width('100%').backgroundColor($r('app.color.start')).borderRadius($r('app.float.hui_radius_media'))
           .onClick(() => { if (item.original?.id) { this.open(item.original); } })
       }
       Divider().color($r('app.color.subtle'))
       Row() {
         Text('转发 ' + count(item.shares) + '     评论 ' + count(item.replies) + '     赞 ' + count(item.likes))
-          .fontColor($r('app.color.secondary')).fontSize(13).layoutWeight(1)
-        if (!full) { Text('详情').fontSize(13).fontColor(this.ui.accent).height(32) }
+          .fontColor($r('app.color.secondary')).fontSize($r('app.float.hui_font_size_caption')).layoutWeight(1)
+        if (!full) { Text('详情').fontSize($r('app.float.hui_font_size_caption')).fontColor(this.ui.accent).height($r('app.float.hui_size_32')) }
       }.width('100%')
-    }.padding(14).width('100%').borderRadius(14).backgroundColor($r('app.color.surface'))
+    }.padding($r('app.float.hui_space_m')).width('100%').borderRadius($r('app.float.hui_radius_round_14')).backgroundColor($r('app.color.surface'))
       .onClick(() => { if (!full) { this.open(item); } })
   }
 
   build() {
-    Column({ space: 10 }) {
+    Column({ space: $r('app.float.hui_space_dense') }) {
       if (!this.model.uid && !this.model.current && !this.model.user) {
         Blank()
-        Text('登录后查看你关注的 UP 主动态').fontSize(15).fontColor($r('app.color.secondary'))
+        Text('登录后查看你关注的 UP 主动态').fontSize($r('app.float.hui_font_size_compact')).fontColor($r('app.color.secondary'))
         HuiButton({ theme: this.ui, label: '登录', immersive: this.ui.immersive, onTap: this.login })
         Blank()
       } else {
         if (this.model.uid) {
           this.profile()
-          Row({ space: 24 }) {
+          Row({ space: $r('app.float.hui_space_xxl') }) {
             HuiChoiceChip({ theme: this.ui, label: '视频投稿', compact: true, selected: this.model.videos,
               onPick: () => this.switch(true) })
             HuiChoiceChip({ theme: this.ui, label: '动态', compact: true, selected: !this.model.videos,
               onPick: () => this.switch(false) })
-          }.width('100%').padding({ left: 8 })
+          }.width('100%').padding({ left: $r('app.float.hui_space_s') })
           if (this.model.partial) {
-            Text('投稿接口受限，仅展示搜索中 UID 匹配的视频').fontSize(12).fontColor($r('app.color.secondary')).width('100%')
+            Text('投稿接口受限，仅展示搜索中 UID 匹配的视频').fontSize($r('app.float.hui_font_size_label')).fontColor($r('app.color.secondary')).width('100%')
           }
         }
-        List({ scroller: this.page.scroller, space: 10 }) {
+        List({ scroller: this.page.scroller, space: huiExtent(this.getUIContext(), $r('app.float.hui_space_dense')) }) {
           if (this.model.current) {
             ListItem() { this.card(this.model.current, true) }
           } else {
@@ -178,13 +179,13 @@ export struct DynamicPage {
           ListItem() {
             Row() {
               if (this.model.loading) {
-                LoadingProgress().color(this.ui.accent).width(34).height(34)
+                LoadingProgress().color(this.ui.accent).width($r('app.float.hui_size_34')).height($r('app.float.hui_size_34'))
               } else if (this.model.error) {
                 RetryAction({ message: this.model.error, run: () => this.model.load(!!this.model.next) })
               } else if (this.model.next) {
-                Text('加载更多').fontSize(14).height(48).fontColor(this.ui.accent).onClick(() => this.model.load(true))
+                Text('加载更多').fontSize($r('app.float.hui_font_size_section')).height($r('app.float.hui_tap_target_size')).fontColor(this.ui.accent).onClick(() => this.model.load(true))
               } else if (!this.model.current) {
-                HuiEmptyState({ message: this.model.rows.length ? '已到末尾' : '暂无内容' }).height(44)
+                HuiEmptyState({ message: this.model.rows.length ? '已到末尾' : '暂无内容' }).height($r('app.float.hui_control_small'))
               }
             }.width('100%').justifyContent(FlexAlign.Center)
           }
@@ -193,6 +194,6 @@ export struct DynamicPage {
           if (state !== ScrollState.Idle) { this.scroll(delta, this.page.scroller.currentOffset()?.yOffset ?? 0); }
         })
       }
-    }.width('100%').height('100%').padding({ left: 14, right: 14 }).backgroundColor($r('app.color.start'))
+    }.width('100%').height('100%').padding({ left: $r('app.float.hui_space_m'), right: $r('app.float.hui_space_m') }).backgroundColor($r('app.color.start'))
   }
 }

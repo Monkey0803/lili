@@ -1,6 +1,6 @@
 import { Credits } from '../series/Progress';
 import { plain, Query } from '../search/Query';
-import { pgc, requestApi } from './Transport';
+import { pgc, requestApi, requestRanking } from './Transport';
 import { util } from '@kit.ArkTS';
 import core from 'liblili.so';
 
@@ -143,15 +143,75 @@ function videoPage(rows: Raw[], more: boolean, fallback: boolean = false): FeedP
   return { videos: videos, hasMore: more && rows.length > 0, fallback: fallback };
 }
 
+export const RANK_RESTRICTED: string = '榜单请求受限，请稍后重试';
+
+interface RankSnapshot { rid: number; saved: number; rows: Raw[] }
+
+// Only public card fields are cached, never the response, session, playback URLs or account data.
+export function encodeRank(rid: number, items: VideoInfo[]): string {
+  const rows = items.slice(0, 100).map((item: VideoInfo): Raw => {
+    return { bvid: item.bvid, pic: item.pic, title: item.title, author: item.author,
+      duration: item.duration, play: item.views };
+  });
+  const snapshot: RankSnapshot = { rid: rid, saved: Date.now(), rows: rows };
+  return JSON.stringify(snapshot);
+}
+
+export function decodeRank(rid: number, value: string): VideoInfo[] {
+  if (!value) { return []; }
+  try {
+    const snapshot = JSON.parse(value) as RankSnapshot;
+    const age = Date.now() - snapshot.saved;
+    if (snapshot.rid !== rid || !Number.isFinite(age) || age < 0 || age > 6 * 60 * 60 * 1000 ||
+      !Array.isArray(snapshot.rows) || snapshot.rows.length > 100) { return []; }
+    return videoPage(snapshot.rows, false).videos;
+  } catch (_) { return []; }
+}
+
+async function rankingPage(rid: number, active: () => boolean): Promise<FeedPage> {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    let status = 0;
+    let reason = 'network';
+    let reply: Reply<Payload> | undefined = undefined;
+    try {
+      const response = await requestRanking(rid);
+      status = response.responseCode;
+      if (status === 200) {
+        reason = 'invalid-json';
+        const bytes = new Uint8Array(response.result as ArrayBuffer);
+        const body = util.TextDecoder.create('utf-8').decodeToString(bytes);
+        reply = JSON.parse(body) as Reply<Payload>;
+      } else { reason = 'http-' + status; }
+    } catch (_) {
+      // 请求失败或响应不完整时，只重试一次当前页面的只读请求。
+    }
+    if (!active()) { throw new Error('榜单已切换'); }
+    if (reply && reply.code !== 0) {
+      console.warn('Lili rank rid=' + rid + ' code=' + reply.code);
+      throw new Error(reply.code === -352 ? RANK_RESTRICTED : '榜单服务暂不可用');
+    }
+    if (reply && Array.isArray(reply.data?.list)) {
+      const result = videoPage(reply.data.list, false);
+      if (result.videos.length) { return result; }
+      reason = 'empty';
+    }
+    console.warn('Lili rank rid=' + rid + ' attempt=' + (attempt + 1) + ' reason=' + reason);
+    if (status === 403 || status === 412 || status === 429) { throw new Error(RANK_RESTRICTED); }
+    if (attempt > 0 || (status !== 0 && status !== 200 && status < 500)) { break; }
+    await new Promise<void>((resolve) => { setTimeout(resolve, 500); });
+    if (!active()) { throw new Error('榜单已切换'); }
+  }
+  throw new Error('榜单加载失败');
+}
+
 export async function browse(section: FeedTab, query: string, rid: number, page: number,
-  freshIndex: number, fallback: boolean, filters: Query = new Query()): Promise<FeedPage> {
+  freshIndex: number, fallback: boolean, filters: Query = new Query(), active: () => boolean = () => true): Promise<FeedPage> {
   if (section === FeedTab.Search) {
     const data = await json(filters.path(query, page));
     return videoPage(data.result ?? [], data.numPages === undefined || page < data.numPages);
   }
   if (section === FeedTab.Ranking || section === FeedTab.Channel) {
-    const data = await json('web-interface/ranking/v2?rid=' + (section === FeedTab.Ranking ? 0 : rid) + '&type=all');
-    return videoPage(data.list ?? [], false);
+    return rankingPage(section === FeedTab.Ranking ? 0 : rid, active);
   }
   if (section === FeedTab.Recommend && !fallback) {
     try {

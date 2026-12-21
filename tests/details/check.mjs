@@ -42,7 +42,6 @@ const pending = stale.load('BV1');
 stale.dispose();
 await pending;
 assert.equal(stale.rows.length, 0);
-console.log('Video details checks passed');
 
 let calls = 0;
 request = async () => {
@@ -55,3 +54,85 @@ await empty.load('BV1');
 assert.equal(calls, 1);
 assert.equal(empty.loaded, true);
 assert.equal(empty.rows.length, 0);
+
+// Large ranking payloads, transient failures and paging must preserve the selected feed.
+const rankCalls = [];
+let replies = [];
+const feedApi = runInNewContext(stripTypeScriptTypes([
+  read('data/Bili'), read('data/Feed').replace(/^@Observed$/gm, ''),
+  '({ browse, FeedTab, Feed, Load, VideoSource })'
+].join('\n'), { mode: 'transform' }), {
+  plain: (text = '') => text, Query: class {}, DataOperationType: { ADD: 'add', RELOAD: 'reload' },
+  util: { TextDecoder: { create: () => ({ decodeToString: bytes => new TextDecoder().decode(bytes) }) } },
+  setTimeout: callback => callback(),
+  requestRanking: async rid => {
+    rankCalls.push(rid);
+    const next = replies.shift();
+    if (next instanceof Error) throw next;
+    return { responseCode: typeof next === 'number' ? next : 200,
+      result: new TextEncoder().encode(typeof next === 'string' ? next : JSON.stringify(next)).buffer };
+  }
+});
+const ranked = { code: 0, data: { list: [{ ...item, desc: '中'.repeat(70000), title: '完整的游戏标题' }] } };
+const feed = new feedApi.Feed();
+const snapshots = new Map();
+feed.rankStore = { readRank: rid => snapshots.get(rid), saveRank: (rid, data) => snapshots.set(rid, data) };
+feed.section = feedApi.FeedTab.Channel;
+replies = ['{"code":0,', ranked];
+await feed.load(feedApi.Load.Initial);
+assert.deepEqual(rankCalls, [1008, 1008]);
+assert.equal(feed.source.getData(0).title, '完整的游戏标题');
+assert.equal(feed.more, false);
+replies = [503, new Error('timeout')];
+await feed.load(feedApi.Load.Refresh);
+assert.match(feed.error, /保留/);
+assert.equal(feed.size, 1);
+for (const failure of [403, 429, { code: -352 }]) {
+  replies = [failure, ranked];
+  await assert.rejects(feedApi.browse(feedApi.FeedTab.Ranking, '', 1008, 1, 1, false));
+  assert.equal(replies.length, 1);
+  assert.equal(rankCalls.at(-1), 0);
+}
+replies = [new Error('offline'), ranked];
+await assert.rejects(feedApi.browse(feedApi.FeedTab.Ranking, '', 0, 1, 1, false, {}, () => false));
+assert.equal(replies.length, 1);
+replies = [{ code: -352 }];
+await feed.load(feedApi.Load.Refresh);
+assert.match(feed.error, /请求受限.*保留/);
+assert.equal(feed.size, 1);
+replies = [{ code: 0, data: { list: [] } }, ranked];
+assert.equal((await feedApi.browse(feedApi.FeedTab.Ranking, '', 1008, 1, 1, false)).videos.length, 1);
+const updates = [];
+const source = new feedApi.VideoSource();
+source.registerDataChangeListener({ onDatasetChange: ops => updates.push(...ops) });
+source.replace([item]);
+source.append([other, { ...item, bvid: 'BV3' }]);
+source.append([]);
+assert.deepEqual(JSON.parse(JSON.stringify(updates)), [{ type: 'reload' }, { type: 'add', index: 1, count: 2 }]);
+assert.equal(source.totalCount(), 3);
+const restoredRank = new feedApi.Feed();
+restoredRank.rankStore = feed.rankStore;
+restoredRank.section = feedApi.FeedTab.Ranking;
+replies = [{ code: -352 }];
+await restoredRank.load(feedApi.Load.Initial);
+assert.equal(restoredRank.size, 0);
+assert.match(restoredRank.error, /请求受限/);
+restoredRank.section = feedApi.FeedTab.Channel;
+replies = [{ code: -352 }];
+await restoredRank.load(feedApi.Load.Initial);
+assert.equal(restoredRank.cachedRank, true);
+assert.equal(restoredRank.source.getData(0).title, '完整的游戏标题');
+assert.ok(!snapshots.get(1008).includes('desc'));
+replies = [ranked];
+await restoredRank.load(feedApi.Load.Refresh);
+assert.equal(restoredRank.cachedRank, false);
+assert.equal(restoredRank.error, '');
+for (const saved of [0, Date.now() + 60000]) {
+  const staleFeed = new feedApi.Feed();
+  staleFeed.section = feedApi.FeedTab.Channel;
+  staleFeed.rankStore = { readRank: () => JSON.stringify({rid: 1008, saved, rows: [item]}) };
+  replies = [{code: -352}];
+  await staleFeed.load(feedApi.Load.Initial);
+  assert.equal(staleFeed.size, 0);
+}
+console.log('Video details, ranking and pagination checks passed');

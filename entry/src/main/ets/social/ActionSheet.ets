@@ -23,7 +23,7 @@ export struct ActionSheet {
           Text((this.model.photoIndex + 1) + ' / ' + this.model.gallery.length).fontColor(Color.White)
           Blank()
           IconAction({ glass: false, label: '关闭', symbol: $r('sys.symbol.xmark'), overVideo: true, run: () => { this.panel = ''; } })
-        }.width('100%').padding({ left: 18, right: 18 })
+        }.width('100%').padding({ left: $r('app.float.hui_space_l'), right: $r('app.float.hui_space_l') })
         Swiper() {
           ForEach(this.model.gallery, (url: string) => {
             Image(url).objectFit(ImageFit.Contain).width('100%').height('100%')
@@ -31,10 +31,10 @@ export struct ActionSheet {
           })
         }.index(this.model.photoIndex).loop(false).layoutWeight(1).width('100%')
           .onChange((index: number) => { this.model.photoIndex = index; })
-      }.backgroundColor('#141414').width('100%').height('100%')
+      }.backgroundColor($r('app.color.hui_overlay_viewer')).width('100%').height('100%')
     } else {
       Scroll() {
-        Column({ space: 14 }) {
+        Column({ space: $r('app.float.hui_space_m') }) {
           HuiSheetHeader({ theme: this.ui, title: this.panel, locked: this.model.writing,
             close: () => { this.panel = ''; } }) {
             if (this.panel === '发表评论') {
@@ -44,12 +44,12 @@ export struct ActionSheet {
             }
           }
           if (this.panel === '登录') {
-            Text('登录后即可参与互动。前往账号页将退出当前播放。').fontColor($r('app.color.ink')).fontSize(15).width('100%')
+            Text('登录后即可参与互动。前往账号页将退出当前播放。').fontColor($r('app.color.ink')).fontSize($r('app.float.hui_font_size_compact')).width('100%')
             this.confirm('前往登录', () => { this.panel = ''; this.login(); })
           } else if (this.panel === '投币') {
             Text('已投 ' + this.model.donated + ' 枚，本视频最多 ' + this.model.limit + ' 枚。投币后无法撤销。')
-              .width('100%').fontColor($r('app.color.secondary')).fontSize(14)
-            Row({ space: 12 }) {
+              .width('100%').fontColor($r('app.color.secondary')).fontSize($r('app.float.hui_font_size_section'))
+            Row({ space: $r('app.float.hui_space_m') }) {
               ForEach([1, 2], (amount: number) => {
                 if (amount + this.model.donated <= this.model.limit) {
                   HuiChoiceChip({ theme: this.ui, label: amount + ' 枚', block: true, selected: this.model.amount === amount,
@@ -66,30 +66,30 @@ export struct ActionSheet {
                 onTap: () => this.model.check() })
             }
           } else if (this.panel === '取消关注') {
-            Text('确定不再关注这位 UP 主？').fontColor($r('app.color.ink')).width('100%').fontSize(15)
+            Text('确定不再关注这位 UP 主？').fontColor($r('app.color.ink')).width('100%').fontSize($r('app.float.hui_font_size_compact'))
             this.confirm('确认取消关注', () => this.model.setFollow(false))
           } else if (this.panel === '发表评论') {
             if (this.model.target) {
-              Text('回复 ' + this.model.target).fontColor(this.ui.accent).width('100%').maxLines(1).fontSize(14)
+              Text('回复 ' + this.model.target).fontColor(this.ui.accent).width('100%').maxLines(1).fontSize($r('app.float.hui_font_size_section'))
             }
             CommentEditor({ model: this.model })
           } else if (this.panel === '收藏到') {
             if (this.model.folderLoading) {
-              LoadingProgress().width(36).height(36).color(this.ui.accent)
+              LoadingProgress().width($r('app.float.hui_choice_compact')).height($r('app.float.hui_choice_compact')).color(this.ui.accent)
             } else if (this.model.folderError) {
               RetryAction({ message: this.model.folderError, label: '重试加载收藏夹', run: () => this.model.openFolders() })
             } else if (!this.model.folders.length) {
-              Text('暂无收藏夹，请先在哔哩哔哩创建').fontColor($r('app.color.ink')).fontSize(14)
+              Text('暂无收藏夹，请先在哔哩哔哩创建').fontColor($r('app.color.ink')).fontSize($r('app.float.hui_font_size_section'))
             } else {
               List() {
                 ForEach(this.model.folders, (folder: Folder) => {
                   ListItem() {
                     Row() {
-                      Text(folder.title).fontSize(16).fontColor($r('app.color.ink')).layoutWeight(1).maxLines(1)
+                      Text(folder.title).fontSize($r('app.float.hui_font_size_body')).fontColor($r('app.color.ink')).layoutWeight(1).maxLines(1)
                       if (this.model.selected.includes(folder.id)) {
-                        SymbolGlyph($r('sys.symbol.checkmark')).fontSize(18).fontColor([this.ui.accent])
+                        SymbolGlyph($r('sys.symbol.checkmark')).fontSize($r('app.float.hui_icon_size_small')).fontColor([this.ui.accent])
                       }
-                    }.width('100%').height(48).accessibilitySelected(this.model.selected.includes(folder.id))
+                    }.width('100%').height($r('app.float.hui_tap_target_size')).accessibilitySelected(this.model.selected.includes(folder.id))
                       .onClick(() => this.model.selectFolder(folder.id))
                   }
                 }, (folder: Folder) => String(folder.id))
@@ -97,7 +97,7 @@ export struct ActionSheet {
               this.confirm('保存收藏', () => this.model.confirmFolders())
             }
           }
-        }.width('100%').padding({ left: 20, right: 20, bottom: 20 }).enabled(!this.model.writing)
+        }.width('100%').padding({ left: $r('app.float.hui_space_xl'), right: $r('app.float.hui_space_xl'), bottom: $r('app.float.hui_space_xl') }).enabled(!this.model.writing)
       }.width('100%').height('100%').align(Alignment.Top)
     }
   }

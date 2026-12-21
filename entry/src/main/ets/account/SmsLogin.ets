@@ -149,11 +149,11 @@ struct PassportView {
   }
 
   build() {
-    Column({ space: 8 }) {
+    Column({ space: $r('app.float.hui_space_s') }) {
       Text(this.accounts.busy ? '正在验证账号…' : '哔哩哔哩官方登录 · passport.bilibili.com')
-        .fontSize(13).fontColor($r('app.color.secondary')).width('100%')
+        .fontSize($r('app.float.hui_font_size_caption')).fontColor($r('app.color.secondary')).width('100%')
       if (this.error) {
-        Text('登录页面加载失败，请检查网络后重试').fontSize(14).margin({ top: 40 })
+        Text('登录页面加载失败，请检查网络后重试').fontSize($r('app.float.hui_font_size_section')).margin({ top: $r('app.float.hui_space_wide') })
         HuiButton({ theme: this.ui, label: '重新加载', showIcon: true, icon: $r('sys.symbol.arrow_clockwise'),
           immersive: this.ui.immersive, onTap: () => {
           this.error = false;
@@ -183,21 +183,21 @@ struct PassportView {
             .onErrorReceive((event) => { if (event.request.isMainFrame()) { this.loadFailed(); } })
             .onHttpErrorReceive((event) => { if (event.request.isMainFrame()) { this.loadFailed(); } })
           if (this.received) {
-            Column({ space: 14 }) {
-              LoadingProgress().width(36).height(36).color(this.ui.accent)
-              Text('已收到登录会话，请勿重复提交验证码').fontSize(16).fontColor($r('app.color.ink'))
+            Column({ space: $r('app.float.hui_space_m') }) {
+              LoadingProgress().width($r('app.float.hui_choice_compact')).height($r('app.float.hui_choice_compact')).color(this.ui.accent)
+              Text('已收到登录会话，请勿重复提交验证码').fontSize($r('app.float.hui_font_size_body')).fontColor($r('app.color.ink'))
               if (!this.accounts.busy) {
                 Text(this.continuing ? '若仍未完成，可先登录，之后扫码开启自动续期。' :
                   '正在等待官方页面跳转。若未自动跳转，可继续验证。')
-                  .fontSize(14).fontColor($r('app.color.secondary')).textAlign(TextAlign.Center)
+                  .fontSize($r('app.float.hui_font_size_section')).fontColor($r('app.color.secondary')).textAlign(TextAlign.Center)
                 HuiButton({ theme: this.ui, label: this.continuing ? '先登录，暂不开启续期' : '继续验证登录',
                   immersive: this.ui.immersive, onTap: () => this.continueLogin() })
               }
-            }.padding(16).width('100%').height('100%').backgroundColor($r('app.color.surface'))
+            }.padding($r('app.float.hui_space_l')).width('100%').height('100%').backgroundColor($r('app.color.surface'))
               .justifyContent(FlexAlign.Center)
-          } else if (this.loading) { LoadingProgress().width(40).height(40).color(this.ui.accent) }
+          } else if (this.loading) { LoadingProgress().width($r('app.float.hui_control_compact')).height($r('app.float.hui_control_compact')).color(this.ui.accent) }
         }.layoutWeight(1).width('100%')
       }
-    }.width('100%').padding({ bottom: 12 })
+    }.width('100%').padding({ bottom: $r('app.float.hui_space_m') })
   }
 }

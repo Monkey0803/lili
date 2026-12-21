@@ -6,11 +6,11 @@ export struct MenuLabel {
   @Prop label: string;
 
   build() {
-    Row({ space: 6 }) {
-      Text(this.label).fontSize(14).fontColor(this.ui.accent)
+    Row({ space: $r('app.float.hui_space_compact') }) {
+      Text(this.label).fontSize($r('app.float.hui_font_size_section')).fontColor(this.ui.accent)
         .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).flexShrink(1)
-      SymbolGlyph($r('sys.symbol.chevron_down')).fontSize(14).fontColor([this.ui.accent])
-    }.height(44).accessibilityGroup(true).accessibilityRole(AccessibilityRoleType.BUTTON)
+      SymbolGlyph($r('sys.symbol.chevron_down')).fontSize($r('app.float.hui_icon_14')).fontColor([this.ui.accent])
+    }.height($r('app.float.hui_control_small')).accessibilityGroup(true).accessibilityRole(AccessibilityRoleType.BUTTON)
       .accessibilityText(this.label)
   }
 }
@@ -21,7 +21,7 @@ export struct MoreMenuIcon {
   @Prop label: string;
 
   build() {
-    SymbolGlyph($r('sys.symbol.more')).fontSize(21).fontColor([this.ui.accent]).width(44).height(44)
+    SymbolGlyph($r('sys.symbol.more')).fontSize($r('app.float.hui_icon_size')).fontColor([this.ui.accent]).width($r('app.float.hui_control_small')).height($r('app.float.hui_control_small'))
       .accessibilityText(this.label).accessibilityRole(AccessibilityRoleType.BUTTON)
   }
 }

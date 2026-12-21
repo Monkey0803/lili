@@ -11,49 +11,49 @@ struct ReplyRow {
   @ObjectLink item: CommentItem;
   root: string = '';
   build() {
-    Column({ space: 7 }) {
-      Row({ space: 8 }) {
-        Image(this.item.avatar).width(26).height(26).borderRadius(13).backgroundColor($r('app.color.subtle'))
-        Text(this.item.author).fontSize(13).fontWeight(FontWeight.Medium).fontColor($r('app.color.secondary'))
+    Column({ space: $r('app.float.hui_space_s') }) {
+      Row({ space: $r('app.float.hui_space_s') }) {
+        Image(this.item.avatar).width($r('app.float.hui_size_26')).height($r('app.float.hui_size_26')).borderRadius($r('app.float.hui_radius_round_13')).backgroundColor($r('app.color.subtle'))
+        Text(this.item.author).fontSize($r('app.float.hui_font_size_caption')).fontWeight(FontWeight.Medium).fontColor($r('app.color.secondary'))
           .layoutWeight(1).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
-        Text(this.item.date).fontSize(11).fontColor($r('app.color.secondary'))
+        Text(this.item.date).fontSize($r('app.float.hui_font_size_metadata')).fontColor($r('app.color.secondary'))
       }.width('100%')
       if (this.item.text) {
         Text() {
           ForEach(this.item.spans, (part: Fragment) => {
             if (part.url) {
-              ImageSpan(part.url).width(22).height(22).verticalAlign(ImageSpanAlignment.CENTER)
+              ImageSpan(part.url).width($r('app.float.hui_size_22')).height($r('app.float.hui_size_22')).verticalAlign(ImageSpanAlignment.CENTER)
             } else {
               Span(part.text)
             }
           })
-        }.fontSize(15).fontColor($r('app.color.ink')).lineHeight(23).width('100%')
+        }.fontSize($r('app.float.hui_font_size_compact')).fontColor($r('app.color.ink')).lineHeight($r('app.float.hui_line_height_body')).width('100%')
       }
       if (this.item.pictures.length) {
         Flex({ wrap: FlexWrap.Wrap }) {
           ForEach(this.item.pictures, (url: string, index: number) => {
             Image(url).width(this.item.pictures.length === 1 ? '56%' : '31%').aspectRatio(1)
-              .borderRadius(9).backgroundColor($r('app.color.subtle')).margin({ right: 5, bottom: 5 })
+              .borderRadius($r('app.float.hui_radius_thumbnail')).backgroundColor($r('app.color.subtle')).margin({ right: $r('app.float.hui_space_xs'), bottom: $r('app.float.hui_space_xs') })
               .onClick(() => this.model.previewPictures(this.item, index))
           })
         }.width('100%')
       }
       if (!this.root && this.item.preview.length && this.model.root !== this.item.id) {
-        Column({ space: 4 }) {
+        Column({ space: $r('app.float.hui_space_xs') }) {
           ForEach(this.item.preview, (line: string) => {
-            Text(line).fontSize(13).fontColor($r('app.color.ink')).width('100%').maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
+            Text(line).fontSize($r('app.float.hui_font_size_caption')).fontColor($r('app.color.ink')).width('100%').maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
           })
-        }.width('100%').padding(10).backgroundColor($r('app.color.start')).borderRadius(9)
+        }.width('100%').padding($r('app.float.hui_space_dense')).backgroundColor($r('app.color.start')).borderRadius($r('app.float.hui_radius_thumbnail'))
           .onClick(() => this.model.expand(this.item.id))
       }
-      Row({ space: 18 }) {
+      Row({ space: $r('app.float.hui_space_l') }) {
         if (!this.root && this.item.children) {
-          Row({ space: 4 }) {
+          Row({ space: $r('app.float.hui_space_xs') }) {
             Text(this.model.root === this.item.id ? '收起回复' : '查看 ' + count(this.item.children) + ' 条回复')
-              .fontColor(this.ui.accent).fontSize(13)
+              .fontColor(this.ui.accent).fontSize($r('app.float.hui_font_size_caption'))
             SymbolGlyph(this.model.root === this.item.id ? $r('sys.symbol.chevron_up') : $r('sys.symbol.chevron_down'))
-              .fontSize(14).fontColor([this.ui.accent])
-          }.height(44).accessibilityGroup(true).accessibilityRole(AccessibilityRoleType.BUTTON)
+              .fontSize($r('app.float.hui_font_size_section')).fontColor([this.ui.accent])
+          }.height($r('app.float.hui_control_small')).accessibilityGroup(true).accessibilityRole(AccessibilityRoleType.BUTTON)
             .onClick(() => {
               if (this.model.root === this.item.id) { this.model.closeThread(); }
               else { this.model.expand(this.item.id); }
@@ -66,7 +66,7 @@ struct ReplyRow {
         IconAction({ glass: false, label: '回复', symbol: $r('sys.symbol.arrowshape_turn_up_left'),
           run: () => this.model.compose(this.item, this.root || this.item.id) })
       }.width('100%')
-    }.width('100%').padding({ top: 10, bottom: 4 })
+    }.width('100%').padding({ top: $r('app.float.hui_space_dense'), bottom: $r('app.float.hui_space_xs') })
   }
 }
 
@@ -83,7 +83,7 @@ export struct Discussion {
 
   build() {
     Column() {
-      Row({ space: 16 }) {
+      Row({ space: $r('app.float.hui_space_l') }) {
         HuiChoiceChip({ theme: this.ui, label: '热门', compact: true, selected: !this.model.newest, onPick: () => this.sort(false) })
         HuiChoiceChip({ theme: this.ui, label: '最新', compact: true, selected: this.model.newest, onPick: () => this.sort(true) })
         Blank()
@@ -100,18 +100,18 @@ export struct Discussion {
                     ReplyRow({ model: this.model, item: child, root: item.id })
                   }, (child: CommentItem) => child.id + ':' + child.likes + ':' + child.liked)
                   if (this.model.childLoading) {
-                    LoadingProgress().color(this.ui.accent).height(32).width(32)
+                    LoadingProgress().color(this.ui.accent).height($r('app.float.hui_size_32')).width($r('app.float.hui_size_32'))
                   } else if (this.model.childPage && this.model.childError) {
                     RetryAction({ message: '回复加载失败', run: () => this.model.expand(item.id) })
                   } else if (this.model.childPage) {
-                    Text('更多回复').height(44).fontSize(13).fontColor(this.ui.accent).onClick(() => this.model.expand(item.id))
+                    Text('更多回复').height($r('app.float.hui_control_small')).fontSize($r('app.float.hui_font_size_caption')).fontColor(this.ui.accent).onClick(() => this.model.expand(item.id))
                   } else if (this.model.children.length) {
                     IconAction({ glass: false, label: '收起本条回复', symbol: $r('sys.symbol.chevron_up'),
                       run: () => this.model.closeThread() })
                   } else {
-                    Text('暂无可见回复').height(44).fontSize(13).fontColor($r('app.color.secondary'))
+                    Text('暂无可见回复').height($r('app.float.hui_control_small')).fontSize($r('app.float.hui_font_size_caption')).fontColor($r('app.color.secondary'))
                   }
-                }.padding({ left: 14, right: 10 }).backgroundColor($r('app.color.start')).borderRadius(12).width('100%')
+                }.padding({ left: $r('app.float.hui_space_m'), right: $r('app.float.hui_space_dense') }).backgroundColor($r('app.color.start')).borderRadius($r('app.float.hui_radius_media')).width('100%')
               }
               Divider().color($r('app.color.subtle'))
             }
@@ -120,23 +120,23 @@ export struct Discussion {
         ListItem() {
           Row() {
             if (this.model.loading) {
-              LoadingProgress().color(this.ui.accent).height(32).width(32)
+              LoadingProgress().color(this.ui.accent).height($r('app.float.hui_size_32')).width($r('app.float.hui_size_32'))
             } else if (this.model.error) {
               RetryAction({ message: this.model.error, label: '重试评论', run: () => this.model.load(this.model.items.length > 0) })
             } else if (this.model.next) {
-              Text('加载更多评论').fontColor(this.ui.accent).fontSize(14).height(46).onClick(() => this.model.load(true))
+              Text('加载更多评论').fontColor(this.ui.accent).fontSize($r('app.float.hui_font_size_section')).constraintSize({ minHeight: $r('app.float.hui_tap_target_size') }).onClick(() => this.model.load(true))
             } else {
-              Text(this.model.items.length ? '已显示全部可见评论' : '暂无评论').fontSize(13).height(46).fontColor($r('app.color.secondary'))
+              Text(this.model.items.length ? '已显示全部可见评论' : '暂无评论').fontSize($r('app.float.hui_font_size_caption')).height($r('app.float.hui_tap_target_size')).fontColor($r('app.color.secondary'))
             }
           }.justifyContent(FlexAlign.Center).width('100%')
         }
       }.width('100%').layoutWeight(1).scrollBar(BarState.Off)
-      Row({ space: 8 }) {
-        SymbolGlyph($r('sys.symbol.square_and_pencil')).fontSize(18).fontColor([$r('app.color.secondary')])
-        Text('写评论…').fontSize(14).fontColor($r('app.color.secondary'))
-      }.width('100%').height(44).accessibilityGroup(true).accessibilityRole(AccessibilityRoleType.BUTTON)
-        .padding({ left: 16 }).backgroundColor($r('app.color.subtle')).borderRadius(20)
-        .margin({ top: 8, bottom: 8 }).onClick(() => this.model.compose())
-    }.padding({ left: 16, right: 16 }).width('100%').height('100%')
+      Row({ space: $r('app.float.hui_space_s') }) {
+        SymbolGlyph($r('sys.symbol.square_and_pencil')).fontSize($r('app.float.hui_icon_size_small')).fontColor([$r('app.color.secondary')])
+        Text('写评论…').fontSize($r('app.float.hui_font_size_section')).fontColor($r('app.color.secondary'))
+      }.width('100%').height($r('app.float.hui_control_small')).accessibilityGroup(true).accessibilityRole(AccessibilityRoleType.BUTTON)
+        .padding({ left: $r('app.float.hui_space_l') }).backgroundColor($r('app.color.subtle')).borderRadius($r('app.float.hui_radius_menu'))
+        .margin({ top: $r('app.float.hui_space_s'), bottom: $r('app.float.hui_space_s') }).onClick(() => this.model.compose())
+    }.padding({ left: $r('app.float.hui_space_l'), right: $r('app.float.hui_space_l') }).width('100%').height('100%')
   }
 }

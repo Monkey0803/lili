@@ -1,3 +1,4 @@
+import { huiExtent } from '@yostar/harmony-ui';
 import { HuiTheme, HuiButton, HuiTextInput, HuiEmptyState, HuiCard, HuiSettingRow } from '@yostar/harmony-ui';
 import { IconAction, RetryAction } from '../ui/Appearance';
 import { KeyboardAvoidMode } from '@kit.ArkUI';
@@ -11,7 +12,7 @@ export struct InboxActions {
   author: (uid: string, name: string) => void = () => {};
 
   build() {
-    Row({ space: 8 }) {
+    Row({ space: $r('app.float.hui_space_s') }) {
       Blank()
       if (this.model.peer) {
         IconAction({ compact: true, disabled: this.model.sending, label: '查看主页', symbol: $r('sys.symbol.person'),
@@ -21,7 +22,7 @@ export struct InboxActions {
         IconAction({ compact: true, label: '刷新', symbol: $r('sys.symbol.arrow_clockwise'),
           disabled: this.model.busy || this.model.sending, run: () => this.model.load() })
       }
-    }.width('100%').height(TITLE_HEIGHT).padding({ right: 16 }).hitTestBehavior(HitTestMode.Transparent)
+    }.width('100%').height(TITLE_HEIGHT).padding({ right: $r('app.float.hui_space_l') }).hitTestBehavior(HitTestMode.Transparent)
   }
 }
 
@@ -62,8 +63,8 @@ export struct MessagePage {
   @Builder
   badge(value: number) {
     if (value > 0) {
-      Text(value > 99 ? '99+' : String(value)).fontColor(Color.White).fontSize(12)
-        .height(21).padding({ left: 7, right: 7 }).borderRadius(11).backgroundColor(this.ui.fill)
+      Text(value > 99 ? '99+' : String(value)).fontColor(Color.White).fontSize($r('app.float.hui_font_size_label'))
+        .height($r('app.float.hui_size_21')).padding({ left: $r('app.float.hui_space_s'), right: $r('app.float.hui_space_s') }).borderRadius($r('app.float.hui_radius_round_11')).backgroundColor(this.ui.fill)
     }
   }
   @Builder
@@ -77,46 +78,46 @@ export struct MessagePage {
             else { this.enter(index); }
           } }) {
           this.badge(value)
-          SymbolGlyph($r('sys.symbol.chevron_right')).fontSize(14).fontColor([$r('app.color.secondary')]).margin({ left: 12 })
+          SymbolGlyph($r('sys.symbol.chevron_right')).fontSize($r('app.float.hui_icon_14')).fontColor([$r('app.color.secondary')]).margin({ left: $r('app.float.hui_space_m') })
         }
       }, (value: number, index: number) => String(index) + '-' + value)
     }
     if (!this.model.uid) {
-      Text('登录后查看通知和私信').fontColor($r('app.color.secondary')).fontSize(14).margin({ top: 20 })
+      Text('登录后查看通知和私信').fontColor($r('app.color.secondary')).fontSize($r('app.float.hui_font_size_section')).margin({ top: $r('app.float.hui_space_xl') })
       HuiButton({ theme: this.ui, label: '登录', immersive: this.ui.immersive, onTap: this.login })
     }
   }
 
   @Builder
   notification(v: Message) {
-    Column({ space: 10 }) {
-      Row({ space: 9 }) {
+    Column({ space: $r('app.float.hui_space_dense') }) {
+      Row({ space: $r('app.float.hui_space_s') }) {
         if (v.uid) {
-          Image(v.avatar).width(36).height(36).borderRadius(18).backgroundColor($r('app.color.subtle'))
+          Image(v.avatar).width($r('app.float.hui_choice_compact')).height($r('app.float.hui_choice_compact')).borderRadius($r('app.float.hui_radius_round_18')).backgroundColor($r('app.color.subtle'))
         }
-        Text(v.title).fontSize(15).fontColor($r('app.color.ink')).fontWeight(FontWeight.Medium).layoutWeight(1)
+        Text(v.title).fontSize($r('app.float.hui_font_size_compact')).fontColor($r('app.color.ink')).fontWeight(FontWeight.Medium).layoutWeight(1)
           .maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
         this.badge(v.unread)
-        Text(v.date).fontSize(12).fontColor($r('app.color.secondary'))
+        Text(v.date).fontSize($r('app.float.hui_font_size_label')).fontColor($r('app.color.secondary'))
       }.width('100%').onClick(() => {
         if (this.model.kind === DIRECT) { this.enter(DIRECT, v); }
         else if (v.uid) { this.author(v.uid, v.title); }
       })
       if (v.text) {
-        Text(v.text).fontSize(15).fontColor($r('app.color.ink')).lineHeight(22).width('100%')
+        Text(v.text).fontSize($r('app.float.hui_font_size_compact')).fontColor($r('app.color.ink')).lineHeight($r('app.float.hui_line_height_compact')).width('100%')
           .maxLines(this.model.kind === DIRECT ? 2 : 10000).textOverflow({ overflow: TextOverflow.Ellipsis })
       }
       if (v.quote) {
-        Text(v.quote).fontSize(14).lineHeight(20).fontColor($r('app.color.secondary')).width('100%').backgroundColor($r('app.color.start'))
-          .borderRadius(8).padding(10)
+        Text(v.quote).fontSize($r('app.float.hui_font_size_section')).lineHeight($r('app.float.hui_line_height_dense')).fontColor($r('app.color.secondary')).width('100%').backgroundColor($r('app.color.start'))
+          .borderRadius($r('app.float.hui_radius_thumbnail')).padding($r('app.float.hui_space_dense'))
       }
       if (v.video || v.dynamic) {
-        Row({ space: 4 }) {
-          Text(v.video ? '查看视频' : '查看动态').fontSize(14).fontColor(this.ui.accent)
-          SymbolGlyph($r('sys.symbol.chevron_right')).fontSize(14).fontColor([this.ui.accent])
-        }.height(30)
+        Row({ space: $r('app.float.hui_space_xs') }) {
+          Text(v.video ? '查看视频' : '查看动态').fontSize($r('app.float.hui_font_size_section')).fontColor(this.ui.accent)
+          SymbolGlyph($r('sys.symbol.chevron_right')).fontSize($r('app.float.hui_icon_14')).fontColor([this.ui.accent])
+        }.height($r('app.float.hui_size_30'))
       }
-    }.width('100%').padding(14).alignItems(HorizontalAlign.Start).backgroundColor($r('app.color.surface')).borderRadius(14)
+    }.width('100%').padding($r('app.float.hui_space_m')).alignItems(HorizontalAlign.Start).backgroundColor($r('app.color.surface')).borderRadius($r('app.float.hui_radius_round_14'))
       .onClick(() => {
         if (this.model.kind === DIRECT) { this.enter(DIRECT, v); }
         else if (v.video) { this.play(v.video); }
@@ -126,12 +127,12 @@ export struct MessagePage {
 
   @Builder
   bubble(v: Message) {
-    Column({ space: 5 }) {
-      Text(v.date).fontSize(11).fontColor($r('app.color.secondary'))
+    Column({ space: $r('app.float.hui_space_xs') }) {
+      Text(v.date).fontSize($r('app.float.hui_font_size_metadata')).fontColor($r('app.color.secondary'))
       if (v.image) {
-        Image(v.image).width('65%').height(170).objectFit(ImageFit.Contain).borderRadius(12)
+        Image(v.image).width('65%').height($r('app.float.preview_height')).objectFit(ImageFit.Contain).borderRadius($r('app.float.hui_radius_media'))
       } else {
-        Text(v.text).fontColor($r('app.color.ink')).fontSize(15).lineHeight(22).padding(12).borderRadius(14)
+        Text(v.text).fontColor($r('app.color.ink')).fontSize($r('app.float.hui_font_size_compact')).lineHeight($r('app.float.hui_line_height_compact')).padding($r('app.float.hui_space_m')).borderRadius($r('app.float.hui_radius_round_14'))
           .constraintSize({ maxWidth: '84%' }).backgroundColor(v.uid === this.model.uid ? this.ui.tint : $r('app.color.surface'))
       }
     }.alignItems(v.uid === this.model.uid ? HorizontalAlign.End : HorizontalAlign.Start).width('100%')
@@ -141,24 +142,24 @@ export struct MessagePage {
   footer() {
     Row() {
       if (this.model.busy) {
-        LoadingProgress().color(this.ui.accent).width(32).height(32)
+        LoadingProgress().color(this.ui.accent).width($r('app.float.hui_size_32')).height($r('app.float.hui_size_32'))
       } else if (this.model.error) {
         RetryAction({ message: this.model.error, label: '重试加载消息', run: () => this.model.load(this.model.failedMore) })
       } else if (this.model.next) {
         Text(this.model.peer ? '查看更早消息' : '加载更多')
-          .fontColor(this.ui.accent).fontSize(14).height(44).onClick(() => this.model.load(true))
+          .fontColor(this.ui.accent).fontSize($r('app.float.hui_font_size_section')).height($r('app.float.hui_control_small')).onClick(() => this.model.load(true))
       } else if (!this.model.rows.length) {
-        HuiEmptyState({ message: '暂无消息' }).height(60)
+        HuiEmptyState({ message: '暂无消息' }).height($r('app.float.hui_size_60'))
       }
     }.width('100%').justifyContent(FlexAlign.Center)
   }
   build() {
-    Column({ space: 12 }) {
+    Column({ space: $r('app.float.hui_space_m') }) {
       if (this.model.kind < 0) {
         Row().height(this.topInset)
         this.menu()
       } else {
-        List({ scroller: this.list, space: 10 }) {
+        List({ scroller: this.list, space: huiExtent(this.getUIContext(), $r('app.float.hui_space_dense')) }) {
           if (this.model.peer) { ListItem() { this.footer() } }
           ForEach(this.model.rows, (v: Message) => {
             ListItem() {
@@ -169,17 +170,17 @@ export struct MessagePage {
           if (!this.model.peer) { ListItem() { this.footer() } }
         }.layoutWeight(1).width('100%').contentStartOffset(this.topInset)
         if (this.model.peer) {
-          if (this.model.sentError) { Text(this.model.sentError).fontSize(13).fontColor(this.ui.accent) }
-          Row({ space: 10 }) {
+          if (this.model.sentError) { Text(this.model.sentError).fontSize($r('app.float.hui_font_size_caption')).fontColor(this.ui.accent) }
+          Row({ space: $r('app.float.hui_space_dense') }) {
             HuiTextInput({ compact: true, theme: this.ui, text: this.model.draft, placeholder: '发私信给 ' + this.model.name,
               limit: 500, useImmersiveMaterial: true, disabled: this.model.sending,
               onEditChange: (editing: boolean) => { if (editing) { this.model.scroll(true); } },
               onChange: (text: string) => { this.model.draft = text; } }).layoutWeight(1)
             IconAction({ label: '发送', symbol: $r('sys.symbol.paperplane_fill'), busy: this.model.sending,
               disabled: !!this.model.sentError || this.model.busy || !this.model.draft.trim(), run: () => { this.getUIContext().getFocusController().clearFocus(); this.model.send(); } })
-          }.width('100%').margin({ bottom: 10 })
+          }.width('100%').margin({ bottom: $r('app.float.hui_space_dense') })
         }
       }
-    }.width('100%').height('100%').padding({ left: 16, right: 16 }).backgroundColor($r('app.color.start'))
+    }.width('100%').height('100%').padding({ left: $r('app.float.hui_space_l'), right: $r('app.float.hui_space_l') }).backgroundColor($r('app.color.start'))
   }
 }

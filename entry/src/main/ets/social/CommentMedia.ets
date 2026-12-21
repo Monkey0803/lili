@@ -69,42 +69,42 @@ export struct CommentEditor {
   }
 
   build() {
-    Column({ space: 6 }) {
+    Column({ space: $r('app.float.hui_space_compact') }) {
       HuiTextArea({ theme: this.ui, text: this.model.draft, placeholder: '写下你的想法', controller: this.controller,
         limit: COMMENT_LIMIT, useImmersiveMaterial: false, onSelectionChange: (start: number, end: number) => { this.caret = end; },
-        onChange: (text: string) => { this.model.draft = text; } }).height(80)
+        onChange: (text: string) => { this.model.draft = text; } }).height($r('app.float.hui_size_80'))
       if (this.model.attachments.length) {
-        Row({ space: 10 }) {
+        Row({ space: $r('app.float.hui_space_dense') }) {
           ForEach(this.model.attachments, (uri: string, index: number) => {
             Stack({ alignContent: Alignment.TopEnd }) {
-              Image(uri).width(56).height(56).borderRadius(8)
-              SymbolGlyph($r('sys.symbol.xmark')).fontSize(16).fontColor([Color.White])
+              Image(uri).width($r('app.float.hui_row_height')).height($r('app.float.hui_row_height')).borderRadius($r('app.float.hui_radius_thumbnail'))
+              SymbolGlyph($r('sys.symbol.xmark')).fontSize($r('app.float.hui_icon_16')).fontColor([Color.White])
                 .accessibilityText('移除第' + (index + 1) + '张图片').accessibilityRole(AccessibilityRoleType.BUTTON)
                 .responseRegion({ x: -20, y: 0, width: 44, height: 44 })
-                .height(24).width(24).borderRadius(12).backgroundColor('#AA000000')
+                .height($r('app.float.hui_size_24')).width($r('app.float.hui_size_24')).borderRadius($r('app.float.hui_radius_media')).backgroundColor($r('app.color.hui_overlay_dismiss'))
                 .onClick(() => { this.model.attachments = this.model.attachments.filter((v: string) => v !== uri); })
             }
           }, (uri: string, index: number) => index + ':' + uri)
         }.width('100%')
       }
-      Row({ space: 20 }) {
+      Row({ space: $r('app.float.hui_space_xl') }) {
         IconAction({ glass: false, selected: this.icons, label: this.icons ? '收起表情' : '表情',
           symbol: this.icons ? $r('sys.symbol.face_smiling_fill') : $r('sys.symbol.face_smiling'),
           run: () => { this.icons = !this.icons; } })
         IconAction({ glass: false, label: '添加图片', symbol: $r('sys.symbol.picture'),
           disabled: this.model.attachments.length >= LIMIT, run: () => this.pick() })
         if (this.model.attachments.length) {
-          Text(this.model.attachments.length + '/' + LIMIT).fontSize(13).fontColor($r('app.color.secondary'))
+          Text(this.model.attachments.length + '/' + LIMIT).fontSize($r('app.float.hui_font_size_caption')).fontColor($r('app.color.secondary'))
         }
         Blank()
-        Text(this.model.draft.length + '/' + COMMENT_LIMIT).fontColor($r('app.color.secondary')).fontSize(12)
+        Text(this.model.draft.length + '/' + COMMENT_LIMIT).fontColor($r('app.color.secondary')).fontSize($r('app.float.hui_font_size_label'))
       }.width('100%')
       if (this.icons) {
         Scroll() {
-          Row({ space: 10 }) {
+          Row({ space: $r('app.float.hui_space_dense') }) {
             ForEach(ICONS, (token: string) => {
-              Text(token).height(38).padding({ left: 8, right: 8 }).fontSize(15)
-                .backgroundColor($r('app.color.subtle')).borderRadius(10).onClick(() => this.insert(token))
+              Text(token).height($r('app.float.hui_control_compact')).padding({ left: $r('app.float.hui_space_s'), right: $r('app.float.hui_space_s') }).fontSize($r('app.float.hui_font_size_compact'))
+                .backgroundColor($r('app.color.subtle')).borderRadius($r('app.float.hui_radius_media')).onClick(() => this.insert(token))
             })
           }
         }.scrollable(ScrollDirection.Horizontal).scrollBar(BarState.Off).width('100%')

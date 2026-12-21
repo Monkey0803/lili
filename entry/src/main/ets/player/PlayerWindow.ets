@@ -1,13 +1,40 @@
+import { HuiVideoWindow } from '@yostar/harmony-ui';
 import { window } from '@kit.ArkUI';
 
 export class PlayerWindow {
   brightness: number = 0.5;
   private originalBrightness: number = -1;
-  private layout: boolean = false;
-  private orientation: window.Orientation = window.Orientation.UNSPECIFIED;
+  private presentation?: HuiVideoWindow;
   private win?: window.Window;
   private full: boolean = false;
   private disposed: boolean = false;
+  private backTimer: number = -1;
+  private guarded: boolean = false;
+
+  // Only suppress the edge gesture during the follow-through of a double tap.
+  // Leave the system Back key, title button and fullscreen exit available.
+  guardDoubleTap(): void {
+    const win = this.win;
+    if (!win || this.full || this.disposed) { return; }
+    try {
+      if (!this.guarded) {
+        if (!win.isGestureBackEnabled()) { return; }
+        this.guarded = true;
+        win.setGestureBackEnabled(false).catch(() => { console.warn('Lili edge guard unavailable'); });
+      }
+      clearTimeout(this.backTimer);
+      this.backTimer = setTimeout(() => this.restoreBack(), 350);
+    } catch (_) { this.restoreBack(); }
+  }
+
+  restoreBack(): void {
+    if (!this.guarded) { return; }
+    clearTimeout(this.backTimer);
+    this.guarded = false;
+    try {
+      this.win?.setGestureBackEnabled(true).catch(() => { console.warn('Lili edge restore unavailable'); });
+    } catch (_) { console.warn('Lili window detached'); }
+  }
 
   async attach(context: UIContext): Promise<void> {
     const host = context.getHostContext();
@@ -16,8 +43,7 @@ export class PlayerWindow {
       const win = await window.getLastWindow(host);
       if (this.disposed) { return; }
       const properties = win.getWindowProperties();
-      this.layout = properties.isLayoutFullScreen;
-      this.orientation = win.getPreferredOrientation();
+      this.presentation = new HuiVideoWindow(win, true);
       this.originalBrightness = properties.brightness;
       if (properties.brightness >= 0) { this.brightness = properties.brightness; }
       this.win = win;
@@ -26,16 +52,12 @@ export class PlayerWindow {
   }
 
   setFull(full: boolean): void {
+    this.restoreBack();
     this.full = full;
-    const win = this.win;
-    if (!win) { return; }
-    // EntryAbility owns edge-to-edge layout. Only override it on windows using system layout.
-    if (!this.layout) { win.setWindowLayoutFullScreen(full).catch(() => {}); }
-    win.setWindowSystemBarEnable(full ? [] : ['status', 'navigation']).catch(() => {});
-    win.setSpecificSystemBarEnabled('navigationIndicator', !full)
-      .catch(() => { console.warn('Lili navigation indicator unavailable'); });
-    win.setPreferredOrientation(full ? window.Orientation.LANDSCAPE : this.orientation)
-      .catch(() => { console.warn('Lili orientation unavailable'); });
+    this.presentation?.setFull(full);
+    if (full) {
+      this.presentation?.rotate(true).catch(() => { console.warn('Lili orientation unavailable'); });
+    }
     console.info('Lili fullscreen=' + full);
   }
 
@@ -46,8 +68,10 @@ export class PlayerWindow {
 
   dispose(): void {
     this.disposed = true;
+    this.restoreBack();
     if (this.full) { this.setFull(false); }
     this.win?.setWindowBrightness(this.originalBrightness).catch(() => {});
+    this.presentation = undefined;
     this.win = undefined;
   }
 }

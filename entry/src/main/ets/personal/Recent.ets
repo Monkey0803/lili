@@ -1,15 +1,33 @@
+import { RankStore } from '../data/Feed';
+import { HuiAppearance, HuiModeStore } from '@yostar/harmony-ui';
 import { preferences } from '@kit.ArkData';
 import { EntryItem, merge } from './Library';
 import { Part, VideoInfo } from '../data/Bili';
 
 const OPTIONS: string[] = ['codec', 'quality', 'rate', 'startPlay', 'resume', 'showDm', 'showSub', 'watchLog', 'searchLog', 'suggest'];
 
-export class Recent {
+export class Recent implements RankStore {
+  private static readonly storeName: string = 'lili_recent';
+
+  static appearance(context: Context): HuiModeStore {
+    return HuiAppearance.preference((): preferences.Preferences =>
+      preferences.getPreferencesSync(context, { name: Recent.storeName }));
+  }
+
   private store?: preferences.Preferences;
 
   init(context: Context): void {
-    try { this.store = preferences.getPreferencesSync(context, { name: 'lili_recent' }); }
+    try { this.store = preferences.getPreferencesSync(context, { name: Recent.storeName }); }
     catch (_) { console.warn('Lili history unavailable'); }
+  }
+
+  readRank(rid: number): string {
+    try { return this.store?.getSync('publicRank.' + rid, '') as string ?? ''; }
+    catch (_) { return ''; }
+  }
+
+  saveRank(rid: number, data: string): void {
+    this.write('publicRank.' + rid, data);
   }
 
   autoHide(top: boolean): boolean {

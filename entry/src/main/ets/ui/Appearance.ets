@@ -29,12 +29,12 @@ export struct IconAction {
       selected: this.selected,
       disabled: this.disabled || this.busy, glass: this.glass && !this.overVideo && this.ui.immersive, onTap: this.run }) {
       if (this.busy) {
-        LoadingProgress().width(20).height(20).color(this.ui.accent)
+        LoadingProgress().width($r('app.float.hui_size_20')).height($r('app.float.hui_size_20')).color(this.ui.accent)
       } else {
-        SymbolGlyph(this.symbol).fontSize(this.isCompact() ? 20 : 21)
+        SymbolGlyph(this.symbol).fontSize(this.isCompact() ? $r('app.float.hui_icon_20') : $r('app.float.hui_icon_size'))
           .fontColor([this.overVideo ? Color.White : this.disabled ? $r('app.color.secondary') : this.ui.accent])
           .backgroundColor(this.selected && this.overVideo ? this.ui.accent : Color.Transparent)
-          .borderRadius(5)
+          .borderRadius($r('app.float.hui_radius_badge'))
       }
     }
   }
@@ -48,10 +48,10 @@ export struct RetryAction {
   run: () => void = () => {};
 
   build() {
-    Row({ space: 10 }) {
-      Text(this.message).fontColor($r('app.color.secondary')).fontSize(13).flexShrink(1)
-      SymbolGlyph($r('sys.symbol.arrow_clockwise')).fontSize(20).fontColor([this.ui.accent])
-        .width(44).height(44)
+    Row({ space: $r('app.float.hui_space_dense') }) {
+      Text(this.message).fontColor($r('app.color.secondary')).fontSize($r('app.float.hui_font_size_caption')).flexShrink(1)
+      SymbolGlyph($r('sys.symbol.arrow_clockwise')).fontSize($r('app.float.hui_icon_20')).fontColor([this.ui.accent])
+        .width($r('app.float.hui_control_small')).height($r('app.float.hui_control_small'))
     }.width('100%').justifyContent(FlexAlign.Center)
       .accessibilityGroup(true).accessibilityRole(AccessibilityRoleType.BUTTON)
       .accessibilityText(this.message + '，' + this.label).onClick(this.run)
@@ -69,14 +69,14 @@ export struct CountAction {
   run: () => void = () => {};
 
   build() {
-    Row({ space: 6 }) {
-      SymbolGlyph(this.symbol).fontSize(20)
+    Row({ space: $r('app.float.hui_space_compact') }) {
+      SymbolGlyph(this.symbol).fontSize($r('app.float.hui_icon_20'))
         .fontColor([this.active ? this.ui.accent : $r('app.color.secondary')])
       if (this.marked) {
-        SymbolGlyph($r('sys.symbol.checkmark')).fontSize(12).fontColor([this.ui.accent])
+        SymbolGlyph($r('sys.symbol.checkmark')).fontSize($r('app.float.hui_icon_12')).fontColor([this.ui.accent])
       }
-      Text(this.count).fontSize(13).maxLines(1).fontColor(this.active ? this.ui.accent : $r('app.color.secondary'))
-    }.height(44).justifyContent(FlexAlign.Center)
+      Text(this.count).fontSize($r('app.float.hui_font_size_caption')).maxLines(1).fontColor(this.active ? this.ui.accent : $r('app.color.secondary'))
+    }.height($r('app.float.hui_control_small')).justifyContent(FlexAlign.Center)
       .accessibilityGroup(true).accessibilityRole(AccessibilityRoleType.BUTTON)
       .accessibilityText(this.label + ' ' + this.count).accessibilitySelected(this.active)
       .onClick(this.run)
@@ -92,13 +92,13 @@ export struct ColorChoice {
 
   build() {
     Stack() {
-      Row().width(26).height(26).borderRadius(13).backgroundColor(this.value)
-        .border({ width: 1, color: '#BBC0CA' })
+      Row().width($r('app.float.hui_size_26')).height($r('app.float.hui_size_26')).borderRadius($r('app.float.hui_radius_round_13')).backgroundColor(this.value)
+        .border({ width: 1, color: $r('app.color.hui_overlay_knob_edge') })
       if (this.chosen) {
-        SymbolGlyph($r('sys.symbol.checkmark')).fontSize(16).fontColor([Color.Black])
-          .backgroundColor('#CCFFFFFF').borderRadius(9).width(18).height(18)
+        SymbolGlyph($r('sys.symbol.checkmark')).fontSize($r('app.float.hui_icon_16')).fontColor([Color.Black])
+          .backgroundColor($r('app.color.hui_overlay_knob')).borderRadius($r('app.float.hui_radius_thumbnail')).width($r('app.float.hui_size_18')).height($r('app.float.hui_size_18'))
       }
-    }.height(42).width(32).accessibilityText(this.name).accessibilitySelected(this.chosen)
+    }.height($r('app.float.hui_size_42')).width($r('app.float.hui_size_32')).accessibilityText(this.name).accessibilitySelected(this.chosen)
       .accessibilityRole(AccessibilityRoleType.BUTTON).onClick(this.run)
   }
 }

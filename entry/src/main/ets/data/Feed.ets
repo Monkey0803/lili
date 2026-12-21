@@ -1,6 +1,6 @@
 import { Query } from '../search/Query';
 import { Hit, lookup } from '../search/Lookup';
-import { browse, FeedTab, VideoInfo } from './Bili';
+import { browse, decodeRank, encodeRank, FeedTab, RANK_RESTRICTED, VideoInfo } from './Bili';
 
 export interface Channel { id: number; name: string }
 export const CHANNELS: Channel[] = [
@@ -28,14 +28,21 @@ export class VideoSource implements IDataSource {
   replace(items: VideoInfo[]): void {
     this.revision++;
     this.items = items;
-    this.listeners.forEach((l: DataChangeListener) => l.onDataReloaded());
+    this.listeners.forEach((l: DataChangeListener) => l.onDatasetChange([{ type: DataOperationType.RELOAD }]));
   }
   append(batch: VideoInfo[]): void {
-    batch.forEach((v: VideoInfo) => {
-      const index = this.items.push(v) - 1;
-      this.listeners.forEach((l: DataChangeListener) => l.onDataAdd(index));
+    if (!batch.length) { return; }
+    const index = this.items.length;
+    this.items.push(...batch);
+    this.listeners.forEach((listener: DataChangeListener) => {
+      listener.onDatasetChange([{ type: DataOperationType.ADD, index: index, count: batch.length }]);
     });
   }
+}
+
+export interface RankStore {
+  readRank(rid: number): string;
+  saveRank(rid: number, data: string): void;
 }
 
 class Timeline {
@@ -52,6 +59,8 @@ export enum Load { Initial, Refresh, More }
 
 @Observed
 export class Feed {
+  rankStore?: RankStore;
+  cachedRank: boolean = false;
   filters: Query = new Query();
   hits: Hit[] = [];
   source: VideoSource = new VideoSource();
@@ -99,6 +108,7 @@ export class Feed {
   }
 
   private sync(): void {
+    this.cachedRank = this.current.page === 0 && this.current.items.length > 0;
     this.size = this.current.items.length;
     this.more = this.current.more;
     this.fallback = this.current.fallback;
@@ -115,7 +125,8 @@ export class Feed {
     this.refreshing = mode === Load.Refresh;
     this.error = '';
     this.retryMode = mode;
-    const rid = CHANNELS[this.channel].id;
+    const rid = this.section === FeedTab.Ranking ? 0 : CHANNELS[this.channel].id;
+    const ranking = this.section === FeedTab.Ranking || this.section === FeedTab.Channel;
     let page = append ? timeline.page + 1 : 1;
     let fresh = timeline.fresh + 1;
     try {
@@ -137,7 +148,8 @@ export class Feed {
       }
       // A recommendation page may consist entirely of previously seen BVs.
       for (let attempt = 0; attempt < 3; attempt++) {
-        const result = await browse(this.section, this.query, rid, page, fresh, append && timeline.fallback, this.filters);
+        const result = await browse(this.section, this.query, rid, page, fresh, append && timeline.fallback, this.filters,
+          () => token === this.generation);
         if (token !== this.generation) { return; }
         const ids = new Set<string>();
         const batch = result.videos.filter((v: VideoInfo) => {
@@ -164,6 +176,9 @@ export class Feed {
           this.source.replace(timeline.items);
         }
         this.sync();
+        if (ranking && this.rankStore && batch.length) {
+          this.rankStore.saveRank(rid, encodeRank(rid, batch));
+        }
         console.info('Lili feed section=' + this.section + ' rid=' + (this.section === FeedTab.Channel ? rid : 0) +
           ' mode=' + mode + ' page=' + page + ' fresh=' + fresh + ' added=' + batch.length +
           ' total=' + this.size + ' more=' + this.more + ' fallback=' + this.fallback);
@@ -171,7 +186,22 @@ export class Feed {
       }
     } catch (err) {
       if (token === this.generation) {
-        this.error = this.refreshing ? '刷新失败，已保留原列表' : '加载失败，请稍后重试';
+        if (ranking && !timeline.items.length && this.rankStore) {
+          const cached = decodeRank(rid, this.rankStore.readRank(rid));
+          if (cached.length) {
+            timeline.items = cached;
+            timeline.more = false;
+            this.source.replace(cached);
+            this.sync();
+          }
+        }
+        if (this.cachedRank) {
+          this.error = '暂时无法更新，点击重试';
+        } else if ((err as Error).message === RANK_RESTRICTED) {
+          this.error = this.size ? '榜单请求受限，已保留原列表' : RANK_RESTRICTED;
+        } else {
+          this.error = this.refreshing ? '刷新失败，已保留原列表' : '加载失败，请稍后重试';
+        }
         console.warn('Lili feed request failed section=' + this.section);
       }
     } finally {

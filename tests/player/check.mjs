@@ -5,6 +5,8 @@ import { runInNewContext } from 'node:vm';
 
 const read = file => readFileSync(new URL('../../entry/src/main/ets/' + file + '.ets', import.meta.url), 'utf8')
   .replace(/^import .*$/gm, '').replace(/^export /gm, '').replace(/^@Observed$/gm, '');
+const session = readFileSync(new URL('../../entry/oh_modules/@yostar/harmony-ui/src/main/ets/media/HuiVideoSession.ets',
+  import.meta.url), 'utf8').replace(/^import .*$/gm, '').replace(/^export /gm, '');
 const { PlayPlan } = runInNewContext(stripTypeScriptTypes(read('series/Progress') + '\n' + read('player/PlayPlan')) +
   '\n({PlayPlan})');
 const plan = new PlayPlan();
@@ -90,7 +92,7 @@ const connection = {
 };
 const callbacks = [];
 const { Playback, LinkMonitor } = runInNewContext(stripTypeScriptTypes(
-  read('player/LinkMonitor') + '\n' + read('player/Playback')) + '\n({Playback, LinkMonitor})', {
+  session + '\n' + read('player/LinkMonitor') + '\n' + read('player/Playback')) + '\n({Playback, LinkMonitor})', {
   connection, setTimeout: schedule, setInterval: schedule,
   clearTimeout: id => timers.delete(id), clearInterval: id => timers.delete(id),
   media: { PlaybackSpeed: {}, createAVPlayer: async () => undefined },
@@ -144,11 +146,15 @@ const flush = () => new Promise(resolve => setImmediate(resolve));
 const sources = [];
 const engines = [];
 let backupUrl;
+let now = 10000;
 const { Playback: TestPlayer } = runInNewContext(stripTypeScriptTypes(
-  read('player/LinkMonitor') + '\n' + read('player/Playback')) + '\n({Playback})', {
+  session + '\n' + read('player/LinkMonitor') + '\n' + read('player/Playback')) + '\n({Playback})', {
   connection, setTimeout: schedule, setInterval: schedule,
   clearTimeout: id => timers.delete(id), clearInterval: id => timers.delete(id),
   CODECS: ['auto', 'AVC'], AGENT: '', REFERER: '', qualityLabel: String,
+  Date: { now: () => now },
+  audio: { InterruptHint: { INTERRUPT_HINT_PAUSE: 2, INTERRUPT_HINT_STOP: 3, INTERRUPT_HINT_RESUME: 1 },
+    InterruptForceType: { INTERRUPT_SHARE: 1 } },
   media: {
     PlaybackSpeed: { SPEED_FORWARD_1_00_X: 1, SPEED_FORWARD_1_50_X: 6, SPEED_FORWARD_2_00_X: 4 }, SeekMode: { SEEK_CLOSEST: 3 }, VideoScaleType: {},
     createMediaSourceWithUrl: url => url,
@@ -311,3 +317,91 @@ test.stop();
 assert.equal(test.rate, 1.5);
 assert.equal(test.boosting, false);
 console.log('PASS temporary speed, late callbacks, pause and release');
+
+async function focusedEngine() {
+  const engine = await begin();
+  engine.handlers.stateChange('prepared');
+  engine.handlers.stateChange('playing');
+  engine.state = 'playing';
+  engine.pause = async () => { engine.events.push('pause'); };
+  return engine;
+}
+const interrupt = (engine, hintType, forceType = 0) => engine.handlers.audioInterrupt({ hintType, forceType });
+const focus = await focusedEngine();
+interrupt(focus, 2);
+focus.state = 'paused';
+focus.handlers.stateChange('paused');
+interrupt(focus, 2);
+assert.equal(focus.events.includes('pause'), false);
+interrupt(focus, 1, 1);
+interrupt(focus, 1, 1);
+assert.equal(focus.events.filter(x => x === 'play').length, 2);
+focus.state = 'playing';
+focus.handlers.stateChange('playing');
+interrupt(focus, 2, 1);
+assert.equal(focus.events.at(-1), 'pause');
+focus.state = 'paused';
+focus.handlers.stateChange('paused');
+await test.setPlaying(false);
+interrupt(focus, 1, 1);
+assert.equal(focus.events.at(-1), 'pause');
+for (const cancel of [() => test.sleep(), () => test.setActive(false), e => interrupt(e, 3), () => test.stop()]) {
+  test.setActive(true);
+  const engine = await focusedEngine();
+  interrupt(engine, 2);
+  engine.state = 'paused';
+  engine.handlers.stateChange('paused');
+  cancel(engine);
+  interrupt(engine, 1, 1);
+  assert.equal(engine.events.filter(x => x === 'play').length, 1);
+  assert.equal(test.wanted, false);
+}
+test.setActive(true);
+const stopped = await focusedEngine();
+interrupt(stopped, 3);
+stopped.handlers.stateChange('paused');
+test.networkChanged(true);
+await flush();
+assert.equal(test.wanted, false);
+interrupt(stopped, 1, 1);
+assert.equal(test.wanted, false);
+test.stop();
+console.log('PASS temporary focus, user pause, permanent loss, visibility, sleep and stale callbacks');
+
+const working = await beginMp4();
+working.handlers.stateChange('prepared');
+working.handlers.startRenderFrame();
+working.handlers.seekDone(19876);
+test.networkChanged(false);
+test.networkChanged(true);
+await flush();
+assert.equal(sources.at(-1), false);
+assert.equal(test.position, 19876);
+test.engine.handlers.error({ code: 1 });
+await flush();
+assert.equal(sources.at(-1), true);
+test.stop();
+assert.equal(timers.size, 0);
+console.log('PASS network handoff prefers working MP4, preserves progress and retains DASH fallback');
+
+const locked = await focusedEngine();
+locked.handlers.startRenderFrame();
+const checkPlayback = timers.get(test.watchdog).fn;
+now += 23000; // Screen-off process freeze. The queued pause has not been delivered yet.
+checkPlayback();
+assert.equal(test.engine, locked);
+await test.setPlaying(false);
+assert.equal(locked.events.at(-1), 'pause');
+locked.handlers.stateChange('paused');
+now += 30000;
+checkPlayback();
+assert.equal(test.engine, locked);
+locked.state = 'paused';
+await test.setPlaying(true);
+locked.handlers.stateChange('playing');
+for (let i = 0; i < 11; i++) { now += 1000; checkPlayback(); }
+assert.equal(test.engine, undefined);
+assert.match(test.reconnecting, /1\/3/);
+test.stop();
+assert.equal(timers.size, 0);
+console.log('PASS lock-screen suspension does not consume stall timeout, real stalls still recover');
