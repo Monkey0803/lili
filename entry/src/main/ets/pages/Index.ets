@@ -946,6 +946,17 @@ struct Index {
     return name === 'sms' || name === 'player' ? this.titleInset() : 0;
   }
 
+  private collapsedTitle(name: string, page: NavigationPage): boolean {
+    return !this.fullscreen && this.autoTop && this.hiddenDestination === page.id &&
+      !(name === 'search' && this.discovery.visible);
+  }
+
+  @Builder
+  statusBarCover() {
+    Row().width('100%').height(this.edges.top).backgroundColor($r('app.color.start'))
+      .position({ x: 0, y: 0 }).hitTestBehavior(HitTestMode.None)
+  }
+
   @Builder
   destinationPage(name: string, page: NavigationPage) {
     NavDestination() {
@@ -988,11 +999,14 @@ struct Index {
               login: () => this.openLogin() })
           }
         }
+        if (this.collapsedTitle(name, page)) {
+          this.statusBarCover()
+        }
       }.width('100%').height('100%').padding(this.destinationPadding(name, page))
     }.titleBar(this.pageTitle(name, page)).titleMode(HdsNavDestinationTitleMode.MINI)
       .bindToScrollable(name === 'search' ? [this.searchScroll, this.suggestions] : [page.scroller])
-      .hideTitleBar(this.fullscreen || (this.autoTop && this.hiddenDestination === page.id &&
-        !(name === 'search' && this.discovery.visible)), name !== 'player').backgroundColor($r('app.color.start'))
+      .hideTitleBar(this.fullscreen || this.collapsedTitle(name, page),
+        name !== 'player').backgroundColor($r('app.color.start'))
       .onShown(() => {
         this.hiddenDestination = this.autoTop && page.motion.hidden ? page.id : -1;
         if (name === 'library') { page.libraryControls.shown(); }
@@ -1017,8 +1031,7 @@ struct Index {
         .bindToScrollable([this.scroller, this.seriesRoot.scroller, this.dynamicRoot.scroller, this.personalRoot.scroller])
         .width('100%').height('100%').enabled(this.initialized).backgroundColor($r('app.color.start'))
       if (this.topHidden) {
-        Row().width('100%').height(this.edges.top).backgroundColor($r('app.color.start'))
-          .position({ x: 0, y: 0 }).hitTestBehavior(HitTestMode.None)
+        this.statusBarCover()
       }
       if (!this.fullscreen && this.accounts.expired && this.route() !== 'accounts') {
         Row({ space: $r('app.float.hui_space_s') }) {
