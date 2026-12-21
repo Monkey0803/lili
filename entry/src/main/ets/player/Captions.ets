@@ -156,7 +156,13 @@ export class Captions {
     }
   }
 
+  availableTracks(second: boolean): Track[] {
+    const other = second ? this.primary.id : this.secondary.id;
+    return this.tracks.filter((track: Track) => track.id !== other);
+  }
+
   async select(track: Track | undefined, second: boolean): Promise<void> {
+    if (track && track.id === (second ? this.primary.id : this.secondary.id)) { return; }
     const language = track && !track.local ? track.id : '';
     if (second) { this.alternate = language; }
     else { this.preferred = language; this.autoSelect = false; }

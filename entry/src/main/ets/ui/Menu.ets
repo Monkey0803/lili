@@ -4,11 +4,13 @@ import { HuiTheme, MenuItemSpec, MenuSpec } from 'harmony_ui';
 export struct MenuLabel {
   @Consume ui: HuiTheme;
   @Prop label: string;
+  @Prop fill: boolean = false;
 
   build() {
     Row({ space: $r('app.float.hui_space_compact') }) {
       Text(this.label).fontSize($r('app.float.hui_font_size_section')).fontColor(this.ui.accent)
         .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).flexShrink(1)
+        .layoutWeight(this.fill ? 1 : 0).textAlign(TextAlign.End)
       SymbolGlyph($r('sys.symbol.chevron_down')).fontSize($r('app.float.hui_icon_14')).fontColor([this.ui.accent])
     }.height($r('app.float.hui_control_small')).accessibilityGroup(true).accessibilityRole(AccessibilityRoleType.BUTTON)
       .accessibilityText(this.label)

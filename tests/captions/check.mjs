@@ -98,3 +98,21 @@ requests.shift().resolve(listing);
 await next;
 assert.equal(automatic.primary.id, '');
 console.log('PASS automatic subtitle preference and explicit off');
+
+const dual = new Captions();
+dual.tracks = [
+  {id:'local-a', label:'同名字幕.srt', local:zh},
+  {id:'local-b', label:'同名字幕.srt', local:en}
+];
+await dual.select(dual.tracks[0], false);
+assert.deepEqual(dual.availableTracks(true), [dual.tracks[1]]);
+await dual.select(dual.availableTracks(true)[0], true);
+assert.equal(dual.secondary.id, 'local-b');
+assert.deepEqual(dual.availableTracks(false), [dual.tracks[0]]);
+await dual.select(dual.tracks[1], false);
+assert.equal(dual.primary.id, 'local-a');
+await dual.select(undefined, false);
+assert.deepEqual(dual.availableTracks(true), dual.tracks);
+await dual.select(undefined, true);
+assert.deepEqual(dual.availableTracks(false), dual.tracks);
+console.log('PASS same-name subtitle tracks, mutual exclusion and independent off');

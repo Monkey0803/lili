@@ -1,5 +1,6 @@
 import { SHORT_SCROLL } from '../ui/ScrollNavigation';
-import { huiExtent } from 'harmony_ui';
+import { MenuLabel, choiceMenu } from '../ui/Menu';
+import { huiExtent, HuiMenu, HuiSettingRow, MenuSpec } from 'harmony_ui';
 import { HuiButton, AppButtonVariant, HuiSheetHeader, HuiTheme, HuiSlider, HuiChoiceChip } from 'harmony_ui';
 import { ColorChoice, IconAction, RetryAction } from '../ui/Appearance';
 import { fileIo, picker } from '@kit.CoreFileKit';
@@ -69,24 +70,36 @@ export struct CaptionSheet {
       .margin({ right: $r('app.float.hui_space_compact'), bottom: $r('app.float.hui_space_compact') })
   }
 
+  private trackLabel(id: string): string {
+    return this.captions.tracks.find((track: Track) => track.id === id)?.label ?? '关闭';
+  }
+
+  private trackMenu(second: boolean): MenuSpec {
+    const tracks = this.captions.availableTracks(second);
+    const current = second ? this.captions.secondary.id : this.captions.primary.id;
+    const labels = ['关闭', ...tracks.map((track: Track) => track.label)];
+    const selected = tracks.findIndex((track: Track) => track.id === current) + 1;
+    const generation = this.captions.generation;
+    return choiceMenu(labels, selected, (index: number) => {
+      if (generation === this.captions.generation) {
+        this.captions.select(index === 0 ? undefined : tracks[index - 1], second);
+      }
+    });
+  }
+
   @Builder
-  languages(second: boolean) {
-    Row({ space: $r('app.float.hui_space_s') }) {
-      Text(second ? '副字幕' : '主字幕').fontSize($r('app.float.hui_font_size_section')).fontColor($r('app.color.ink'))
-      Scroll() {
-        Row() {
-          this.choice('关闭', () => !(second ? this.captions.secondary.id : this.captions.primary.id),
-            () => this.captions.select(undefined, second))
-          ForEach(this.captions.tracks, (t: Track) => {
-            if ((second ? this.captions.primary.id : this.captions.secondary.id) !== t.id) {
-              this.choice(t.label, () => (second ? this.captions.secondary.id : this.captions.primary.id) === t.id,
-                () => this.captions.select(t, second))
-            }
-          }, (t: Track) => t.id)
-        }
-      }.layoutWeight(1).scrollable(ScrollDirection.Horizontal).scrollBar(BarState.Off).align(Alignment.Start)
-        .edgeEffect(EdgeEffect.Spring, SHORT_SCROLL)
-    }.width('100%')
+  options(menu: () => MenuSpec) {
+    HuiMenu(menu().inWindow(this.getUIContext()), this.ui)
+  }
+
+  @Builder
+  preference(title: string, label: () => string, menu: () => MenuSpec) {
+    Row() {
+      HuiSettingRow({ title: title }) {
+        MenuLabel({ label: label(), fill: true }).width('65%')
+      }
+    }.width('100%').accessibilityGroup(true).accessibilityRole(AccessibilityRoleType.BUTTON)
+      .bindMenu(this.options(menu), { placement: Placement.BottomRight })
   }
 
   @Builder
@@ -131,8 +144,8 @@ export struct CaptionSheet {
             }
             if (this.warning) { Text(this.warning).fontSize($r('app.float.hui_font_size_caption')).fontColor(this.ui.accent) }
             if (this.captions.tracks.length) {
-              this.languages(false)
-              this.languages(true)
+              this.preference('主字幕', () => this.trackLabel(this.captions.primary.id), () => this.trackMenu(false))
+              this.preference('副字幕', () => this.trackLabel(this.captions.secondary.id), () => this.trackMenu(true))
               ForEach(this.captions.tracks, (t: Track) => {
                 if (t.local) {
                   Row({ space: $r('app.float.hui_space_s') }) {
@@ -147,7 +160,7 @@ export struct CaptionSheet {
               if (this.captions.primary.loading || this.captions.secondary.loading) {
                 Text('正在加载字幕…').fontSize($r('app.float.hui_font_size_caption')).fontColor($r('app.color.secondary'))
               } else if (this.captions.primary.error || this.captions.secondary.error) {
-                Text('字幕加载失败，点击轨道重试').fontColor(this.ui.accent).fontSize($r('app.float.hui_font_size_caption'))
+                Text('字幕加载失败，请在菜单中重新选择轨道').fontColor(this.ui.accent).fontSize($r('app.float.hui_font_size_caption'))
               }
             }
             Row({ space: $r('app.float.hui_space_xs') }) {
@@ -196,14 +209,11 @@ export struct CaptionSheet {
           this.adjust('底色浓度', () => this.look.shade, 100, 0, '%', (n: number) => { this.look.shade = n; })
           this.adjust('底部距离', () => this.look.bottom, 50, 0, '%', (n: number) => { this.look.bottom = n; })
           if (!this.defaultsOnly) {
-            Text('画面比例').fontWeight(FontWeight.Medium).fontSize($r('app.float.hui_font_size_compact')).fontColor($r('app.color.ink'))
-            Flex({ wrap: FlexWrap.Wrap }) {
-              ForEach(RATIOS, (label: string, i: number) => {
-                this.choice(label, () => this.ratio === i, () => { this.ratio = i; })
-              })
-            }.width('100%')
+            this.preference('画面比例', () => RATIOS[this.ratio],
+              () => choiceMenu(RATIOS, this.ratio, (index: number) => { this.ratio = index; }))
           }
-        }.width('100%').alignItems(HorizontalAlign.Start).padding({ bottom: $r('app.float.hui_space_m') })
+        }.width('100%').alignItems(HorizontalAlign.Start)
+          .padding({ right: $r('app.float.hui_space_m'), bottom: $r('app.float.hui_space_m') })
       }.layoutWeight(1).align(Alignment.Top)
         .edgeEffect(EdgeEffect.Spring, SHORT_SCROLL)
     }.width('100%').height('100%').padding({ left: $r('app.float.hui_space_l'), right: $r('app.float.hui_space_l') })
