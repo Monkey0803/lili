@@ -51,12 +51,12 @@ Lili 使用 ArkUI 构建原生界面，通过系统播放器播放视频，支�
 
 ### 本地 UI 依赖
 
-构建前准备两个源码 HAR。三个目录应放在同一个父目录下，保留以下相对路径。当前验证使用两个模块的 1.0.0 版。
+在本仓库的父目录运行 `git clone git@github.com:Monkey0803/HAR.git HAR` 和 `bash HAR/init.sh --build lili`。已有统一 [HAR 仓库](https://github.com/Monkey0803/HAR) 时跳过克隆。保留签名配置，将旧的 toast_kit 模块路径改为 `../HAR/toast-kit`。
 
 ```text
 lili/
 HAR/harmony-ui/
-ScaffoldApp/toast-kit/
+HAR/toast-kit/
 ```
 
 当前源码需配套包含 `HuiSheetHeader`、`HuiSheet` 侧栏和提交保护、紧凑控件及 `refreshMaterialState()` 的 harmony-ui，旧版 `5eff88c` 无法单独构建本版。详见[组件与材质验收](docs/UI_VERIFICATION.md)。多个宿主共用 HAR 输出目录时请依次构建。账号离线测试脚本通过 rsync 复制模块源码到临时目录，不会覆盖共享模块。

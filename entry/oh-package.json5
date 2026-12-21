@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "dependencies": {
     "@yostar/harmony-ui": "file:../../HAR/harmony-ui",
-    "@monkey0803/toast-kit": "file:../../ScaffoldApp/toast-kit",
+    "@monkey0803/toast-kit": "file:../../HAR/toast-kit",
     "liblili.so": "file:./src/main/cpp/types/liblili"
   }
 }
