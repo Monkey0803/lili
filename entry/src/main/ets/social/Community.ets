@@ -3,8 +3,80 @@ import { VideoInfo } from '../data/Bili';
 import * as api from './Api';
 
 @Observed
-export class Community {
+export class CommentFeed {
   readonly pagination: Pagination = new Pagination();
+  readonly newest: boolean;
+  epoch: number = 0;
+  threadEpoch: number = 0;
+  fetched: boolean = false;
+
+  items: api.CommentItem[] = [];
+  root: string = '';
+  children: api.CommentItem[] = [];
+  loading: boolean = false;
+  childLoading: boolean = false;
+  error: string = '';
+  childError: string = '';
+  next: number = 0;
+  childPage: number = 0;
+  private pendingEdits: Map<string, api.CommentItem> = new Map<string, api.CommentItem>();
+
+  constructor(newest: boolean) { this.newest = newest; }
+
+  // A page requested before a successful write can still contain the old counts.
+  sync(item: api.CommentItem): void {
+    const match = this.items.find((row: api.CommentItem) => row.id === item.id) ??
+      this.children.find((row: api.CommentItem) => row.id === item.id);
+    if (match) {
+      this.copyInteraction(item, match);
+    } else if (this.loading || this.childLoading) {
+      this.pendingEdits.set(item.id, item);
+    }
+  }
+
+  reconcile(rows: api.CommentItem[]): void {
+    if (!this.pendingEdits.size) { return; }
+    rows.forEach((row: api.CommentItem) => {
+      const edit = this.pendingEdits.get(row.id);
+      if (edit) { this.copyInteraction(edit, row); }
+    });
+  }
+
+  private copyInteraction(from: api.CommentItem, to: api.CommentItem): void {
+    to.liked = from.liked;
+    to.likes = from.likes;
+    to.children = from.children;
+    to.preview = from.preview;
+  }
+
+  clearSettledEdits(): void {
+    if (!this.loading && !this.childLoading) { this.pendingEdits.clear(); }
+  }
+
+  reset(): void {
+    this.epoch++;
+    this.pagination.reset();
+    this.items = [];
+    this.next = 0;
+    this.loading = false;
+    this.error = '';
+    this.fetched = false;
+    this.closeThread();
+  }
+
+  closeThread(): void {
+    this.threadEpoch++;
+    this.root = '';
+    this.children = [];
+    this.childLoading = false;
+    this.childError = '';
+    this.childPage = 0;
+    this.clearSettledEdits();
+  }
+}
+
+@Observed
+export class Community {
   showComments: boolean = false;
   liked: boolean = false;
   favorite: boolean = false;
@@ -19,15 +91,12 @@ export class Community {
   checking: boolean = false;
   writing: boolean = false;
   newest: boolean = false;
-  items: api.CommentItem[] = [];
-  root: string = '';
-  children: api.CommentItem[] = [];
-  loading: boolean = false;
-  childLoading: boolean = false;
-  error: string = '';
-  childError: string = '';
-  next: number = 0;
-  childPage: number = 0;
+  readonly hot: CommentFeed = new CommentFeed(false);
+  readonly latest: CommentFeed = new CommentFeed(true);
+
+  get current(): CommentFeed { return this.newest ? this.latest : this.hot; }
+  private get other(): CommentFeed { return this.newest ? this.hot : this.latest; }
+
   draft: string = '';
   attachments: string[] = [];
   gallery: string[] = [];
@@ -52,13 +121,16 @@ export class Community {
   sheet: (name: string) => void = () => {};
   private aid: number = 0;
   private bvid: string = '';
-  private epoch: number = 0;
-  private threadEpoch: number = 0;
+  private totalRequest: number = 0;
   private folderEpoch: number = 0;
   private disposed: boolean = false;
-  private fetched: boolean = false;
 
   init(video: VideoInfo, uid: string): void {
+    if (this.aid !== video.aid || this.uid !== uid) {
+      this.hot.reset();
+      this.latest.reset();
+      this.newest = false;
+    }
     this.uid = uid;
     this.aid = video.aid;
     this.bvid = video.bvid;
@@ -73,8 +145,8 @@ export class Community {
 
   dispose(): void {
     this.disposed = true;
-    this.epoch++;
-    this.threadEpoch++;
+    this.hot.reset();
+    this.latest.reset();
     this.folderEpoch++;
     this.sheet = () => {};
     this.toast = () => {};
@@ -203,7 +275,19 @@ export class Community {
 
   enterComments(): void {
     this.showComments = true;
-    if (!this.fetched && !this.loading) { this.load(false); }
+    this.ensureComments();
+  }
+
+  selectSort(newest: boolean): void {
+    if (this.disposed || this.writing || newest === this.newest) { return; }
+    this.current.pagination.stop();
+    this.newest = newest;
+    this.ensureComments();
+  }
+
+  private ensureComments(): void {
+    const feed = this.current;
+    if (!feed.fetched && !feed.loading && !feed.error) { this.load(false); }
   }
 
   private merge(list: api.CommentItem[], rows: api.CommentItem[]): api.CommentItem[] {
@@ -215,73 +299,74 @@ export class Community {
     }));
   }
 
-  async load(more: boolean, latest: boolean = this.newest): Promise<void> {
-    if (this.writing || (more && (!this.next || this.loading))) { return; }
-    const token = ++this.epoch;
-    this.loading = true;
-    this.error = '';
-    if (!more) {
-      this.pagination.reset();
-      this.newest = latest;
-      this.items = [];
-      this.next = 0;
-      this.closeThread();
-    }
+  async load(more: boolean): Promise<void> {
+    const feed = this.current;
+    if (this.disposed || this.writing || feed.loading || (more && !feed.next)) { return; }
+    if (!more) { feed.reset(); }
+    const token = ++feed.epoch;
+    const request = ++this.totalRequest;
+    feed.loading = true;
+    feed.error = '';
     try {
-      const page = await api.comments(this.aid, this.next, '', latest);
-      if (token !== this.epoch) { return; }
-      this.items = this.merge(this.items, page.rows);
-      this.next = page.next;
-      this.total = page.total;
-      this.fetched = true;
-      console.info('Lili comments count=' + this.items.length + ' newest=' + latest);
-    } catch (e) { if (token === this.epoch) { this.error = (e as Error).message; } }
-    finally { if (token === this.epoch) { this.loading = false; } }
-  }
-
-  closeThread(): void {
-    this.threadEpoch++;
-    this.root = '';
-    this.children = [];
-    this.childLoading = false;
-    this.childError = '';
-    this.childPage = 0;
+      const page = await api.comments(this.aid, feed.next, '', feed.newest);
+      if (token !== feed.epoch) { return; }
+      feed.reconcile(page.rows);
+      feed.items = this.merge(feed.items, page.rows);
+      feed.next = page.next;
+      if (request === this.totalRequest) { this.total = page.total; }
+      feed.fetched = true;
+      console.info('Lili comments count=' + feed.items.length + ' newest=' + feed.newest);
+    } catch (e) { if (token === feed.epoch) { feed.error = (e as Error).message; } }
+    finally {
+      if (token === feed.epoch) {
+        feed.loading = false;
+        feed.clearSettledEdits();
+      }
+    }
   }
 
   prefetchReplies(id: string, child: string): void {
-    if (!this.showComments || this.root !== id || !this.childPage || this.childError || this.childLoading) { return; }
-    if (this.children.slice(-2).some((reply: api.CommentItem) => reply.id === child)) { this.expand(id); }
+    const feed = this.current;
+    if (!this.showComments || feed.root !== id || !feed.childPage || feed.childError || feed.childLoading) { return; }
+    if (feed.children.slice(-2).some((reply: api.CommentItem) => reply.id === child)) { this.expand(id); }
   }
 
   async expand(id: string): Promise<void> {
+    const feed = this.current;
     if (this.disposed || this.writing) { return; }
-    if (this.root !== id) {
-      this.closeThread();
-      this.root = id;
-      this.childPage = 1;
+    if (feed.root !== id) {
+      feed.closeThread();
+      feed.root = id;
+      feed.childPage = 1;
     }
-    if (this.childLoading || !this.childPage) { return; }
-    const token = ++this.threadEpoch;
-    this.childLoading = true;
-    this.childError = '';
+    if (feed.childLoading || !feed.childPage) { return; }
+    const token = ++feed.threadEpoch;
+    feed.childLoading = true;
+    feed.childError = '';
     try {
-      const page = await api.comments(this.aid, this.childPage, id, false);
-      if (token !== this.threadEpoch) { return; }
-      const merged = this.merge(this.children, page.rows);
-      this.childPage = merged.length > this.children.length ? page.next : 0;
-      this.children = merged;
-      console.info('Lili replies count=' + this.children.length);
-    } catch (e) { if (token === this.threadEpoch) { this.childError = (e as Error).message; } }
-    finally { if (token === this.threadEpoch) { this.childLoading = false; } }
+      const page = await api.comments(this.aid, feed.childPage, id, false);
+      if (token !== feed.threadEpoch) { return; }
+      feed.reconcile(page.rows);
+      const merged = this.merge(feed.children, page.rows);
+      feed.childPage = merged.length > feed.children.length ? page.next : 0;
+      feed.children = merged;
+      console.info('Lili replies count=' + feed.children.length);
+    } catch (e) { if (token === feed.threadEpoch) { feed.childError = (e as Error).message; } }
+    finally {
+      if (token === feed.threadEpoch) {
+        feed.childLoading = false;
+        feed.clearSettledEdits();
+      }
+    }
   }
 
   vote(item: api.CommentItem): void {
     this.submit(async () => {
       await api.vote(this.aid, item.id, !item.liked);
+      if (this.disposed) { return; }
       item.liked = !item.liked;
       item.likes = Math.max(0, item.likes + (item.liked ? 1 : -1));
-      if (this.children.includes(item)) { this.children = this.children.slice(); }
-      else { this.items = this.items.slice(); }
+      this.other.sync(item);
     });
   }
 
@@ -317,22 +402,27 @@ export class Community {
       this.sheet('');
       this.toast('已提交，展示以审核结果为准');
       if (!result) { return; }
+      this.totalRequest++;
       this.total++;
+      const feed = this.current;
       if (!root) {
-        this.items = this.merge([result], this.items);
+        feed.items = this.merge([result], feed.items);
       } else {
-        const original = this.items.find((v: api.CommentItem) => v.id === root);
+        const original = feed.items.find((v: api.CommentItem) => v.id === root);
         if (original) {
           original.children++;
           original.preview = [result.author + '：' + (result.text || '[图片]')].concat(original.preview).slice(0, 2);
-          this.items = this.items.slice();
+          this.other.sync(original);
         }
-        if (this.root !== root) {
-          this.closeThread();
-          this.root = root;
-          this.childPage = (original?.children ?? 0) > 1 ? 1 : 0;
+        if (feed.root !== root) {
+          feed.closeThread();
+          feed.root = root;
+          feed.childPage = (original?.children ?? 0) > 1 ? 1 : 0;
         }
-        this.children = this.merge([result], this.children);
+        feed.children = this.merge([result], feed.children);
+        if (this.other.root === root) {
+          this.other.children = this.merge([result], this.other.children);
+        }
       }
     });
   }
