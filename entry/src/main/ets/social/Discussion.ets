@@ -1,3 +1,4 @@
+import { PagedList } from '../ui/PagedList';
 import { SHORT_SCROLL } from '../ui/ScrollNavigation';
 import { HuiTheme, HuiChoiceChip } from 'harmony_ui';
 import { CountAction, IconAction, RetryAction } from '../ui/Appearance';
@@ -82,6 +83,13 @@ export struct Discussion {
     this.model.load(false, latest);
   }
 
+  private prefetch(): void {
+    if (this.model.showComments && !this.model.loading && !this.model.writing && !this.model.error && this.model.next &&
+      this.model.pagination.take(this.model.items.length)) {
+      this.model.load(true);
+    }
+  }
+
   build() {
     Column() {
       Row({ space: $r('app.float.hui_space_l') }) {
@@ -99,13 +107,14 @@ export struct Discussion {
                 Column() {
                   ForEach(this.model.children, (child: CommentItem) => {
                     ReplyRow({ model: this.model, item: child, root: item.id })
+                      .onVisibleAreaChange([0], (visible: boolean) => {
+                        if (visible) { this.model.prefetchReplies(item.id, child.id); }
+                      })
                   }, (child: CommentItem) => child.id + ':' + child.likes + ':' + child.liked)
                   if (this.model.childLoading) {
                     LoadingProgress().color(this.ui.accent).height($r('app.float.hui_size_32')).width($r('app.float.hui_size_32'))
                   } else if (this.model.childPage && this.model.childError) {
                     RetryAction({ message: '回复加载失败', run: () => this.model.expand(item.id) })
-                  } else if (this.model.childPage) {
-                    Text('更多回复').height($r('app.float.hui_control_small')).fontSize($r('app.float.hui_font_size_caption')).fontColor(this.ui.accent).onClick(() => this.model.expand(item.id))
                   } else if (this.model.children.length) {
                     IconAction({ glass: false, label: '收起本条回复', symbol: $r('sys.symbol.chevron_up'),
                       run: () => this.model.closeThread() })
@@ -124,15 +133,14 @@ export struct Discussion {
               LoadingProgress().color(this.ui.accent).height($r('app.float.hui_size_32')).width($r('app.float.hui_size_32'))
             } else if (this.model.error) {
               RetryAction({ message: this.model.error, label: '重试评论', run: () => this.model.load(this.model.items.length > 0) })
-            } else if (this.model.next) {
-              Text('加载更多评论').fontColor(this.ui.accent).fontSize($r('app.float.hui_font_size_section')).constraintSize({ minHeight: $r('app.float.hui_tap_target_size') }).onClick(() => this.model.load(true))
-            } else {
+            } else if (!this.model.next) {
               Text(this.model.items.length ? '已显示全部可见评论' : '暂无评论').fontSize($r('app.float.hui_font_size_caption')).height($r('app.float.hui_tap_target_size')).fontColor($r('app.color.secondary'))
             }
           }.justifyContent(FlexAlign.Center).width('100%')
         }
       }.width('100%').layoutWeight(1).scrollBar(BarState.Off)
         .edgeEffect(EdgeEffect.Spring, SHORT_SCROLL)
+        .attributeModifier(new PagedList(this.model.pagination, () => this.prefetch()))
       Row({ space: $r('app.float.hui_space_s') }) {
         SymbolGlyph($r('sys.symbol.square_and_pencil')).fontSize($r('app.float.hui_icon_size_small')).fontColor([$r('app.color.secondary')])
         Text('写评论…').fontSize($r('app.float.hui_font_size_section')).fontColor($r('app.color.secondary'))

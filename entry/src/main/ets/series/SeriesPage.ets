@@ -1,3 +1,4 @@
+import { Pagination } from '../ui/Pagination';
 import { SHORT_SCROLL } from '../ui/ScrollNavigation';
 import { huiExtent } from 'harmony_ui';
 import { FollowButton } from './FollowButton';
@@ -13,6 +14,7 @@ import { CATEGORIES, isFollowList, Poster, Season, posters, toVideo } from './Se
 
 @Component
 export struct SeriesPage {
+  readonly pagination: Pagination = new Pagination();
   @Consume ui: HuiTheme;
   @Prop topInset: number = 0;
   @Prop clearance: number = 0;
@@ -89,6 +91,7 @@ export struct SeriesPage {
   }
 
   private reset(): void {
+    this.pagination.reset();
     this.version++;
     this.items = [];
     this.page = 0;
@@ -97,6 +100,13 @@ export struct SeriesPage {
     this.error = '';
     this.navigation.scroller.scrollEdge(Edge.Top);
     this.next();
+  }
+
+  private prefetch(): void {
+    if (!this.error && !this.busy && this.more && this.items.length &&
+      this.pagination.take(this.items.length + (this.updates.pending.length || this.updates.error ? 1 : 0), 5)) {
+      this.next();
+    }
   }
 
   private async next(): Promise<void> {
@@ -196,10 +206,16 @@ export struct SeriesPage {
       .contentStartOffset(this.topInset)
       .contentEndOffset(this.clearance)
       .onDidScroll((delta: number, state: ScrollState) => {
+        if (state === ScrollState.Scroll) { this.pagination.drag(delta); this.prefetch(); }
         if (state !== ScrollState.Idle) { this.scroll(delta, this.navigation.scroller.currentOffset()?.yOffset ?? 0); }
       })
       .onReachStart(() => this.scroll(0, 0))
-      .onReachEnd(() => { if (!this.error) { this.next(); } })
+      .onScrollIndex((first: number, last: number) => {
+        this.pagination.range(first, last);
+        this.prefetch();
+      })
+      .onScrollStop(() => this.pagination.stop())
+      .onReachEnd(() => this.prefetch())
     if (!this.busy && !this.error && !this.items.length && (!isFollowList(this.kind) || this.uid)) {
       HuiEmptyState({ message: '暂无内容' }).margin($r('app.float.hui_space_l'))
     }

@@ -1,3 +1,4 @@
+import { PagedList } from '../ui/PagedList';
 import { SHORT_SCROLL } from '../ui/ScrollNavigation';
 import { huiExtent } from 'harmony_ui';
 import { HuiTheme, HuiButton, HuiTextInput, HuiEmptyState, HuiCard, HuiSettingRow } from 'harmony_ui';
@@ -146,14 +147,19 @@ export struct MessagePage {
         LoadingProgress().color(this.ui.accent).width($r('app.float.hui_size_32')).height($r('app.float.hui_size_32'))
       } else if (this.model.error) {
         RetryAction({ message: this.model.error, label: '重试加载消息', run: () => this.model.load(this.model.failedMore) })
-      } else if (this.model.next) {
-        Text(this.model.peer ? '查看更早消息' : '加载更多')
-          .fontColor(this.ui.accent).fontSize($r('app.float.hui_font_size_section')).height($r('app.float.hui_control_small')).onClick(() => this.model.load(true))
       } else if (!this.model.rows.length) {
         HuiEmptyState({ message: '暂无消息' }).height($r('app.float.hui_size_60'))
       }
     }.width('100%').justifyContent(FlexAlign.Center)
+      .constraintSize({ minHeight: this.model.peer ? $r('app.float.hui_control_small') : 0 })
   }
+  private prefetch(): void {
+    if (!this.model.busy && !this.model.sending && !this.model.sentError && !this.model.error && this.model.next &&
+      this.model.pagination.take(this.model.rows.length, 4, !!this.model.peer)) {
+      this.model.load(true);
+    }
+  }
+
   build() {
     Column({ space: $r('app.float.hui_space_m') }) {
       if (this.model.kind < 0) {
@@ -171,7 +177,9 @@ export struct MessagePage {
           if (!this.model.peer) { ListItem() { this.footer() } }
         }.layoutWeight(1).width('100%').contentStartOffset(this.topInset)
           .edgeEffect(EdgeEffect.Spring, SHORT_SCROLL)
+          .attributeModifier(new PagedList(this.model.pagination, () => this.prefetch(), !!this.model.peer))
           .contentEndOffset(this.model.peer ? 0 : huiExtent(this.getUIContext(), $r('app.float.hui_space_l')))
+          .maintainVisibleContentPosition(!!this.model.peer)
         if (this.model.peer) {
           if (this.model.sentError) { Text(this.model.sentError).fontSize($r('app.float.hui_font_size_caption')).fontColor(this.ui.accent) }
           Row({ space: $r('app.float.hui_space_dense') }) {

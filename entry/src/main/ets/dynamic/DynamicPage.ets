@@ -1,3 +1,4 @@
+import { PagedList } from '../ui/PagedList';
 import { SHORT_SCROLL } from '../ui/ScrollNavigation';
 import { huiExtent } from 'harmony_ui';
 import { RetryAction } from '../ui/Appearance';
@@ -146,6 +147,13 @@ export struct DynamicPage {
       .onClick(() => { if (!full) { this.open(item); } })
   }
 
+  private prefetch(): void {
+    if (!this.model.loading && !this.model.current && !this.model.error && this.model.next &&
+      this.model.pagination.take(this.model.rows.length)) {
+      this.model.load(true);
+    }
+  }
+
   build() {
     Column({ space: $r('app.float.hui_space_dense') }) {
       if (!this.model.uid && !this.model.current && !this.model.user) {
@@ -183,18 +191,16 @@ export struct DynamicPage {
                 LoadingProgress().color(this.ui.accent).width($r('app.float.hui_size_34')).height($r('app.float.hui_size_34'))
               } else if (this.model.error) {
                 RetryAction({ message: this.model.error, run: () => this.model.load(!!this.model.next) })
-              } else if (this.model.next) {
-                Text('加载更多').fontSize($r('app.float.hui_font_size_section')).height($r('app.float.hui_tap_target_size')).fontColor(this.ui.accent).onClick(() => this.model.load(true))
-              } else if (!this.model.current) {
+              } else if (!this.model.current && !this.model.next) {
                 HuiEmptyState({ message: this.model.rows.length ? '已到末尾' : '暂无内容' }).height($r('app.float.hui_control_small'))
               }
             }.width('100%').justifyContent(FlexAlign.Center)
           }
         }.width('100%').layoutWeight(1).contentStartOffset(this.topInset).contentEndOffset(this.clearance)
           .edgeEffect(EdgeEffect.Spring, SHORT_SCROLL)
-        .onDidScroll((delta: number, state: ScrollState) => {
-          if (state !== ScrollState.Idle) { this.scroll(delta, this.page.scroller.currentOffset()?.yOffset ?? 0); }
-        })
+          .attributeModifier(new PagedList(this.model.pagination, () => this.prefetch(), false, (delta: number, state: ScrollState) => {
+            if (state !== ScrollState.Idle) { this.scroll(delta, this.page.scroller.currentOffset()?.yOffset ?? 0); }
+          }))
       }
     }.width('100%').height('100%').padding({ left: $r('app.float.hui_space_m'), right: $r('app.float.hui_space_m') }).backgroundColor($r('app.color.start'))
   }

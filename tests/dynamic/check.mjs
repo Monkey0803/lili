@@ -16,7 +16,7 @@ const env = {
     { bvid: 'BV1', creator: 88, title: 'target' }, { bvid: 'BV2', creator: 89, title: 'namesake' }
   ], hasMore: false })
 };
-const { Timeline, Post, uploads } = runInNewContext(stripTypeScriptTypes(read('Activity') + '\n' + read('Timeline')) +
+const { Timeline, Post, uploads } = runInNewContext(stripTypeScriptTypes(read('../ui/Pagination') + '\n' + read('Activity') + '\n' + read('Timeline')) +
   '\n({Timeline, Post, uploads})', env);
 const guest = new Timeline('');
 await guest.load();

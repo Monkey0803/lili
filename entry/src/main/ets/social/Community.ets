@@ -1,8 +1,10 @@
+import { Pagination } from '../ui/Pagination';
 import { VideoInfo } from '../data/Bili';
 import * as api from './Api';
 
 @Observed
 export class Community {
+  readonly pagination: Pagination = new Pagination();
   showComments: boolean = false;
   liked: boolean = false;
   favorite: boolean = false;
@@ -219,6 +221,7 @@ export class Community {
     this.loading = true;
     this.error = '';
     if (!more) {
+      this.pagination.reset();
       this.newest = latest;
       this.items = [];
       this.next = 0;
@@ -245,8 +248,13 @@ export class Community {
     this.childPage = 0;
   }
 
+  prefetchReplies(id: string, child: string): void {
+    if (!this.showComments || this.root !== id || !this.childPage || this.childError || this.childLoading) { return; }
+    if (this.children.slice(-2).some((reply: api.CommentItem) => reply.id === child)) { this.expand(id); }
+  }
+
   async expand(id: string): Promise<void> {
-    if (this.writing) { return; }
+    if (this.disposed || this.writing) { return; }
     if (this.root !== id) {
       this.closeThread();
       this.root = id;
@@ -259,8 +267,9 @@ export class Community {
     try {
       const page = await api.comments(this.aid, this.childPage, id, false);
       if (token !== this.threadEpoch) { return; }
-      this.children = this.merge(this.children, page.rows);
-      this.childPage = page.next;
+      const merged = this.merge(this.children, page.rows);
+      this.childPage = merged.length > this.children.length ? page.next : 0;
+      this.children = merged;
       console.info('Lili replies count=' + this.children.length);
     } catch (e) { if (token === this.threadEpoch) { this.childError = (e as Error).message; } }
     finally { if (token === this.threadEpoch) { this.childLoading = false; } }

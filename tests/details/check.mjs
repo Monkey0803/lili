@@ -59,7 +59,7 @@ assert.equal(empty.rows.length, 0);
 const rankCalls = [];
 let replies = [];
 const feedApi = runInNewContext(stripTypeScriptTypes([
-  read('data/Bili'), read('data/Feed').replace(/^@Observed$/gm, ''),
+  read('data/Bili'), read('ui/Pagination'), read('data/Feed').replace(/^@Observed$/gm, ''),
   '({ browse, FeedTab, Feed, Load, VideoSource })'
 ].join('\n'), { mode: 'transform' }), {
   plain: (text = '') => text, Query: class {}, DataOperationType: { ADD: 'add', RELOAD: 'reload' },
@@ -136,3 +136,29 @@ for (const saved of [0, Date.now() + 60000]) {
   assert.equal(staleFeed.size, 0);
 }
 console.log('Video details, ranking and pagination checks passed');
+
+// A single automatic append may otherwise skip three all-duplicate recommendation pages.
+const fetchedPages = [];
+const auto = runInNewContext(stripTypeScriptTypes([
+  read('ui/Pagination'), read('data/Feed').replace(/^@Observed$/gm, ''), '({ Feed, Load })'
+].join('\n'), { mode: 'transform' }), {
+  Query: class {}, FeedTab: { Recommend: 0, Search: 1, Channel: 2, Ranking: 3 },
+  browse: async (_section, _query, _rid, page) => {
+    fetchedPages.push(page);
+    return { videos: [{ bvid: page < 4 ? 'BV1' : 'BV2' }], hasMore: true };
+  }
+});
+const short = new auto.Feed();
+await short.load(auto.Load.Initial);
+short.pagination.range(0, 0);
+assert.ok(short.pagination.take(short.size));
+await short.load(auto.Load.More);
+assert.deepEqual(fetchedPages, [1, 2, 3]);
+assert.equal(short.size, 1);
+assert.equal(short.more, true);
+assert.equal(short.pagination.take(short.size), false);
+short.pagination.drag(1);
+assert.ok(short.pagination.take(short.size));
+await short.load(auto.Load.More);
+assert.equal(short.size, 2);
+assert.deepEqual(fetchedPages, [1, 2, 3, 4]);

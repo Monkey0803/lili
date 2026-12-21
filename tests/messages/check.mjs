@@ -19,7 +19,7 @@ const env = {
   }
 };
 const { Inbox, Message, authenticatedForm } = runInNewContext(stripTypeScriptTypes(
-  ['data/Form', 'messages/Service', 'messages/Inbox'].map(read).join('\n')) +
+  ['ui/Pagination', 'data/Form', 'messages/Service', 'messages/Inbox'].map(read).join('\n')) +
   '\n({ Inbox, Message, authenticatedForm })', env);
 const inbox = new Inbox();
 inbox.reset();
@@ -76,3 +76,31 @@ assert.equal(inbox.rows.length, 0);
 assert.equal(inbox.draft, '');
 assert.equal(inbox.peer, '');
 console.log('PASS guest, pagination, deduplication, media filtering, send lock, CSRF, uncertain result, account switch');
+
+const chat = new Inbox();
+chat.uid = '11';
+const scrolls = [];
+chat.scroll = bottom => scrolls.push(bottom);
+const message = seq => ({ msg_key: String(seq), msg_seqno: String(seq), sender_uid: 55, msg_type: 1 });
+response = { messages: [message(5), message(4)], has_more: 1 };
+chat.enter(4, peer);
+await settle();
+const anchor = chat.rows[0];
+const before = requests.length;
+response = { messages: [message(4), message(3), message(2)], has_more: 1 };
+await Promise.all([chat.load(true), chat.load(true)]);
+assert.equal(requests.length, before + 1);
+assert.match(requests.at(-1).path, /end_seqno=4/);
+assert.equal(chat.rows[2], anchor);
+assert.equal(chat.rows.map(row => row.id).join(','), '2,3,4,5');
+assert.deepEqual(scrolls, [true]);
+response = Promise.reject(new Error('offline'));
+await chat.load(true);
+assert.ok(chat.error && chat.failedMore);
+assert.equal(chat.next, '2');
+assert.equal(chat.rows.length, 4);
+response = { messages: [message(1)] };
+await chat.load(chat.failedMore);
+assert.equal(chat.rows.length, 5);
+assert.equal(chat.error, '');
+assert.equal(chat.next, '');

@@ -28,7 +28,8 @@ const api = compile('social/Api', 'coin,publish,relation,saveFolders', {
     return { result: '{"code":0}' };
   }
 });
-const { Community } = compile('social/Community', 'Community', { api });
+const { Pagination } = compile('ui/Pagination', 'Pagination');
+const { Community } = compile('social/Community', 'Community', { api, Pagination });
 const model = new Community();
 const video = { aid: 700, creator: 88, bvid: 'BVTEST', coinLimit: 2, coins: 10 };
 model.init(video, '');
@@ -98,7 +99,7 @@ const rich = compile('social/Api', 'comments,uploadPicture,publish,vote,relation
     return { result: '{"code":0}' };
   }
 });
-const test = new (compile('social/Community', 'Community', { api: rich }).Community)();
+const test = new (compile('social/Community', 'Community', { api: rich, Pagination }).Community)();
 test.init(video, '123');
 await test.load(false, false);
 assert.match(reads.at(-1), /mode=3/);
@@ -137,3 +138,39 @@ test.dispose();
 await settle();
 assert.equal(writes.length, 3);
 console.log('PASS image and emoji comments, ordering, vote toggles, upload failure and cancellation');
+
+const threadCalls = [];
+let threadPage;
+const Thread = compile('social/Community', 'Community', {
+  Pagination, api: { comments: async (_, cursor, root) => {
+    threadCalls.push([root, cursor]);
+    return threadPage;
+  } }
+}).Community;
+const thread = new Thread();
+thread.showComments = true;
+thread.prefetchReplies('a', '3');
+assert.equal(threadCalls.length, 0);
+threadPage = { rows: [{ id: '1' }, { id: '2' }, { id: '3' }], next: 2 };
+await thread.expand('a');
+thread.prefetchReplies('b', '3');
+thread.prefetchReplies('a', '1');
+assert.equal(threadCalls.length, 1);
+threadPage = { rows: [{ id: '3' }, { id: '4' }], next: 3 };
+thread.prefetchReplies('a', '2');
+thread.prefetchReplies('a', '3');
+await settle();
+assert.deepEqual(threadCalls, [['a', 1], ['a', 2]]);
+assert.equal(thread.children.length, 4);
+threadPage = Promise.reject(new Error('offline'));
+thread.prefetchReplies('a', '4');
+await settle();
+thread.prefetchReplies('a', '4');
+assert.equal(threadCalls.length, 3);
+assert.equal(thread.childError, 'offline');
+threadPage = { rows: [{ id: '5' }], next: 4 };
+const retry = thread.expand('a');
+thread.closeThread();
+await retry;
+assert.equal(thread.children.length, 0);
+assert.equal(thread.root, '');

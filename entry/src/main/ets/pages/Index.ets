@@ -353,7 +353,12 @@ struct Index {
   }
 
   private next(model: Feed): void {
-    if (!this.restoring && this.playerId < 0 && !model.error && model.size && model.more && !model.busy) {
+    const home = model === this.feed;
+    if (home ? this.tab !== 0 || this.paths.size() > 0 : this.discovery.visible || this.route() !== 'search') { return; }
+    const columns = model.filters.kind ? 1 : this.columns;
+    const header = home && (model.section === FeedTab.Ranking || model.section === FeedTab.Channel || model.fallback);
+    if (!this.restoring && this.playerId < 0 && !model.error && model.size && model.more && !model.busy &&
+      model.pagination.take(model.size + (header ? 1 : 0), columns * 2 - 1)) {
       model.load(Load.More);
     }
   }
@@ -573,14 +578,17 @@ struct Index {
         })
         .contentEndOffset($$.home ? this.tabClearance() : huiExtent(this.getUIContext(), $r('app.float.hui_space_l')))
         .onDidScroll((delta: number, state: ScrollState) => {
+          if (state === ScrollState.Scroll) { $$.model.pagination.drag(delta); this.next($$.model); }
           if ($$.home && state !== ScrollState.Idle) { this.scroll(0, delta, $$.controller.currentOffset()?.yOffset ?? 0); }
         })
         .onReachStart(() => { if ($$.home && this.tab === 0) { this.chrome(false); } })
         .onScrollIndex((first: number, last: number) => {
           if ($$.home) { this.homeFirst = first; }
           if ($$.home && last < $$.model.size - 1) { this.atEnd = false; }
-          if (last >= $$.model.size - this.columns * 2) { this.next($$.model); }
+          $$.model.pagination.range(first, last);
+          this.next($$.model);
         })
+        .onScrollStop(() => $$.model.pagination.stop())
         .onReachEnd(() => {
           if ($$.home) { this.atEnd = $$.model.size > 0; }
           this.next($$.model);

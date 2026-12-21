@@ -1,3 +1,4 @@
+import { Pagination } from '../ui/Pagination';
 import { Query } from '../search/Query';
 import { Hit, lookup } from '../search/Lookup';
 import { browse, decodeRank, encodeRank, FeedTab, RANK_RESTRICTED, VideoInfo } from './Bili';
@@ -60,6 +61,7 @@ export enum Load { Initial, Refresh, More }
 
 @Observed
 export class Feed {
+  readonly pagination: Pagination = new Pagination();
   rankStore?: RankStore;
   cachedRank: boolean = false;
   filters: Query = new Query();
@@ -89,6 +91,7 @@ export class Feed {
 
   select(section: FeedTab, channel: number, query: string, offset: number, filters: Query = new Query()): number {
     this.generation++;
+    this.pagination.reset();
     this.current.offset = offset;
     this.section = section;
     this.channel = channel;
@@ -120,6 +123,7 @@ export class Feed {
   async load(mode: Load): Promise<void> {
     const append = mode === Load.More;
     if ((append && (!this.more || this.busy)) || this.refreshing) { return; }
+    if (!append) { this.pagination.reset(); }
     const token = ++this.generation;
     const timeline = this.current;
     this.busy = true;
@@ -158,14 +162,14 @@ export class Feed {
           ids.add(v.bvid);
           return true;
         });
-        if (append && !batch.length && result.hasMore && attempt < 2) {
+        if (append && !batch.length && result.hasMore && attempt < 2 && this.pagination.skipDuplicate()) {
           page++;
           fresh++;
           continue;
         }
         timeline.page = page;
         timeline.fresh = fresh;
-        timeline.more = result.hasMore && batch.length > 0;
+        timeline.more = result.hasMore && (batch.length > 0 || (append && attempt < 2));
         timeline.fallback = result.fallback;
         if (append) {
           batch.forEach((v: VideoInfo) => { timeline.seen.add(v.bvid); });

@@ -363,3 +363,54 @@ overlay.controls = true;
 assert.equal(overlay.captionPadding().bottom, 104);
 overlay.fullscreen = overlay.locked = true;
 assert.equal(overlay.captionPadding().bottom, 25);
+// Use the real list modifier with a small event source; no ArkUI or network required.
+const { Pagination, PagedList } = runInNewContext(stripTypeScriptTypes(
+  [read('ui/Pagination'), read('ui/PagedList')].join('\n').replace(/^import .*$/gm, '').replace(/^export /gm, '')
+) + '\n({ Pagination, PagedList })', { ScrollState: { Scroll: 1 } });
+const pages = new Pagination();
+let count = 20;
+let requests = 0;
+let reverse = false;
+const events = {
+  onScrollIndex(fn) { this.range = fn; return this; },
+  onDidScroll(fn) { this.move = fn; return this; },
+  onScrollStop(fn) { this.stop = fn; return this; }
+};
+function bindPages() {
+  new PagedList(pages, () => {
+    if (pages.take(count, 4, reverse)) requests++;
+  }, reverse).applyNormalAttribute(events);
+}
+bindPages();
+events.range(0, 6);
+events.move(8, 1);
+events.range(8, 14);
+assert.equal(requests, 0);
+events.range(9, 15);
+events.move(8, 1);
+events.range(12, 19);
+assert.equal(requests, 1);
+events.stop();
+pages.reset();
+requests = 0;
+for (count of [2, 3, 4, 4]) events.range(0, count - 1);
+assert.equal(requests, 2);
+events.move(15, 2); // spring or momentum
+events.move(-8, 1);
+assert.equal(requests, 2);
+events.move(10, 1);
+assert.equal(requests, 3);
+pages.reset();
+reverse = true;
+requests = 0;
+bindPages();
+events.range(0, 3);
+events.move(9, 1);
+assert.equal(requests, 0);
+events.move(-9, 1);
+events.range(0, 1);
+assert.equal(requests, 1);
+events.stop();
+events.range(0, 3);
+assert.equal(requests, 1);
+console.log('PASS pagination threshold, fill budget, drag direction and reverse scrolling');

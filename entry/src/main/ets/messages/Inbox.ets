@@ -1,7 +1,9 @@
+import { Pagination } from '../ui/Pagination';
 import { badges, CATEGORIES, Message, messages, sendText } from './Service';
 
 @Observed
 export class Inbox {
+  readonly pagination: Pagination = new Pagination();
   uid: string = '';
   kind: number = -1;
   counts: number[] = CATEGORIES.map(() => 0);
@@ -30,6 +32,7 @@ export class Inbox {
   enter(kind: number, session?: Message): void {
     if (this.sending) { return; }
     this.token++;
+    this.pagination.reset();
     this.kind = kind;
     this.rows = [];
     this.peer = session?.uid || '';
@@ -44,6 +47,7 @@ export class Inbox {
 
   async load(more: boolean = false): Promise<void> {
     if (!this.uid || this.busy || this.sending || (more && !this.next)) { return; }
+    if (!more) { this.pagination.reset(); }
     const stamp = ++this.token;
     this.busy = true;
     this.error = '';

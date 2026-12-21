@@ -1,3 +1,4 @@
+import { Pagination } from '../ui/Pagination';
 import { detail, Post, posts, Space, space, uploads } from './Activity';
 import { follow } from '../social/Api';
 
@@ -5,6 +6,7 @@ let sequence: number = 0;
 
 @Observed
 export class Timeline {
+  readonly pagination: Pagination = new Pagination();
   key: string = String(++sequence);
   uid: string;
   name: string;
@@ -75,6 +77,7 @@ export class Timeline {
       this.error = '';
       this.rows = this.cachedVideos;
       this.partial = this.videoPartial;
+      this.pagination.reset();
       this.next = this.videoNext;
     } else { this.load(); }
   }
@@ -84,7 +87,7 @@ export class Timeline {
     const token = ++this.epoch;
     this.error = '';
     this.loading = true;
-    if (!more) { this.next = ''; this.rows = []; this.partial = false; }
+    if (!more) { this.pagination.reset(); this.next = ''; this.rows = []; this.partial = false; }
     try {
       if (this.current) {
         const item = await detail(this.current.id);
