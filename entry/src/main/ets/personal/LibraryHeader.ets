@@ -1,6 +1,6 @@
 import { HuiMenu, HuiTheme } from 'harmony_ui';
 import { IconAction } from '../ui/Appearance';
-import { MenuLabel, MoreMenuIcon } from '../ui/Menu';
+import { MenuLabel } from '../ui/Menu';
 import { TITLE_HEIGHT } from '../ui/NavigationStyle';
 import { FAVORITES, FOLLOWING } from './Library';
 import { LibraryControls } from './LibraryControls';
@@ -12,6 +12,13 @@ export struct LibraryHeader {
   @Prop section: string;
   @Prop folderName: string;
   @Prop signedIn: boolean;
+
+  @State moreVisible: boolean = false;
+
+  @Builder
+  moreMenu() {
+    HuiMenu(this.controls.actions(this.section, this.signedIn).inWindow(this.getUIContext()), this.ui)
+  }
 
   build() {
     Row({ space: $r('app.float.hui_space_s') }) {
@@ -34,11 +41,14 @@ export struct LibraryHeader {
         IconAction({ compact: true, label: '新建分组', symbol: $r('sys.symbol.plus'),
           run: () => this.controls.prepare('新建分组') })
       } else {
-        MoreMenuIcon({ label: this.section === FOLLOWING ? '管理分组' : this.section + '更多操作' })
-          .bindMenu(HuiMenu(this.controls.actions(this.section, this.signedIn).inWindow(this.getUIContext()), this.ui))
+        IconAction({ compact: true, label: this.section === FOLLOWING ? '管理分组' : this.section + '更多操作',
+          symbol: $r('sys.symbol.more'), disabled: this.controls.busy, run: () => { this.moreVisible = true; } })
+          .bindMenu(this.moreVisible, this.moreMenu(), {
+            placement: Placement.BottomRight, onDisappear: () => { this.moreVisible = false; }
+          })
       }
     }.width('100%').height(TITLE_HEIGHT)
-      .padding({ left: $r('app.float.hui_title_leading'), right: $r('app.float.hui_space_l') })
+      .padding({ left: $r('app.float.hui_title_leading'), right: $r('app.float.hui_space_s') })
       .enabled(!this.controls.busy && !this.controls.removing).hitTestBehavior(HitTestMode.Transparent)
   }
 }

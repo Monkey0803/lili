@@ -24,7 +24,7 @@ export struct InboxActions {
         IconAction({ compact: true, label: '刷新', symbol: $r('sys.symbol.arrow_clockwise'),
           disabled: this.model.busy || this.model.sending, run: () => this.model.load() })
       }
-    }.width('100%').height(TITLE_HEIGHT).padding({ right: $r('app.float.hui_space_l') }).hitTestBehavior(HitTestMode.Transparent)
+    }.width('100%').height(TITLE_HEIGHT).padding({ right: $r('app.float.hui_space_s') }).hitTestBehavior(HitTestMode.Transparent)
   }
 }
 

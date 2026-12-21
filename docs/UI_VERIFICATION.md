@@ -1,5 +1,13 @@
 # lili 外观与组件接入验证
 
+## 2026-12-21 HDS 导航栏按钮与间距
+
+自定义操作沿用首页搜索的紧凑 IconAction。统一 8 vp 右边距、按钮间距和内容区到按钮组的间距，保留系统返回键及列表行内菜单。观看历史的更多操作使用受控菜单，关闭后可以再次打开。
+
+PLR-AL00 真机竖屏 1316 × 2832，密度 2.975 px/vp。实测按钮 119 px、图标 60 px、右边距 23 px。番剧分类到排序、排序到刷新、输入文字后的搜索框到搜索按钮均相隔 24 px。实测首页长按提示、番剧排序与刷新、历史更多菜单重复打开、播放设置和深浅色切换，外观已恢复跟随系统。未执行清空历史。私信会话双按钮、窄屏及大字号未单独在本轮真机验证。
+
+运行 `node tests/visual/verify.mjs <布局目录> --headers`。保留 HdsTitleBar 子树的类型与边界即可。采集 home、series、dynamic、history、folders、inbox、player、queryText、lightHome、lightSeries 十份同一设备布局。番剧需显示排序，搜索框需有文字，个人列表菜单保持关闭。
+
 ## 2026-12-21 全应用视觉统一
 
 本轮基于 lili `f31c324` 和 HAR `06cab0d` 的工作区改动。两仓库需配套使用，旧库没有 HuiMediaBadge、HuiSliderRow 和 HuiEmptyState.inlineHint。lili、TwoFactor、lookvideo 的 entry 模块均通过本地路径依赖同一份 harmony-ui。没有改动后两者的源码。

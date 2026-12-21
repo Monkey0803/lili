@@ -838,7 +838,7 @@ struct Index {
   @Builder
   rootHeader() {
     if (this.tab === 0) {
-      Row() {
+      Row({ space: $r('app.float.hui_space_s') }) {
         Stack() {
           if (this.accounts.current) {
             Image(this.avatar()).width($r('app.float.hui_choice_compact')).height($r('app.float.hui_choice_compact')).borderRadius($r('app.float.hui_radius_round_18')).backgroundColor(this.ui.tint)
@@ -853,7 +853,7 @@ struct Index {
         } })
       }.width('100%').padding({ left: $r('app.float.hui_space_s'), right: $r('app.float.hui_space_s') }).height(TITLE_HEIGHT)
     } else if (this.tab === 1) {
-      Row() {
+      Row({ space: $r('app.float.hui_space_s') }) {
         this.seriesCategories()
         if (!isFollowList(this.seriesKind)) {
           IconAction({ compact: true, label: '排序，当前' + ORDERS[this.seriesOrder],
@@ -877,10 +877,10 @@ struct Index {
 
   @Builder
   refreshButton(page: NavigationPage) {
-    Row() {
+    Row({ space: $r('app.float.hui_space_s') }) {
       Blank()
       this.refreshAction(page)
-    }.width('100%').height(TITLE_HEIGHT).padding({ right: $r('app.float.hui_space_l') }).hitTestBehavior(HitTestMode.Transparent)
+    }.width('100%').height(TITLE_HEIGHT).padding({ right: $r('app.float.hui_space_s') }).hitTestBehavior(HitTestMode.Transparent)
   }
 
   @Builder
@@ -901,12 +901,12 @@ struct Index {
           IconAction({ compact: true, label: '重置搜索筛选', symbol: $r('sys.symbol.arrow_counterclockwise'),
             run: () => this.search(this.results.query, new Query(this.results.filters.kind)) })
         }
-      }.width('100%').padding({ left: $r('app.float.hui_title_leading'), right: $r('app.float.hui_space_l') }).height(TITLE_HEIGHT)
+      }.width('100%').padding({ left: $r('app.float.hui_title_leading'), right: $r('app.float.hui_space_s') }).height(TITLE_HEIGHT)
     } else if (name === 'player' && this.pendingPlayerId !== page.id && page.video) {
-      Row({ space: $r('app.float.hui_space_dense') }) {
+      Row({ space: $r('app.float.hui_space_s') }) {
         Blank()
         IconAction({ compact: true, label: '播放设置', symbol: $r('sys.symbol.gearshape'), run: () => { this.panel = '播放设置'; } })
-      }.height(TITLE_HEIGHT).width('100%').padding({ right: $r('app.float.hui_space_l') }).hitTestBehavior(HitTestMode.Transparent)
+      }.height(TITLE_HEIGHT).width('100%').padding({ right: $r('app.float.hui_space_s') }).hitTestBehavior(HitTestMode.Transparent)
     } else if (name === 'inbox' && page.inbox) {
       this.inboxActions(page.inbox)
     } else if (name === 'library' && compactLibrary(page.section)) {

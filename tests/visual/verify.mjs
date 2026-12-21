@@ -1,4 +1,4 @@
-// API 26 uitest dumps from the offline fixture, or a signed-in device with --rotation.
+// API 26 uitest dumps from the offline fixture, or a signed-in device with --rotation or --headers.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -18,6 +18,45 @@ function layoutFrom(directory, page) {
   }
   visit(JSON.parse(readFileSync(join(directory, page + '.json'), 'utf8')));
   return nodes;
+}
+
+// Signed-in portrait device. Capture series with sorting enabled and history with its menu closed.
+if (process.argv[3] === '--headers') {
+  const pages = ['home', 'series', 'dynamic', 'history', 'folders', 'inbox', 'player', 'queryText', 'lightHome', 'lightSeries'];
+  let compactWidth;
+  for (const page of pages) {
+    const nodes = layout(page);
+    const bar = nodes.find(n => n.type === 'HdsTitleBar');
+    assert.ok(bar, page + ': missing title bar');
+    const inside = nodes.filter(n => n.top >= bar.top && n.bottom <= bar.bottom);
+    const search = inside.find(n => n.type === 'Search');
+    if (page === 'queryText') { assert.ok(search, 'Expected a populated search field'); }
+    const actions = inside.filter(n => n.type === 'Button' && n.left > bar.left + bar.width / 2 &&
+      (!search || n.left >= search.right))
+      .sort((a, b) => a.left - b.left);
+    const series = page === 'series' || page === 'lightSeries';
+    assert.equal(actions.length, series ? 2 : 1, page + ': unexpected action count');
+    const last = actions.at(-1);
+    // The compact action is 40 vp wide. Allow for independent pixel rounding of both edges.
+    compactWidth ??= last.width;
+    const gap = compactWidth / 5;
+    const checkGap = (distance, where) => assert.ok(Math.abs(distance - gap) <= 2,
+      page + ': ' + where + ' expected ' + gap + ' px, got ' + distance);
+    checkGap(bar.right - last.right, 'trailing inset');
+    for (const button of actions) {
+      assert.ok(Math.abs(button.width - compactWidth) <= 1, page + ': size differs from home search');
+      assert.ok(Math.abs(button.width - button.height) <= 1, page + ': non-square button');
+      assert.ok(inside.some(n => n.type === 'SymbolGlyph' && n.left >= button.left && n.right <= button.right &&
+        Math.abs(n.width - button.width / 2) <= 2), page + ': expected a compact icon');
+    }
+    if (series) { checkGap(last.left - actions[0].right, 'between buttons'); }
+    if (series || search || ['home', 'lightHome', 'history', 'folders'].includes(page)) {
+      const end = Math.max(...inside.filter(n => n.right <= actions[0].left).map(n => n.right));
+      checkGap(actions[0].left - end, 'before actions');
+    }
+  }
+  console.log('PASS navigation button sizes and 8 vp spacing');
+  process.exit(0);
 }
 
 // Capture each root at the start of its list, before and after fullscreen from history.

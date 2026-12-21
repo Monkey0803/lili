@@ -63,14 +63,14 @@ export struct CreatorHeader {
   build() {
     if (this.isToolbar) {
       Row({ space: $r('app.float.hui_space_s') }) {
-        IconAction({ label: '返回', symbol: $r('sys.symbol.chevron_left'), run: this.back })
+        IconAction({ compact: true, label: '返回', symbol: $r('sys.symbol.chevron_left'), run: this.back })
         if (this.compact) {
           this.identity(true)
         } else {
           Blank()
         }
-        IconAction({ label: '刷新', symbol: $r('sys.symbol.arrow_clockwise'), run: this.refresh })
-      }.height(TITLE_HEIGHT).width('100%').padding({ left: $r('app.float.hui_space_m'), right: $r('app.float.hui_space_m') })
+        IconAction({ compact: true, label: '刷新', symbol: $r('sys.symbol.arrow_clockwise'), run: this.refresh })
+      }.height(TITLE_HEIGHT).width('100%').padding({ left: $r('app.float.hui_space_s'), right: $r('app.float.hui_space_s') })
     } else {
       Column({ space: $r('app.float.hui_space_m') }) {
         Row({ space: $r('app.float.hui_space_m') }) { this.identity(false) }.width('100%')
