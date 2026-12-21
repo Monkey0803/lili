@@ -673,6 +673,11 @@ struct Index {
   }
 
   @Builder
+  inboxActions(model: Inbox) {
+    InboxActions({ model: model, author: (uid: string, name: string) => this.timeline(uid, name) })
+  }
+
+  @Builder
   inboxPage(model: Inbox, scroller: Scroller) {
     MessagePage({ topInset: this.titleInset(), model: model, list: scroller,
       enter: (kind: number, item?: Message) => this.openInbox(kind, item),
@@ -832,8 +837,8 @@ struct Index {
           .onClick(() => { this.panel = '字幕与画面'; })
         IconAction({ compact: true, label: '播放设置', symbol: $r('sys.symbol.gearshape'), run: () => { this.panel = '播放设置'; } })
       }.height(TITLE_HEIGHT).width('100%').padding({ right: $r('app.float.hui_space_l') }).hitTestBehavior(HitTestMode.Transparent)
-    } else if (name === 'inbox') {
-      InboxActions({ model: page.inbox!, author: (uid: string, name: string) => this.timeline(uid, name) })
+    } else if (name === 'inbox' && page.inbox) {
+      this.inboxActions(page.inbox)
     } else if (name === 'wall' || name === 'library' || name === 'season') {
       this.refreshButton(page)
     }
