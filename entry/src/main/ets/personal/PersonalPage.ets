@@ -3,7 +3,7 @@ import { HuiScrollBinding } from 'harmony_ui';
 import { PagedList } from '../ui/PagedList';
 import { ListPositions } from '../ui/ListPositions';
 import { Pagination } from '../ui/Pagination';
-import { SHORT_SCROLL } from '../ui/ScrollNavigation';
+import { EDITOR_SHEET_HEIGHT, SHORT_SCROLL } from '../ui/ScrollNavigation';
 import { LibraryControls, compactLibrary } from './LibraryControls';
 import { MoreMenuIcon } from '../ui/Menu';
 import { NavigationPage } from '../ui/NavigationPage';
@@ -292,6 +292,10 @@ export struct PersonalPage {
     });
   }
 
+  private naming(): boolean {
+    return this.kind !== '移动到' && this.kind !== '设置分组';
+  }
+
   private choiceHeight(count: number): number {
     return Math.min(count * huiExtent(this.getUIContext(), $r('app.float.hui_tap_target_size')), 260);
   }
@@ -527,10 +531,17 @@ export struct PersonalPage {
           }
         }
       }.padding({ left: $r('app.float.hui_space_l'), right: $r('app.float.hui_space_l') }).height('100%').width('100%').backgroundColor($r('app.color.start'))
-      HuiSheet({ theme: this.ui, keyboardMode: SheetKeyboardAvoidMode.TRANSLATE_AND_RESIZE,
-        visible: this.editing, initialSize: SheetSize.FIT_CONTENT, showClose: false,
+      HuiSheet({ theme: this.ui, visible: this.editing,
+        initialSize: this.naming() ? EDITOR_SHEET_HEIGHT : SheetSize.FIT_CONTENT, showClose: false,
         locked: !!this.controls.removing, onDismiss: () => { this.editing = false; } }) {
-        this.editor()
+        if (this.naming()) {
+          Scroll() {
+            this.editor()
+          }.width('100%').height('100%').align(Alignment.Top).scrollBar(BarState.Off)
+            .edgeEffect(EdgeEffect.Spring, SHORT_SCROLL)
+        } else {
+          this.editor()
+        }
       }
     }.width('100%').height('100%')
   }

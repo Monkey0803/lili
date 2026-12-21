@@ -20,6 +20,46 @@ function layoutFrom(directory, page) {
   return nodes;
 }
 
+// Scroll hot searches to the end, dismiss the keyboard, refocus and scroll to the end again.
+if (process.argv[3] === '--search-keyboard') {
+  const closed = layout('searchClosed');
+  const scroll = closed.find(n => n.type === 'Scroll');
+  assert.ok(scroll && !closed.some(n => n.id?.startsWith('keyboardPanel')), 'Expected keyboard dismissed');
+  const last = closed.filter(n => n.type === 'Text' && /^\d+$/.test(n.text) &&
+    n.left === scroll.left && n.top >= scroll.top && n.bottom <= scroll.bottom).at(-1);
+  assert.ok(last, 'Expected the final hot search rank');
+  for (const page of ['searchOpen', 'searchReopen']) {
+    const nodes = layout(page);
+    const panel = nodes.find(n => n.id?.startsWith('keyboardPanel'));
+    assert.ok(panel && panel.bottom < scroll.bottom && nodes.some(n => n.type === 'Search' &&
+      n.focused === 'true'), page + ': expected keyboard and search focus after scrolling');
+    const rank = nodes.find(n => n.type === 'Text' && n.left === scroll.left &&
+      n.top >= scroll.top && n.text === last.text);
+    assert.ok(rank, page + ': cannot reach rank ' + last.text);
+    const row = nodes.find(n => n.type === 'Row' && n.clickable === 'true' && n.enabled === 'true' &&
+      n.top <= rank.top && n.bottom >= rank.bottom && n.left === rank.left);
+    assert.ok(row && row.bottom <= panel.bottom && row.bounds === row.origBounds,
+      page + ': final hot search must be fully visible and tappable');
+  }
+  console.log('PASS search keyboard, last hot search and refocus');
+  process.exit(0);
+}
+
+// Focus each new-name field and scroll its sheet to the end without dismissing the keyboard.
+if (process.argv[3] === '--editor-keyboard') {
+  for (const page of ['folderEnd', 'groupEnd']) {
+    const nodes = layout(page);
+    const panel = nodes.find(n => n.id?.startsWith('keyboardPanel'));
+    const save = label(nodes, '保存');
+    const button = nodes.find(n => n.type === 'Button' && n.top <= save.top && n.bottom >= save.bottom &&
+      n.left <= save.left && n.right >= save.right);
+    assert.ok(panel && button && button.bounds === button.origBounds && button.bottom <= panel.bottom,
+      page + ': save button obscured');
+  }
+  console.log('PASS folder and group editor keyboard avoidance');
+  process.exit(0);
+}
+
 // Signed-in portrait device. Capture series with sorting enabled and history with its menu closed.
 if (process.argv[3] === '--headers') {
   const pages = ['home', 'series', 'dynamic', 'history', 'folders', 'inbox', 'player', 'queryText', 'lightHome', 'lightSeries'];

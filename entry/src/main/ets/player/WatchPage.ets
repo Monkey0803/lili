@@ -1,4 +1,4 @@
-import { SHORT_SCROLL } from '../ui/ScrollNavigation';
+import { EDITOR_SHEET_HEIGHT, SHORT_SCROLL } from '../ui/ScrollNavigation';
 import { PlaybackControls } from './PlaybackControls';
 import { Updates } from '../series/Updates';
 import { FollowButton } from '../series/FollowButton';
@@ -678,8 +678,8 @@ export struct WatchPage {
   private panelHeight(): Length {
     switch (this.panel) {
       case '画质': return Math.min(560, 190 + this.player.choices.length * 50);
-      case '发弹幕': return 318;
-      case '发表评论': return '72%';
+      case '发弹幕':
+      case '发表评论': return EDITOR_SHEET_HEIGHT;
       case '字幕与画面': return 510;
       case '弹幕设置': return 480;
       case '登录':
@@ -848,7 +848,9 @@ export struct WatchPage {
       if (this.panel === '评论图片') {
         ActionSheet({ model: this.social, panel: this.$panel, login: this.login })
       }
-      HuiSheet({ theme: this.ui, keyboardMode: SheetKeyboardAvoidMode.TRANSLATE_AND_RESIZE,
+      HuiSheet({ theme: this.ui,
+        keyboardMode: this.panel === '发弹幕' || this.panel === '发表评论' ?
+          SheetKeyboardAvoidMode.RESIZE_ONLY : SheetKeyboardAvoidMode.TRANSLATE_AND_RESIZE,
         visible: !!this.panel && this.panel !== '评论图片', side: this.fullscreen, sideWidth: PANEL_WIDTH,
         floatingSide: true, sideInsets: this.insets, onBack: this.backFromCaptions,
         initialSize: this.panelHeight(), showClose: false, locked: this.panelLocked(),

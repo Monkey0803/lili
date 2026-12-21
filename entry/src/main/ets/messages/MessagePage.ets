@@ -3,7 +3,6 @@ import { SHORT_SCROLL } from '../ui/ScrollNavigation';
 import { huiExtent, huiReportScroll } from 'harmony_ui';
 import { HuiTheme, HuiButton, HuiTextInput, HuiEmptyState, HuiCard, HuiSettingRow } from 'harmony_ui';
 import { IconAction, RetryAction } from '../ui/Appearance';
-import { KeyboardAvoidMode } from '@kit.ArkUI';
 import { Inbox } from './Inbox';
 import { CATEGORIES, DIRECT, Message } from './Service';
 import { TITLE_HEIGHT } from '../ui/NavigationStyle';
@@ -43,14 +42,9 @@ export struct MessagePage {
   post: (item: Message) => void = () => {};
   scroll: (delta: number, offset: number) => void = () => {};
   list: Scroller = new Scroller();
-  private previousMode: KeyboardAvoidMode = KeyboardAvoidMode.OFFSET;
   private timer: number = -1;
 
   aboutToAppear(): void {
-    if (this.model.peer) {
-      this.previousMode = this.getUIContext().getKeyboardAvoidMode();
-      this.getUIContext().setKeyboardAvoidMode(KeyboardAvoidMode.RESIZE);
-    }
     this.model.scroll = (bottom: boolean) => {
       clearTimeout(this.timer);
       this.timer = setTimeout(() => {
@@ -59,7 +53,6 @@ export struct MessagePage {
     };
   }
   aboutToDisappear(): void {
-    if (this.model.peer) { this.getUIContext().setKeyboardAvoidMode(this.previousMode); }
     clearTimeout(this.timer);
     this.model.scroll = () => {};
   }

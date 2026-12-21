@@ -1,6 +1,6 @@
 import { ListPositions } from '../ui/ListPositions';
 import { huiExtent, huiMediaColumns, huiReportScroll, huiIsUserScroll } from 'harmony_ui';
-import { LengthMetrics } from '@kit.ArkUI';
+import { KeyboardAvoidMode, LengthMetrics } from '@kit.ArkUI';
 import { SafeArea, emptyEdges } from '../ui/SafeArea';
 import { HdsNavigation, HdsNavDestination as NavDestination, HdsNavigationTitleMode, HdsNavDestinationTitleMode, HdsNavigationTitleBarOptions, HdsTabs, HdsTabsController, HdsAnimationMode } from '@kit.UIDesignKit';
 import { HuiFloatingTabs, HuiScrollNavigation as ScrollNavigation, huiHiddenBars as hiddenBars } from 'harmony_ui';
@@ -62,6 +62,8 @@ struct Index {
   private paths: NavPathStack = new NavPathStack();
   private controller: HdsTabsController = new HdsTabsController();
   private motion: ScrollNavigation = new ScrollNavigation();
+  private keyboardOwner: number = -1;
+  private previousKeyboardMode: KeyboardAvoidMode = KeyboardAvoidMode.OFFSET;
   private safeArea: SafeArea = new SafeArea();
   @State extended: boolean = false;
   @State edges: HuiEdges = emptyEdges();
@@ -202,6 +204,7 @@ struct Index {
   }
   aboutToDisappear(): void {
     this.clearResults();
+    this.restoreKeyboardMode(this.keyboardOwner);
     this.safeArea.detach();
     clearInterval(this.authTimer);
     this.discovery.close();
@@ -932,6 +935,22 @@ struct Index {
     this.destinationPage(name, param as NavigationPage)
   }
 
+  // Keyboard avoidance belongs to the window. A covered destination can remain mounted.
+  private resizeForKeyboard(page: NavigationPage): void {
+    const ui = this.getUIContext();
+    if (this.keyboardOwner < 0) {
+      this.previousKeyboardMode = ui.getKeyboardAvoidMode();
+      ui.setKeyboardAvoidMode(KeyboardAvoidMode.RESIZE);
+    }
+    this.keyboardOwner = page.id;
+  }
+
+  private restoreKeyboardMode(id: number): void {
+    if (id < 0 || id !== this.keyboardOwner) { return; }
+    this.keyboardOwner = -1;
+    this.getUIContext().setKeyboardAvoidMode(this.previousKeyboardMode);
+  }
+
   private destinationPadding(name: string, page: NavigationPage): Padding {
     if (this.fullscreen) { return {}; }
     // Scrollable pages reserve space after their last item, just like the four tabs.
@@ -1007,9 +1026,13 @@ struct Index {
         name !== 'player').backgroundColor($r('app.color.start'))
       .onShown(() => {
         this.hiddenDestination = this.autoTop && page.motion.hidden ? page.id : -1;
+        if (name === 'search' || name === 'sms' || name === 'player' || (name === 'inbox' && page.inbox?.peer)) {
+          this.resizeForKeyboard(page);
+        }
         if (name === 'library') { page.libraryControls.shown(); }
         if (name === 'search' && this.discovery.visible) { this.getUIContext().getFocusController().requestFocus('query'); }
       })
+      .onHidden(() => this.restoreKeyboardMode(page.id))
       .onBackPressed((): boolean => { return this.onBackPress(); })
   }
 

@@ -28,6 +28,15 @@ export const REFERER: string = '';
 export function useSession(cookie: string, onRejected?: () => void): void { cookieInUse = cookie; }
 
 export async function requestApi(path: string, binary: boolean = false, cookie: string = cookieInUse): Promise<Reply> {
+  if (path.startsWith('v2/search/trending/ranking?') || path.startsWith('web-interface/suggest?')) {
+    const hot = path.startsWith('v2/');
+    const words: string[] = [];
+    for (let i = 1; i <= 30; i++) {
+      words.push('{"keyword":"' + (hot ? '模拟热搜' : '模拟联想') + i + '"}');
+    }
+    const items = '[' + words.join(',') + ']';
+    return response(hot ? '{"list":' + items + '}' : '{"result":{"tag":' + items + '}}');
+  }
   const uid = cookie.includes('SESSDATA=fixture-a') ? 10001 : (cookie.includes('SESSDATA=fixture-b') ? 10002 : 0);
   if (path === 'web-interface/nav') {
     if (expireOnRestart && !rotated && cookie.includes('fixture-a-new')) {
