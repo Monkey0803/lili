@@ -240,6 +240,42 @@ assert.deepEqual(animations, ['hide']);
 page.scroll(1, -12, 68);
 assert.deepEqual(animations, ['hide', 'show']);
 
+// Native HDS can return to the initial style while a restored title still overlays content.
+{
+  const titlePage = runInNewContext(stripTypeScriptTypes(
+    read('ui/NavigationStyle').replace(/^import .*$/gm, '').replace(/^export /gm, '') +
+    '\nclass Titles {\n' + method('rootTitle') + '\n}\nnew Titles()'), {
+    HUI_TITLE_HEIGHT: 56, $r: key => key,
+    huiTitleOptions: config => ({ style: {
+      originalStyle: { backgroundStyle: { backgroundColor: 'clear' } },
+      scrollEffectStyle: { backgroundStyle: { backgroundColor: config.scrim } }
+    } })
+  });
+  const probe = Object.assign(new Page(), {
+    tab: 0, paths: page.paths, motion: new ScrollNavigation(),
+    autoTop: true, autoBottom: false, bottomHidden: false, feed: {}
+  });
+  const style = () => Object.assign(titlePage, { tab: probe.tab, ui: { immersive: true },
+    autoTop: probe.autoTop }).rootTitle().style.originalStyle.backgroundStyle;
+  for (const tab of [0, 1, 2]) {
+    probe.selectTab(tab);
+    assert.equal(style().maskExtraHeight, 0);
+    probe.scroll(tab, 100, 100);
+    assert.equal(probe.topHidden, true);
+    probe.scroll(tab, -25, 75);
+    probe.scroll(tab, -10, 65);
+    assert.equal(probe.topHidden, false);
+    assert.ok(style().blurRadius > 0);
+    assert.equal(style().backgroundColor, 'app.color.navigation_scrim');
+  }
+  probe.selectTab(3);
+  assert.equal(style().backgroundColor, 'clear');
+  probe.selectTab(0);
+  assert.ok(style().blurRadius > 0);
+  probe.autoTop = false;
+  assert.equal(style().backgroundColor, 'clear');
+}
+
 // A tab click and the HDS change notification describe the same selection.
 Object.assign(page, { autoTop: true, seriesOrderVisible: true, channelsVisible: false });
 page.scroll(1, 60, 100);

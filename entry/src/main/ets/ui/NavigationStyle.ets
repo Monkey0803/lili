@@ -13,6 +13,15 @@ export function navigationConfig(theme: HuiTheme): HuiNavigationConfig {
   };
 }
 
-export function titleOptions(theme: HuiTheme, title: string, builder?: CustomBuilder): HdsNavigationTitleBarOptions {
-  return huiTitleOptions(navigationConfig(theme), title, builder);
+export function titleOptions(theme: HuiTheme, title: string, builder?: CustomBuilder,
+  retainBlur: boolean = false): HdsNavigationTitleBarOptions {
+  const options = huiTitleOptions(navigationConfig(theme), title, builder);
+  // HdsNavigation can interpolate back to the original style after the bar reappears mid-list.
+  if (retainBlur && options.style?.originalStyle && options.style.scrollEffectStyle?.backgroundStyle) {
+    options.style.originalStyle.backgroundStyle = {
+      backgroundColor: options.style.scrollEffectStyle.backgroundStyle.backgroundColor,
+      blurRadius: 32, maskExtraHeight: 0
+    };
+  }
+  return options;
 }

@@ -922,7 +922,7 @@ struct Index {
 
   private rootTitle(): HdsNavigationTitleBarOptions {
     const title = ['', '', '关注动态', '我的'][this.tab];
-    return titleOptions(this.ui, title, () => { this.rootHeader(); });
+    return titleOptions(this.ui, title, () => { this.rootHeader(); }, this.autoTop && this.tab !== 3);
   }
 
   private pageTitle(name: string, page: NavigationPage): HdsNavigationTitleBarOptions {
