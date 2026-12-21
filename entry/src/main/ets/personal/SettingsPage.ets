@@ -290,7 +290,7 @@ export struct SettingsPage {
         visible: !!this.panel, showClose: false,
         initialSize: this.panel === ABOUT ? 340 : 510, onDismiss: () => { this.panel = ''; } }) {
         if (this.panel === '弹幕设置') {
-          DanmakuSheet({ model: this.dm, composer: this.composer, panel: $panel,
+          DanmakuSheet({ model: this.dm, composer: this.composer, panel: this.$panel,
             uid: this.uid, apply: () => this.changed(), reset: () => {
               this.dm = resetDisplay(this.dm);
               this.changed();
@@ -298,7 +298,7 @@ export struct SettingsPage {
           })
         } else if (this.panel === '字幕样式') {
           CaptionSheet({ look: this.look, captions: this.captions, defaultsOnly: true,
-            panel: $panel, ratio: $ratio, apply: () => this.changed() })
+            panel: this.$panel, ratio: $ratio, apply: () => this.changed() })
         } else if (this.panel) {
           this.about()
         }

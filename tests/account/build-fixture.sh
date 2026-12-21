@@ -16,7 +16,9 @@ for module in HAR/harmony-ui HAR/toast-kit; do
   rsync -a --exclude build --exclude oh_modules --exclude .git --exclude .hvigor "../$module/" "$parent/$module/"
 done
 mkdir -p "$work/entry"
-cp -R AppScope hvigor hvigorfile.ts oh-package.json5 build-profile.json5 "$work/"
+cp -R AppScope hvigor hvigorfile.ts oh-package.json5 "$work/"
+cp build-profile.example.json5 "$work/build-profile.json5"
+cp ../HAR/local-signing.cjs "$parent/HAR/"
 cp -R entry/{build-profile.json5,hvigorfile.ts,oh-package.json5,src} "$work/entry/"
 ln -s "$PWD/rust" "$work/rust"
 if [ "$mode" != --read-only ]; then

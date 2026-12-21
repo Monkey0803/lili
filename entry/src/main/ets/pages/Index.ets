@@ -889,7 +889,7 @@ struct Index {
         } else if (name === 'library') {
           this.personal(page)
         } else if (name === 'settings') {
-          SettingsPage({ systemTop: this.edges.top, uid: this.accounts.current, panel: $panel, recent: this.recent,
+          SettingsPage({ systemTop: this.edges.top, uid: this.accounts.current, panel: this.$panel, recent: this.recent,
             list: page.scroller, topInset: this.titleInset(), clearSearch: () => this.discovery.remove('') })
         } else if (name === 'inbox') {
           this.inboxPage(page.inbox!, page.scroller)
@@ -898,7 +898,7 @@ struct Index {
             PlayerLoading({ target: page.target, ready: (video: VideoInfo) => this.videoReady(page, video) })
           } else if (this.playerId === page.id && page.video) {
             WatchPage({ updates: this.updates, invalidate: () => { this.revision++; },
-              page: page, insets: this.edges, fullscreen: $fullscreen, panel: $panel, video: page.video, active: this.active,
+              page: page, insets: this.edges, fullscreen: $fullscreen, panel: this.$panel, video: page.video, active: this.active,
               navigate: (target: VideoTarget, fromCid: number, ms: number) => {
                 page.cid = fromCid; page.ms = ms;
                 this.play(target, undefined, page.id);

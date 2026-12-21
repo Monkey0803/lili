@@ -127,3 +127,7 @@ hdc shell 'hilog -x -P $(pidof com.monkey0803.lili)' | grep 'Lili '
 Lili 是独立开发的非官方客户端，与哔哩哔哩官方无隶属关系。视频、字幕、画质和互动权限由平台决定，接口变化或网络限制可能影响使用。当前仅支持普通滚动弹幕，暂不支持高级弹幕特效。
 
 反馈问题前，请移除截图和日志中的短信验证码、登录二维码、Cookie 及登录回调信息。
+
+## 本地签名
+
+在应用根目录运行 `bash ../HAR/init.sh lili`，加 `--build` 可编译。只提交无签名的 `build-profile.example.json5`。根 `build-profile.json5` 与可选的 `build-profile.local.json` 仅供本机使用。配置格式与迁移步骤见 [HAR 本地签名](https://github.com/Monkey0803/HAR#本地签名)。

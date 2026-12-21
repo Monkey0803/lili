@@ -9,3 +9,14 @@ local.properties
 rust/target/
 *.p12
 *.p7b
+
+# Local DevEco configuration and signing material
+/build-profile.json5
+/build-profile.local.json*
+*.cer
+*.key
+*.pem
+*.jks
+*.keystore
+*.pfx
+.certs/

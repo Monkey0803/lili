@@ -2,6 +2,7 @@
 set -eu
 cd "$(dirname "$0")/.."
 source scripts/env.sh
+bash ../HAR/prepare-profile.sh
 for module in harmony-ui toast-kit; do
   test -f "../HAR/$module/oh-package.json5" || { echo "缺少 ../HAR/$module，请先检出 Monkey0803/HAR" >&2; exit 1; }
 done

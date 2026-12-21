@@ -497,7 +497,7 @@ export struct WatchPage {
         }.width('100%').padding({ left: this.insets.left + 12 }).hitTestBehavior(HitTestMode.Transparent)
       }
       if (this.controls && !this.locked && !this.mini) {
-        PlaybackControls({ player: this.player, fullscreen: $fullscreen, panel: $panel, controlsHeight: $controlsHeight,
+        PlaybackControls({ player: this.player, fullscreen: $fullscreen, panel: this.$panel, controlsHeight: $controlsHeight,
           insets: this.insets, drag: $drag, total: this.video.parts.length, part: this.part,
           title: this.video.parts.length > 1 ? (this.video.seasonId ? '' : 'P' + (this.part + 1) + '  ') +
             this.video.parts[this.part].part : this.video.title,
@@ -836,7 +836,7 @@ export struct WatchPage {
         }
       }.width('100%').height('100%').backgroundColor(this.fullscreen ? Color.Black : $r('app.color.start'))
       if (this.panel === '评论图片') {
-        ActionSheet({ model: this.social, panel: $panel, login: this.login })
+        ActionSheet({ model: this.social, panel: this.$panel, login: this.login })
       }
       HuiSheet({ theme: this.ui, keyboardMode: SheetKeyboardAvoidMode.TRANSLATE_AND_RESIZE,
         visible: !!this.panel && this.panel !== '评论图片', side: this.fullscreen, sideWidth: PANEL_WIDTH,
@@ -847,13 +847,13 @@ export struct WatchPage {
             this.picker()
           } else if (this.panel === '字幕与画面') {
             CaptionSheet({ captions: this.captions, look: this.look,
-              panel: $panel, ratio: $ratio, apply: () => {
+              panel: this.$panel, ratio: $ratio, apply: () => {
                 clearTimeout(this.captionTimer);
                 this.captionTimer = setTimeout(() => this.saveCaptionStyle(), 250);
               }
             })
           } else if (this.panel === '播放设置') {
-            PlaySheet({ panel: $panel, plan: this.plan, backgroundPlay: $backgroundPlay,
+            PlaySheet({ panel: this.$panel, plan: this.plan, backgroundPlay: $backgroundPlay,
               multiple: this.video.parts.length > 1, choose: (mode: number) => {
                 this.plan.mode = mode;
                 this.recent.saveMode(this.uid, !!this.video.seasonId, mode);
@@ -865,7 +865,7 @@ export struct WatchPage {
               }
             })
           } else if (this.panel === '发弹幕' || this.panel === '弹幕设置') {
-            DanmakuSheet({ model: this.dm, composer: this.composer, panel: $panel,
+            DanmakuSheet({ model: this.dm, composer: this.composer, panel: this.$panel,
               uid: this.uid, login: () => { this.fullscreen = false; this.login(); },
               apply: () => this.updateStyle(),
               reset: () => {
@@ -878,7 +878,7 @@ export struct WatchPage {
               }
             })
           } else if (this.panel && this.panel !== '评论图片') {
-            ActionSheet({ model: this.social, panel: $panel, login: this.login })
+            ActionSheet({ model: this.social, panel: this.$panel, login: this.login })
           }
         }.width('100%').height('100%')
           .padding(this.fullscreen ? { top: this.insets.top, bottom: this.insets.bottom,
