@@ -294,7 +294,7 @@ export struct PersonalPage {
               })
             }
           })
-        }.height(Math.min(this.destinations.length * 46, 260)).width('100%')
+        }.scrollBar(BarState.Off).height(Math.min(this.destinations.length * 46, 260)).width('100%')
           .edgeEffect(EdgeEffect.Spring, SHORT_SCROLL)
       } else {
         if (this.kind === '设置分组') {
@@ -316,7 +316,7 @@ export struct PersonalPage {
                 }
               }
             }, (g: Group) => g.tagid + ':' + this.selected.includes(g.tagid))
-          }.height(Math.min(this.controls.groups.filter((g: Group) => g.tagid > 0).length * 46, 260)).width('100%')
+          }.scrollBar(BarState.Off).height(Math.min(this.controls.groups.filter((g: Group) => g.tagid > 0).length * 46, 260)).width('100%')
             .edgeEffect(EdgeEffect.Spring, SHORT_SCROLL)
         } else {
           HuiTextInput({ theme: this.ui, text: this.name, placeholder: '输入名称', limit: this.section === FAVORITES ? 20 : 16,
@@ -458,7 +458,7 @@ export struct PersonalPage {
           }.width('100%').justifyContent(FlexAlign.Center)
         }
       }
-    }.contentStartOffset(this.topInset).contentEndOffset(this.clearance)
+    }.scrollBar(BarState.Off).contentStartOffset(this.topInset).contentEndOffset(this.clearance)
       .edgeEffect(EdgeEffect.Spring, SHORT_SCROLL)
       .attributeModifier(new PagedList(this.listing.pagination, () => this.prefetch(), false, (delta: number) => {
         if (!this.positions.restoring && !this.refreshing) {

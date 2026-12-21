@@ -261,7 +261,7 @@ export struct SeriesPage {
             .onClick(() => this.play(v, part.cid))
         }
       }, (p: Part) => String(p.epId) + this.progress(p))
-    }.layoutWeight(1).width('100%').contentStartOffset(this.topInset)
+    }.scrollBar(BarState.Off).layoutWeight(1).width('100%').contentStartOffset(this.topInset)
       .onWillScroll((_delta: number, _state: ScrollState, source: ScrollSource) => {
         this.manualScroll = huiIsUserScroll(source);
       })

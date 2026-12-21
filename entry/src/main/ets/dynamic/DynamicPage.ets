@@ -149,7 +149,7 @@ export struct DynamicPage {
           if (!this.model.videos) { this.model.load(!!this.list.next); }
         } })
       }
-    }.width('100%').height('100%').contentStartOffset(this.model.uid ? 0 : this.topInset).contentEndOffset(this.clearance)
+    }.scrollBar(BarState.Off).width('100%').height('100%').contentStartOffset(this.model.uid ? 0 : this.topInset).contentEndOffset(this.clearance)
       .edgeEffect(EdgeEffect.Spring, SHORT_SCROLL)
       .nestedScroll({ scrollForward: this.model.uid ? NestedScrollMode.PARENT_FIRST : NestedScrollMode.SELF_ONLY,
         scrollBackward: this.model.uid ? NestedScrollMode.SELF_FIRST : NestedScrollMode.SELF_ONLY })

@@ -94,13 +94,13 @@ export struct ActionSheet {
                       .onClick(() => this.model.selectFolder(folder.id))
                   }
                 }, (folder: Folder) => String(folder.id))
-              }.width('100%').height(Math.min(256, this.model.folders.length * 48))
+              }.scrollBar(BarState.Off).width('100%').height(Math.min(256, this.model.folders.length * 48))
                 .edgeEffect(EdgeEffect.Spring, SHORT_SCROLL)
               this.confirm('保存收藏', () => this.model.confirmFolders())
             }
           }
         }.width('100%').padding({ left: $r('app.float.hui_space_xl'), right: $r('app.float.hui_space_xl'), bottom: $r('app.float.hui_space_xl') }).enabled(!this.model.writing)
-      }.width('100%').height('100%').align(Alignment.Top)
+      }.scrollBar(BarState.Off).width('100%').height('100%').align(Alignment.Top)
         .edgeEffect(EdgeEffect.Spring, SHORT_SCROLL)
     }
   }

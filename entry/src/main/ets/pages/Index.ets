@@ -490,7 +490,7 @@ struct Index {
             }
           }, (item: Channel) => String(item.id))
         }.padding({ top: $r('app.float.hui_space_compact'), bottom: $r('app.float.hui_space_l') })
-      }.layoutWeight(1).align(Alignment.Top)
+      }.scrollBar(BarState.Off).layoutWeight(1).align(Alignment.Top)
         .edgeEffect(EdgeEffect.Spring, SHORT_SCROLL)
     }.width('100%').height('100%').padding({ left: $r('app.float.hui_space_l'), right: $r('app.float.hui_space_l') })
   }

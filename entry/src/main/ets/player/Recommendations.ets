@@ -51,7 +51,7 @@ export struct Recommendations {
           }
         }, (v: VideoInfo) => v.bvid)
       }
-    }.width('100%').height('100%').padding({ left: $r('app.float.hui_space_l'), right: $r('app.float.hui_space_l') })
+    }.scrollBar(BarState.Off).width('100%').height('100%').padding({ left: $r('app.float.hui_space_l'), right: $r('app.float.hui_space_l') })
       .edgeEffect(EdgeEffect.Spring, SHORT_SCROLL)
       .contentEndOffset(this.clearance)
   }

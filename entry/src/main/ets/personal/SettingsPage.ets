@@ -228,7 +228,7 @@ export struct SettingsPage {
           this.note('项目地址  github.com/Monkey0803/lili')
           this.note('部分 Rust 代码参考 GiliGili · MIT License\nCopyright © 2026 wenmou\n许可全文见项目 rust/GiliGili-LICENSE。')
         }.width('100%')
-      }.layoutWeight(1).align(Alignment.Top)
+      }.scrollBar(BarState.Off).layoutWeight(1).align(Alignment.Top)
         .edgeEffect(EdgeEffect.Spring, SHORT_SCROLL)
     }.width('100%').height('100%').padding({ left: $r('app.float.hui_space_xl'), right: $r('app.float.hui_space_xl'), bottom: $r('app.float.hui_space_l') })
   }

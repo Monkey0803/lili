@@ -177,7 +177,7 @@ export struct MessagePage {
             }
           }, (v: Message) => v.key)
           if (!this.model.peer) { ListItem() { this.footer() } }
-        }.layoutWeight(1).width('100%').contentStartOffset(this.topInset)
+        }.scrollBar(BarState.Off).layoutWeight(1).width('100%').contentStartOffset(this.topInset)
           .edgeEffect(EdgeEffect.Spring, SHORT_SCROLL)
           .attributeModifier(new PagedList(this.model.pagination, () => this.prefetch(), !!this.model.peer,
             (delta: number) => {

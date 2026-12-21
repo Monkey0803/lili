@@ -663,7 +663,7 @@ export struct WatchPage {
             ListItem() { this.choice(qualityLabel(id), this.player.quality === id, () => this.player.selectQuality(id)) }
           })
         }
-      }.width('100%').layoutWeight(1)
+      }.scrollBar(BarState.Off).width('100%').layoutWeight(1)
         .edgeEffect(EdgeEffect.Spring, SHORT_SCROLL)
     }.width('100%').height('100%').padding({ left: $r('app.float.hui_space_l'), right: $r('app.float.hui_space_l'), bottom: $r('app.float.hui_space_m') })
   }
@@ -729,7 +729,7 @@ export struct WatchPage {
         this.links()
       }.width('100%').alignItems(HorizontalAlign.Start).padding({ left: $r('app.float.hui_space_l'), right: $r('app.float.hui_space_l'),
           top: $r('app.float.hui_space_l'), bottom: this.clearance })
-    }.layoutWeight(1).align(Alignment.Top)
+    }.scrollBar(BarState.Off).layoutWeight(1).align(Alignment.Top)
       .edgeEffect(EdgeEffect.Spring, SHORT_SCROLL)
   }
 
