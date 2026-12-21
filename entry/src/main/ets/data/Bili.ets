@@ -6,7 +6,7 @@ import core from 'liblili.so';
 
 interface Owner { mid: number; name: string; face: string }
 interface Stats { aid?: number; view: number; danmaku: number; like: number; coin: number; favorite: number; reply: number }
-export interface Part { skip?: Credits; epId?: number; bvid?: string; aid?: number; cid: number; page: number; part: string; duration: number }
+export interface Part { episodeLabel?: string; episodeBadge?: string; skip?: Credits; epId?: number; bvid?: string; aid?: number; cid: number; page: number; part: string; duration: number }
 interface EpisodeRef { bvid?: string; cid?: number; title?: string; arc?: EpisodeTitle }
 interface EpisodeTitle { title?: string }
 interface Section { title?: string; episodes?: EpisodeRef[] }

@@ -72,6 +72,9 @@ assert.equal(db.episodes('', 42).length, 2);
 assert.equal(db.episodes('', 42)[0].id, 'ep12');
 assert.equal(db.episodes('', 42)[1].progress, -1);
 assert.equal(db.episodes('b', 42).length, 0);
+db.setSetting('b', 'episodeList', true);
+assert.equal(db.setting('b', 'episodeList', false), true);
+assert.equal(db.setting('', 'episodeList', false), false);
 db.setSetting('b', 'skip', true);
 assert.equal(db.setting('', 'skip', false), false);
 assert.equal(db.setting('b', 'skip', false), true);
@@ -80,6 +83,7 @@ assert.equal(db.markers('b').get(42), 11);
 assert.equal(db.markers('a').size, 0);
 db.clear('b');
 assert.equal(db.setting('b', 'skip', false), false);
+assert.equal(db.setting('b', 'episodeList', false), false);
 assert.equal(db.markers('b').size, 0);
 console.log('PASS episode history, settings, update markers and account removal');
 

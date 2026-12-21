@@ -52,7 +52,7 @@ export function toVideo(season: Season): VideoInfo {
   (season.episodes ?? []).forEach((ep: Episode) => {
     if (!ep.id || !ep.cid) { return; }
     const title = ep.show_title || [ep.title, ep.long_title || ''].join(' ').trim();
-    parts.push({ skip: ep.skip, cid: ep.cid, page: parts.length + 1, part: title + (ep.badge ? ' · ' + ep.badge : ''),
+    parts.push({ episodeLabel: ep.title || title, episodeBadge: ep.badge, skip: ep.skip, cid: ep.cid, page: parts.length + 1, part: title + (ep.badge ? ' · ' + ep.badge : ''),
       duration: Math.floor((ep.duration || 0) / 1000), epId: ep.id, bvid: ep.bvid, aid: ep.aid });
   });
   const video = new VideoInfo({ title: season.title, bvid: parts[0]?.bvid || '', pic: season.cover,

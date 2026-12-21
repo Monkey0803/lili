@@ -1,3 +1,4 @@
+import { EpisodePreview, EpisodePanel } from './EpisodePicker';
 import { ListPositions } from '../ui/ListPositions';
 import { SeriesIndex } from './SeriesIndex';
 import { SHORT_SCROLL } from '../ui/ScrollNavigation';
@@ -5,7 +6,7 @@ import { huiExtent, huiReportScroll, huiIsUserScroll } from 'harmony_ui';
 import { FollowButton } from './FollowButton';
 import { RetryAction } from '../ui/Appearance';
 import { NavigationPage } from '../ui/NavigationPage';
-import { HuiTheme, HuiButton, HuiEmptyState, HuiMediaBadge } from 'harmony_ui';
+import { HuiSheet, HuiTheme, HuiButton, HuiEmptyState, HuiMediaBadge } from 'harmony_ui';
 import { Updates } from './Updates';
 import { Recent } from '../personal/Recent';
 import { EntryItem } from '../personal/Library';
@@ -47,10 +48,8 @@ export struct SeriesPage {
     this.history = this.seasonId ? this.recent.episodes(this.uid, this.seasonId) : [];
   }
 
-  private progress(part: Part): string {
-    const row = this.history.find((e: EntryItem) => e.epId === part.epId);
-    return !row ? '' : row.progress < 0 ? '已看完' : timeLabel(row.progress);
-  }
+  @State panelOpen: boolean = false;
+  private panelStart: number = 0;
 
   @Prop seasonId: number = 0;
   @Prop @Watch('accountChanged') uid: string;
@@ -82,6 +81,7 @@ export struct SeriesPage {
 
   changed(): void {
     this.version++;
+    this.panelOpen = false;
     this.readHistory();
     this.busy = false;
     this.error = '';
@@ -247,20 +247,15 @@ export struct SeriesPage {
               .onClick(() => this.play(v, this.history[0].cid))
           }
           Text(v.description).fontColor($r('app.color.secondary')).fontSize($r('app.float.hui_font_size_section')).lineHeight($r('app.float.hui_line_height_section'))
-          Text(v.parts.length ? '选集 · ' + v.parts.length : '暂无可播放剧集').fontWeight(FontWeight.Bold).fontColor($r('app.color.ink'))
+          if (v.parts.length) {
+            EpisodePreview({ video: v, history: this.history, select: (cid: number) => this.play(v, cid),
+              open: (index: number) => { this.panelStart = index; this.panelOpen = true; } })
+          } else {
+            Text('暂无可播放剧集').fontWeight(FontWeight.Bold).fontColor($r('app.color.ink'))
+          }
         }.alignItems(HorizontalAlign.Start).padding({ top: $r('app.float.hui_space_s'), bottom: $r('app.float.hui_space_xs') })
       }
-      ForEach(v.parts, (part: Part) => {
-        ListItem() {
-          Row({ space: $r('app.float.hui_space_dense') }) {
-            SymbolGlyph($r('sys.symbol.play_fill')).fontSize($r('app.float.hui_icon_16')).fontColor([this.ui.accent])
-            Text(part.part).fontSize($r('app.float.hui_font_size_compact')).fontColor($r('app.color.ink')).layoutWeight(1)
-            Text(this.progress(part)).fontColor(this.ui.accent).fontSize($r('app.float.hui_font_size_label'))
-          }.width('100%').padding($r('app.float.hui_space_m')).borderRadius($r('app.float.hui_radius_media')).backgroundColor($r('app.color.subtle'))
-            .onClick(() => this.play(v, part.cid))
-        }
-      }, (p: Part) => String(p.epId) + this.progress(p))
-    }.scrollBar(BarState.Off).layoutWeight(1).width('100%').contentStartOffset(this.topInset)
+    }.scrollBar(BarState.Off).height('100%').width('100%').contentStartOffset(this.topInset)
       .onWillScroll((_delta: number, _state: ScrollState, source: ScrollSource) => {
         this.manualScroll = huiIsUserScroll(source);
       })
@@ -279,7 +274,22 @@ export struct SeriesPage {
       if (!this.seasonId) {
         this.indexGrid()
       }
-      if (this.seasonId && this.season && this.video) { this.details(this.season, this.video) }
+      if (this.seasonId && this.season && this.video) {
+        Stack() {
+          this.details(this.season, this.video)
+          HuiSheet({ theme: this.ui, visible: this.panelOpen, inset: this.topInset,
+            showClose: false, onDismiss: () => { this.panelOpen = false; } }) {
+            if (this.video && this.video.parts.length) {
+              EpisodePanel({ video: this.video, history: this.history, initial: this.panelStart,
+                recent: this.recent, uid: this.uid, close: () => { this.panelOpen = false; },
+                select: (cid: number) => {
+                  this.panelOpen = false;
+                  if (this.video) { this.play(this.video, cid); }
+                } })
+            }
+          }
+        }.width('100%').layoutWeight(1)
+      }
       if (this.seasonId ? this.busy : this.listing.busy) { LoadingProgress().width($r('app.float.hui_size_32')).height($r('app.float.hui_size_32')).color(this.ui.accent) }
       if (this.seasonId ? this.error : this.listing.error) {
         RetryAction({ message: this.seasonId ? this.error : this.listing.error, run: () => { if (this.seasonId) { this.loadDetail(); } else { this.next(); } } })

@@ -40,6 +40,47 @@ const video = toVideo({ title: '剧名', cover: 'http://example.org', episodes: 
   { id: 5, cid: 44, title: '第二集', badge: '会员' }
 ] });
 assert.equal(video.parts.length, 2);
+assert.equal(video.parts[0].episodeLabel, '第一集');
+assert.equal(video.parts[1].episodeBadge, '会员');
+const special = toVideo({ title: '番剧', cover: 'cover', episodes: [
+  { id: 7, cid: 8, title: 'SP', show_title: '特别篇 雪夜' },
+  { id: 8, cid: 0, title: '8' }, { id: 9, cid: 10, title: '9', long_title: '重逢' }
+] });
+assert.deepEqual(Array.from(special.parts, p => p.episodeLabel), ['SP', '9']);
+assert.equal(special.parts[1].part, '9 重逢');
+const { episodeTarget, episodePages, episodePageSize, episodeColumns, episodeRows } = runInNewContext(
+  stripTypeScriptTypes(read('series/EpisodeLayout') +
+    '\n({ episodeTarget, episodePages, episodePageSize, episodeColumns, episodeRows })'));
+const episodes = Array.from({ length: 120 }, (_, i) => ({ epId: 500 + i }));
+const at = (n, progress) => ({ epId: 499 + n, progress });
+assert.equal(episodeTarget([], []), -1);
+assert.equal(episodeTarget(episodes, []), -1);
+assert.equal(episodeTarget(episodes, [at(140, 5), at(67, 12)]), 66);
+assert.equal(episodeTarget(episodes, [at(70, -1)]), 70);
+assert.equal(episodeTarget(episodes, [at(120, -1)]), 119);
+assert.equal(episodeTarget(special.parts, [{ epId: 7, progress: -1 }]), 1);
+assert.equal(episodeTarget(episodes, [at(140, 5)]), -1);
+assert.equal(episodeColumns(360), 5);
+const pageFor = (n, progress, columns) => Math.floor(
+  Math.max(0, episodeTarget(episodes, [at(n, progress)])) / episodePageSize(episodes.length, columns));
+assert.equal(pageFor(67, 12, 5), 6);
+assert.equal(pageFor(70, -1, 5), 7);
+assert.equal(pageFor(120, -1, 5), 11);
+assert.equal(pageFor(96, -1, 4), 12);
+assert.equal(pageFor(140, 12, 4), 0);
+assert.deepEqual([...episodePages(0, 5)], []);
+assert.deepEqual([...episodePages(1, 5)], [0]);
+assert.deepEqual([...episodePages(15, 5)], [0]);
+assert.deepEqual([...episodePages(16, 5)], [0, 10]);
+assert.deepEqual([...episodeRows(10, 16, 5)], [10, 15]);
+assert.deepEqual([...episodeRows(90, 120, 1)].slice(-2), [118, 119]);
+for (const width of [300, 360, 720]) {
+  const cols = episodeColumns(width);
+  const pages = episodePages(120, cols);
+  const indices = pages.flatMap(start => [...episodeRows(start, Math.min(start + cols * 2, 120), cols)]
+    .flatMap(i => episodes.slice(i, i + cols).map(e => e.epId)));
+  assert.deepEqual([...indices], episodes.map(e => e.epId));
+}
 assert.equal(video.parts[0].duration, 122);
 const part = video.parts[1];
 assert.equal(part.part, '第二集 · 会员');
