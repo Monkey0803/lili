@@ -708,7 +708,7 @@ struct Index {
 
   @Builder
   wall(model: Timeline, root: boolean, page: NavigationPage) {
-    DynamicPage({ model: model, page: page, topInset: this.titleInset(), clearance: root ? this.tabClearance() : this.pageClearance(),
+    DynamicPage({ model: model, page: page, back: () => { this.onBackPress(); }, topInset: this.titleInset(), clearance: root ? this.tabClearance() : this.pageClearance(),
       scroll: (delta: number, offset: number) => { if (root) { this.scroll(2, delta, offset); } else { this.destinationScroll(page, delta, offset); } },
       login: () => this.openLogin(), play: (item: Post) => this.play({ bvid: item.bvid, title: item.title, pic: item.cover }),
       author: (uid: string, name: string) => this.timeline(uid, name),
@@ -947,7 +947,7 @@ struct Index {
   }
 
   private collapsedTitle(name: string, page: NavigationPage): boolean {
-    return !this.fullscreen && this.autoTop && this.hiddenDestination === page.id &&
+    return !this.fullscreen && !page.timeline?.uid && this.autoTop && this.hiddenDestination === page.id &&
       !(name === 'search' && this.discovery.visible);
   }
 
@@ -1005,7 +1005,7 @@ struct Index {
       }.width('100%').height('100%').padding(this.destinationPadding(name, page))
     }.titleBar(this.pageTitle(name, page)).titleMode(HdsNavDestinationTitleMode.MINI)
       .bindToScrollable(name === 'search' ? [this.searchScroll, this.suggestions] : [page.scroller])
-      .hideTitleBar(this.fullscreen || this.collapsedTitle(name, page),
+      .hideTitleBar(!!page.timeline?.uid || this.fullscreen || this.collapsedTitle(name, page),
         name !== 'player').backgroundColor($r('app.color.start'))
       .onShown(() => {
         this.hiddenDestination = this.autoTop && page.motion.hidden ? page.id : -1;

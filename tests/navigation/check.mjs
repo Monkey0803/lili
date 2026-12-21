@@ -162,6 +162,7 @@ assert.equal(page.collapsedTitle('player', detail), false);
 const visiblePage = Object.assign(new Page(), { autoTop: true, hiddenDestination: detail.id, discovery: { visible: true } });
 assert.equal(visiblePage.collapsedTitle('library', detail), true);
 assert.equal(visiblePage.collapsedTitle('library', inactive), false);
+assert.equal(visiblePage.collapsedTitle('wall', { ...detail, timeline: { uid: '42' } }), false);
 assert.equal(visiblePage.collapsedTitle('search', detail), false);
 visiblePage.discovery.visible = false;
 assert.equal(visiblePage.collapsedTitle('search', detail), true);

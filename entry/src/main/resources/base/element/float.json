@@ -27,6 +27,14 @@
     {
       "name": "login_qr_area",
       "value": "248vp"
+    },
+    {
+      "name": "creator_tab_width",
+      "value": "96"
+    },
+    {
+      "name": "creator_tab_height",
+      "value": "46"
     }
   ]
 }
