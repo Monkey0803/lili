@@ -18,7 +18,7 @@ export struct DynamicPage {
   @ObjectLink model: Timeline;
   page: NavigationPage = new NavigationPage();
   login: () => void = () => {};
-  play: (id: string) => void = () => {};
+  play: (item: Post) => void = () => {};
   author: (uid: string, name: string) => void = () => {};
   open: (post: Post) => void = () => {};
 
@@ -91,7 +91,7 @@ export struct DynamicPage {
       Text(item.title).fontSize($r('app.float.hui_font_size_compact')).lineHeight($r('app.float.hui_line_height_section')).fontColor($r('app.color.ink')).layoutWeight(1).maxLines(3)
         .textOverflow({ overflow: TextOverflow.Ellipsis })
     }.width('100%').padding($r('app.float.hui_space_dense')).backgroundColor(this.model.videos ? $r('app.color.surface') : $r('app.color.start'))
-      .borderRadius($r('app.float.hui_radius_media')).onClick(() => this.play(item.bvid))
+      .borderRadius($r('app.float.hui_radius_media')).onClick(() => this.play(item))
   }
 
   @Builder

@@ -10,7 +10,7 @@ export struct Recommendations {
   @Consume ui: HuiTheme;
   @ObjectLink data: Suggestions;
   @Prop bvid: string;
-  open: (id: string) => void = () => {};
+  open: (video: VideoInfo) => void = () => {};
 
   @BuilderParam intro: () => void;
 
@@ -46,7 +46,7 @@ export struct Recommendations {
                 Text(v.author + ' · ' + count(v.views) + ' 播放').fontSize($r('app.float.hui_font_size_label')).fontColor($r('app.color.secondary'))
                   .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
               }.layoutWeight(1).alignItems(HorizontalAlign.Start)
-            }.width('100%').onClick(() => this.open(v.bvid))
+            }.width('100%').onClick(() => this.open(v))
           }
         }, (v: VideoInfo) => v.bvid)
       }

@@ -3,7 +3,7 @@ import { LengthMetrics } from '@kit.ArkUI';
 import { SafeArea, emptyEdges } from '../ui/SafeArea';
 import { HdsNavigation, HdsNavDestination as NavDestination, HdsNavigationTitleMode, HdsNavDestinationTitleMode, HdsNavigationTitleBarOptions, HdsTabs, HdsTabsController, HdsAnimationMode } from '@kit.UIDesignKit';
 import { FloatingTabs, titleOptions, TITLE_HEIGHT } from '../ui/NavigationStyle';
-import { NavigationPage } from '../ui/NavigationPage';
+import { NavigationPage, VideoTarget } from '../ui/NavigationPage';
 import { SmsLogin } from '../account/SmsLogin';
 import { ScrollNavigation, hiddenBars, SHORT_SCROLL } from '../ui/ScrollNavigation';
 import { HuiMenu, HuiSheet, HuiSheetHeader, HuiEdges, huiClearance, HuiButton, HuiTheme, HuiSearch,
@@ -12,8 +12,8 @@ import { IconAction, RetryAction, appearance } from '../ui/Appearance';
 import { Toast } from 'toast_kit';
 import { Updates } from '../series/Updates';
 import { choiceMenu } from '../ui/Menu';
-import { CATEGORIES, ORDERS, isFollowList, Season, toVideo } from '../series/Series';
-import { pgc } from '../data/Transport';
+import { CATEGORIES, ORDERS, isFollowList } from '../series/Series';
+import { PlayerLoading } from '../player/PlayerLoading';
 import { SeriesPage } from '../series/SeriesPage';
 import { common } from '@kit.AbilityKit';
 import { Discovery } from '../search/Discovery';
@@ -34,7 +34,7 @@ import { AccountPage } from '../account/AccountPage';
 import { Accounts } from '../account/Accounts';
 import { Identity } from '../account/Passport';
 import { CHANNELS, Channel, Feed, Load } from '../data/Feed';
-import { Part, FeedTab, count, detail, RANK_RESTRICTED, VideoInfo } from '../data/Bili';
+import { FeedTab, count, RANK_RESTRICTED, VideoInfo } from '../data/Bili';
 import { WatchPage } from '../player/WatchPage';
 
 const MIN_TAB_HEIGHT: number = 48;
@@ -95,8 +95,7 @@ struct Index {
   @State fullscreen: boolean = false;
   @State panel: string = '';
   @State active: boolean = true;
-  @State loadingId: string = '';
-  private selection: number = 0;
+  @State pendingPlayerId: number = -1;
   private scroller: Scroller = new Scroller();
   private homeWidth: number = 0;
   private homeFirst: number = 0;
@@ -170,9 +169,7 @@ struct Index {
       this.results.clearAccount();
       this.results = new Feed();
       this.draft = '';
-      this.panel = '';
-      this.fullscreen = false;
-      this.playerId = -1;
+      this.leavePlayer();
       this.feed.clearAccount();
       this.initialized = true;
       this.switchTo(FeedTab.Recommend, 0);
@@ -200,10 +197,9 @@ struct Index {
     if (this.accounts.scanning && !this.accounts.busy) { this.accounts.cancel(); }
   }
   private leavePlayer(): void {
-    this.selection++;
-    this.loadingId = '';
     this.panel = '';
     this.fullscreen = false;
+    this.pendingPlayerId = -1;
     this.playerId = -1;
   }
 
@@ -236,7 +232,9 @@ struct Index {
 
   private popPage(): void {
     this.paths.pop();
-    this.playerId = this.route() === 'player' ? this.currentPage().id : -1;
+    const player = this.route() === 'player' ? this.currentPage() : undefined;
+    this.playerId = player?.id ?? -1;
+    this.pendingPlayerId = player?.target && !player.video ? player.id : -1;
   }
 
   onBackPress(): boolean {
@@ -251,7 +249,6 @@ struct Index {
       this.fullscreen = false;
       return true;
     }
-    if (this.loadingId) { this.selection++; this.loadingId = ''; return true; }
     if (name === 'sms') {
       if (this.accounts.busy) { return true; }
       this.accounts.cancel();
@@ -279,8 +276,6 @@ struct Index {
     this.chrome(false);
     this.channelsVisible = false;
     this.atEnd = false;
-    this.selection++;
-    this.loadingId = '';
     this.restoring = true;
     const offset = this.feed.select(section, channel, '', this.scroller.currentOffset()?.yOffset ?? 0);
     clearTimeout(this.restoreTimer);
@@ -290,17 +285,9 @@ struct Index {
     }, 32);
   }
 
-  private discover(text: string): void {
-    if (this.loadingId) {
-      this.selection++;
-      this.loadingId = '';
-    }
-    this.discovery.input(text);
-  }
-
   private search(value: string, filters: Query = new Query()): void {
     const keyword = value.trim();
-    if (!keyword) { this.discover(''); return; }
+    if (!keyword) { this.discovery.input(''); return; }
     this.getUIContext().getFocusController().clearFocus();
     if (this.discovery.visible) { this.discovery.remember(keyword); }
     this.discovery.close();
@@ -310,8 +297,6 @@ struct Index {
   }
 
   private openSeries(id: number): void {
-    this.selection++;
-    this.loadingId = '';
     const page = new NavigationPage('剧集详情');
     page.season = id;
     this.push('season', page);
@@ -364,7 +349,7 @@ struct Index {
   }
 
   private homeItem(index: number): RectResult | undefined {
-    // The controller can detach while a video detail request is in flight.
+    // The Grid may detach during a navigation transition.
     try {
       return this.scroller.getItemRect(index);
     } catch (_) {
@@ -372,7 +357,9 @@ struct Index {
     }
   }
 
-  private play(info: VideoInfo, cid: number, ms: number): void {
+  private play(target: VideoTarget, info?: VideoInfo, fromId: number = -1): void {
+    // Only the current source can push a player, including nested recommendations.
+    if (this.playerId !== fromId) { return; }
     if (this.tab === 0 && !this.paths.size()) {
       const item = this.homeItem(this.homeFirst);
       this.homePosition = item && item.height > 0 ? { width: this.homeWidth, index: this.homeFirst,
@@ -380,10 +367,18 @@ struct Index {
     }
     const page = new NavigationPage();
     page.video = info;
-    page.ms = ms;
-    page.cid = cid;
+    page.target = target;
+    page.ms = Math.max(0, target.progress ?? 0) * 1000;
+    page.cid = target.cid ?? 0;
+    this.pendingPlayerId = info ? -1 : page.id;
     this.playerId = page.id;
     this.push('player', page);
+  }
+
+  private videoReady(page: NavigationPage, video: VideoInfo): void {
+    if (this.playerId !== page.id || this.pendingPlayerId !== page.id) { return; }
+    page.video = video;
+    this.pendingPlayerId = -1;
   }
 
   private restoreHomePosition(): void {
@@ -403,24 +398,6 @@ struct Index {
     }
   }
 
-  private async open(bvid: string, cid: number = 0, progress: number = 0, seasonId: number = 0): Promise<void> {
-    const id = ++this.selection;
-    this.loadingId = bvid;
-    try {
-      const info = seasonId ? toVideo(await pgc<Season>('view/web/season?season_id=' + seasonId)) : await detail(bvid);
-      if (seasonId && !info.parts.some((p: Part) => 'ep' + p.epId === bvid && p.cid === cid)) {
-        throw new Error('该剧集已不可用');
-      }
-      if (id !== this.selection) { return; }
-      console.info('Lili detail ' + info.bvid + ' cid=' + info.cid);
-      this.play(info, cid, Math.max(0, progress) * 1000);
-    } catch (err) {
-      if (id === this.selection) {
-        Toast.showIn(this.getUIContext(), '视频详情加载失败，请重试');
-      }
-    } finally { if (id === this.selection) { this.loadingId = ''; } }
-  }
-
   @Builder
   card(v: VideoInfo, index: number, ranking: boolean) {
     Column({ space: $r('app.float.hui_space_s') }) {
@@ -435,9 +412,6 @@ struct Index {
               .backgroundColor(index < 3 ? this.ui.fill : $r('app.color.hui_overlay_rank')).borderRadius($r('app.float.hui_radius_thumbnail')).padding({ left: $r('app.float.hui_space_s'), right: $r('app.float.hui_space_s'), top: $r('app.float.hui_space_xs'), bottom: $r('app.float.hui_space_xs') })
           }.position({ x: 6, y: 6 })
         }
-        if (this.loadingId === v.bvid) {
-          LoadingProgress().color(Color.White).width($r('app.float.hui_size_30')).height($r('app.float.hui_size_30')).align(Alignment.Center)
-        }
       }.borderRadius($r('app.float.hui_radius_media')).clip(true)
       Text(v.title).fontColor($r('app.color.ink')).fontWeight(FontWeight.Medium).fontSize($r('app.float.hui_font_size_section')).lineHeight($r('app.float.hui_line_height_dense'))
         .maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis }).width('100%').constraintSize({ minHeight: $r('app.float.hui_line_pair_dense') }).align(Alignment.TopStart)
@@ -446,7 +420,7 @@ struct Index {
         SymbolGlyph($r('sys.symbol.play_fill')).fontSize($r('app.float.hui_icon_10')).fontColor([$r('app.color.secondary')])
         Text(count(v.views)).fontSize($r('app.float.hui_font_size_metadata')).fontColor($r('app.color.secondary'))
       }.width('100%')
-    }.alignItems(HorizontalAlign.Start).onClick(() => this.open(v.bvid))
+    }.alignItems(HorizontalAlign.Start).onClick(() => this.play({ bvid: v.bvid, title: v.title, pic: v.pic }))
   }
 
   private chooseChannel(index: number): void {
@@ -670,7 +644,7 @@ struct Index {
   wall(model: Timeline, root: boolean, page: NavigationPage) {
     DynamicPage({ model: model, page: page, topInset: !model.uid ? this.titleInset() : 0, clearance: root ? this.tabClearance() : huiExtent(this.getUIContext(), $r('app.float.hui_space_l')),
       scroll: (delta: number, offset: number) => { if (root) { this.scroll(2, delta, offset); } },
-      login: () => this.openLogin(), play: (id: string) => this.open(id),
+      login: () => this.openLogin(), play: (item: Post) => this.play({ bvid: item.bvid, title: item.title, pic: item.cover }),
       author: (uid: string, name: string) => this.timeline(uid, name),
       open: (item: Post) => this.timeline('', '', item)
     })
@@ -685,7 +659,7 @@ struct Index {
       navigation: page, topInset: id ? this.titleInset() : this.rootGridInset(), clearance: id ? huiExtent(this.getUIContext(), $r('app.float.hui_space_l')) : this.tabClearance(),
       scroll: (delta: number, offset: number) => this.scroll(1, delta, offset),
       login: () => this.openLogin(),
-      play: (video: VideoInfo, cid: number) => this.play(video, cid, 0)
+      play: (video: VideoInfo, cid: number) => this.play({ bvid: video.bvid, cid: cid }, video)
     })
   }
 
@@ -703,7 +677,7 @@ struct Index {
     MessagePage({ topInset: this.titleInset(), model: model, list: scroller,
       enter: (kind: number, item?: Message) => this.openInbox(kind, item),
       login: () => { this.openLogin(); },
-      play: (id: string) => this.open(id),
+      play: (id: string) => this.play({ bvid: id }),
       author: (uid: string, name: string) => this.timeline(uid, name),
       post: (item: Message) => {
         const post = new Post();
@@ -727,14 +701,13 @@ struct Index {
         this.push('library', child);
       },
       messages: () => this.openInbox(), settings: () => this.push('settings', new NavigationPage('设置')),
-      manage: () => this.openLogin(), play: (v: EntryItem) => this.open(v.id, v.cid, v.progress, v.seasonId),
+      manage: () => this.openLogin(), play: (v: EntryItem) => this.play({ bvid: v.id, title: v.title,
+        pic: v.cover, cid: v.cid, progress: v.progress, seasonId: v.seasonId }),
       author: (uid: string, name: string) => this.timeline(uid, name) })
   }
 
   private selectTab(index: number): void {
     if (this.tab === index) { return; }
-    this.selection++;
-    this.loadingId = '';
     this.seriesOrderVisible = false;
     this.channelsVisible = false;
     this.chrome(false);
@@ -801,7 +774,7 @@ struct Index {
         }.width($r('app.float.hui_tap_target_size')).height($r('app.float.hui_tap_target_size')).accessibilityText('账号管理').onClick(() => { if (this.accounts.current) { this.openLogin(); } })
         this.categories()
         IconAction({ compact: true, label: '搜索', symbol: $r('sys.symbol.magnifyingglass'), run: () => {
-          this.discover('');
+          this.discovery.input('');
           this.push('search', new NavigationPage());
         } })
       }.width('100%').padding({ left: $r('app.float.hui_space_s'), right: $r('app.float.hui_space_s') }).height(TITLE_HEIGHT)
@@ -841,9 +814,9 @@ struct Index {
     if (name === 'search') {
       Row({ space: $r('app.float.hui_space_s') }) {
         HuiSearch({ compact: true, theme: this.ui, inputId: 'query', limit: 100, text: this.draft, placeholder: '搜索视频、用户',
-          useImmersiveMaterial: this.ui.immersive, onSearchFocus: () => this.discover(this.draft),
+          useImmersiveMaterial: this.ui.immersive, onSearchFocus: () => this.discovery.input(this.draft),
           onChange: (s: string) => {
-            if (s !== this.draft) { this.draft = s; this.discover(s); }
+            if (s !== this.draft) { this.draft = s; this.discovery.input(s); }
           }, onSubmit: (s: string) => this.search(s) }).layoutWeight(1)
         if (this.discovery.visible && this.draft.trim()) {
           IconAction({ compact: true, label: '搜索', symbol: $r('sys.symbol.magnifyingglass'), run: () => this.search(this.draft) })
@@ -852,7 +825,7 @@ struct Index {
             run: () => this.search(this.results.query, new Query(this.results.filters.kind)) })
         }
       }.width('100%').padding({ left: $r('app.float.hui_title_leading'), right: $r('app.float.hui_space_l') }).height(TITLE_HEIGHT)
-    } else if (name === 'player') {
+    } else if (name === 'player' && this.pendingPlayerId !== page.id && page.video) {
       Row({ space: $r('app.float.hui_space_dense') }) {
         Blank()
         Text('字幕与画面').fontColor(this.ui.accent).fontSize($r('app.float.hui_font_size_compact')).height($r('app.float.hui_tap_target_size'))
@@ -916,12 +889,14 @@ struct Index {
         } else if (name === 'inbox') {
           this.inboxPage(page.inbox!, page.scroller)
         } else if (name === 'player') {
-          if (this.playerId === page.id && page.video) {
+          if (this.playerId === page.id && this.pendingPlayerId === page.id && page.target) {
+            PlayerLoading({ target: page.target, ready: (video: VideoInfo) => this.videoReady(page, video) })
+          } else if (this.playerId === page.id && page.video) {
             WatchPage({ updates: this.updates, invalidate: () => { this.revision++; },
               page: page, insets: this.edges, fullscreen: $fullscreen, panel: $panel, video: page.video, active: this.active,
-              navigate: (id: string, cid: number, fromCid: number, ms: number) => {
+              navigate: (target: VideoTarget, fromCid: number, ms: number) => {
                 page.cid = fromCid; page.ms = ms;
-                this.open(id, cid);
+                this.play(target, undefined, page.id);
               },
               uid: this.accounts.current, resume: page.ms, resumeCid: page.cid, recent: this.recent,
               author: (uid: string, name: string) => this.timeline(uid, name),
@@ -967,12 +942,6 @@ struct Index {
         }.padding($r('app.float.hui_space_m')).width('94%').borderRadius($r('app.float.hui_radius_card')).backgroundColor($r('app.color.hui_overlay_notice'))
           .attributeModifier(new HuiSurface(HuiMaterial.overlay(this.ui.immersive, this.ui)))
           .position({ x: '3%', y: this.edges.top + 12 })
-      }
-      if (this.loadingId) {
-        Column() {
-          LoadingProgress().width($r('app.float.hui_control_compact')).height($r('app.float.hui_control_compact')).color(Color.White)
-        }.width('100%').height('100%').justifyContent(FlexAlign.Center).backgroundColor($r('app.color.hui_overlay_backdrop'))
-          .hitTestBehavior(HitTestMode.Block)
       }
     }.width('100%').height('100%').padding(this.fullscreen ? 0 : { left: this.edges.left, right: this.edges.right }).backgroundColor($r('app.color.start'))
       .expandSafeArea([SafeAreaType.SYSTEM], this.extended ? [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM] : [])

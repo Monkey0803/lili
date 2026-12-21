@@ -3,7 +3,7 @@ import { PlaybackControls } from './PlaybackControls';
 import { Updates } from '../series/Updates';
 import { FollowButton } from '../series/FollowButton';
 import { EpisodeStrip } from './EpisodeStrip';
-import { NavigationPage } from '../ui/NavigationPage';
+import { NavigationPage, VideoTarget } from '../ui/NavigationPage';
 import { emptyEdges } from '../ui/SafeArea';
 import { HuiVideoPlayer, HuiVideoControlsTimer, HuiEdges, HuiSheet, HuiSheetHeader, HuiTheme, HuiSurface, HuiMaterial, HuiButton, AppButtonVariant, HuiChoiceChip } from 'harmony_ui';
 import { CountAction, IconAction, RetryAction, SwitchControl } from '../ui/Appearance';
@@ -43,7 +43,7 @@ export struct WatchPage {
   recent: Recent = new Recent();
   resume: number = 0;
   resumeCid: number = 0;
-  navigate: (id: string, cid: number, fromCid: number, ms: number) => void = () => {};
+  navigate: (target: VideoTarget, fromCid: number, ms: number) => void = () => {};
   @State suggestions: Suggestions = new Suggestions();
   @State expanded: boolean = false;
   @ObjectLink updates: Updates;
@@ -535,13 +535,13 @@ export struct WatchPage {
     return 0;
   }
 
-  private visit(id: string, cid: number = 0): void {
-    if (id === this.video.bvid) {
-      const index = this.video.parts.findIndex((p: Part) => p.cid === cid);
+  private visit(target: VideoTarget): void {
+    if (target.bvid === this.video.bvid) {
+      const index = this.video.parts.findIndex((p: Part) => p.cid === target.cid);
       if (index >= 0 && index !== this.part) { this.record(); this.part = index; this.start(); }
       return;
     }
-    this.navigate(id, cid, this.currentCid(), this.player.position);
+    this.navigate(target, this.currentCid(), this.player.position);
   }
 
   private async share(copy: boolean): Promise<void> {
@@ -626,7 +626,7 @@ export struct WatchPage {
                 }
                 this.choice((i + 1) + '   ' + item.title, item.bvid === this.video.bvid &&
                   (!item.cid || item.cid === this.currentCid() || this.video.parts.length <= 1),
-                  () => this.visit(item.bvid, item.cid))
+                  () => this.visit({ bvid: item.bvid, cid: item.cid, title: item.title }))
               }.alignItems(HorizontalAlign.Start)
             }
           }, (item: CollectionItem) => item.bvid + ':' + item.cid)
@@ -810,7 +810,7 @@ export struct WatchPage {
     }.width('100%').padding({ left: $r('app.float.hui_space_l') })
     Divider().color($r('app.color.subtle'))
     Stack() {
-      Recommendations({ data: this.suggestions, bvid: this.video.bvid, open: (id: string) => this.visit(id),
+      Recommendations({ data: this.suggestions, bvid: this.video.bvid, open: (v: VideoInfo) => this.visit({ bvid: v.bvid, title: v.title, pic: v.pic }),
         intro: () => { this.intro() } }).visibility(this.social.showComments ? Visibility.None : Visibility.Visible)
       Discussion({ model: this.social }).visibility(this.social.showComments ? Visibility.Visible : Visibility.None)
     }.width('100%').layoutWeight(1)

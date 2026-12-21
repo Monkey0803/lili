@@ -36,27 +36,79 @@ const method = name => {
   assert.ok(match, name);
   return match[0];
 };
+// Run the destination's request lifecycle with controlled response ordering.
+const loading = read('player/PlayerLoading');
+const videoRequests = [];
+const resolved = [];
+const Loader = runInNewContext(stripTypeScriptTypes(
+  loading.slice(loading.indexOf('async function resolveVideo'), loading.indexOf('  @Builder'))
+    .replace('@Component\nexport struct', 'class').replace('@State ', '') + '}\nPlayerLoading'), {
+  detail: bvid => new Promise((resolve, reject) => videoRequests.push({ bvid, resolve, reject })),
+  pgc: async path => ({ path, parts: [{ epId: 3, cid: 42 }] }), toVideo: value => value
+});
+const loader = Object.assign(new Loader(), { target: { bvid: 'BV1' }, ready: video => resolved.push(video) });
+const offline = loader.load();
+videoRequests[0].reject(new Error('offline'));
+await offline;
+assert.equal(loader.failed, true);
+const retry = loader.load();
+assert.equal(loader.failed, false);
+assert.equal(videoRequests[1].bvid, 'BV1');
+videoRequests[1].resolve({ bvid: 'BV1' });
+await retry;
+assert.equal(resolved.length, 1);
+const abandoned = loader.load();
+loader.aboutToDisappear();
+videoRequests[2].resolve({ bvid: 'late' });
+await abandoned;
+assert.equal(resolved.length, 1);
+loader.target = { bvid: 'ep3', cid: 40, seasonId: 7 };
+await loader.load();
+assert.equal(loader.failed, true);
+loader.target.cid = 42;
+await loader.load();
+assert.equal(resolved[1].path, 'view/web/season?season_id=7');
+assert.equal(videoRequests.length, 3);
+
 // A rotation can change the first Grid row while preserving its intra-row offset.
 const Home = runInNewContext(stripTypeScriptTypes(
-  'class Home {\n' + ['homeItem', 'play', 'restoreHomePosition'].map(method).join('\n') + '\n}\nHome'),
-  { NavigationPage: class {}, ScrollAlign: { START: 'start' }, LengthMetrics: { vp: n => n } });
+  'class Home {\n' + ['homeItem', 'play', 'videoReady', 'restoreHomePosition'].map(method).join('\n') + '\n}\nHome'),
+  { NavigationPage: class { static next = 0; id = ++this.constructor.next; }, ScrollAlign: { START: 'start' }, LengthMetrics: { vp: n => n } });
 const jumps = [];
 let depth = 0;
+let opened;
 let rect = { y: -20, height: 160 };
 const home = Object.assign(new Home(), {
-  tab: 0, homeFirst: 15, homeWidth: 400, rootVisible: true, rootGridInset: () => 80,
-  feed: { source: { version: 1 } }, paths: { size: () => depth }, push: () => depth++,
+  playerId: -1, tab: 0, homeFirst: 15, homeWidth: 400, rootVisible: true, rootGridInset: () => 80,
+  feed: { source: { version: 1 } }, paths: { size: () => depth }, push: (route, page) => { assert.equal(route, 'player'); opened = page; depth++; },
   scroller: { getItemRect: () => rect, scrollToIndex: (...args) => jumps.push(args) }
 });
-home.play({}, 1, 0);
+home.play({ bvid: 'BV1', title: 'preview', pic: 'cover', cid: 8, progress: 15 });
+const firstPlayer = opened;
+assert.equal(firstPlayer.target.title, 'preview');
+assert.equal(firstPlayer.ms, 15000);
+assert.equal(firstPlayer.cid, 8);
+assert.equal(firstPlayer.video, undefined);
+assert.equal(home.pendingPlayerId, firstPlayer.id);
+home.play({ bvid: 'BV2' });
+assert.equal(depth, 1);
+home.videoReady(firstPlayer, { bvid: 'BV1' });
+assert.equal(home.pendingPlayerId, -1);
+assert.equal(firstPlayer.video.bvid, 'BV1');
 home.rootVisible = false;
 home.homeWidth = 800;
 home.homeFirst = 12;
 rect = { y: 168, height: 160 };
-home.play({}, 2, 0);
+home.play({ bvid: 'BV2' }, undefined, firstPlayer.id);
+assert.equal(depth, 2);
+const child = opened;
+home.playerId = firstPlayer.id;
+home.videoReady(child, { bvid: 'BV2' });
+assert.equal(child.video, undefined);
 depth = 1;
 home.restoreHomePosition();
 depth = 0;
+home.playerId = -1;
 home.restoreHomePosition();
 home.rootVisible = true;
 home.restoreHomePosition();
@@ -67,19 +119,25 @@ home.restoreHomePosition();
 assert.equal(jumps.length, 1);
 assert.deepEqual(jumps[0].slice(0, 3), [15, false, 'start']);
 assert.equal(jumps[0][3].extraOffset, 100);
-home.play({}, 1, 0);
+home.play({ bvid: 'BV1' });
 depth = 0;
+home.playerId = -1;
 home.restoreHomePosition();
 assert.equal(home.homePosition, undefined);
-home.play({}, 1, 0);
+home.play({ bvid: 'BV1' });
 depth = 0;
+home.playerId = -1;
 home.feed.source.version++;
 rect = { y: 0, height: 0 };
 home.restoreHomePosition();
 assert.equal(home.homePosition, undefined);
 assert.equal(jumps.length, 1);
 home.scroller.getItemRect = () => { throw new Error('detached'); };
-home.play({}, 1, 0);
+const seasonVideo = { bvid: 'season' };
+home.play({ bvid: 'season', cid: 11 }, seasonVideo);
+assert.equal(opened.video, seasonVideo);
+assert.equal(opened.cid, 11);
+assert.equal(home.pendingPlayerId, -1);
 assert.equal(home.homePosition, undefined);
 assert.equal(depth, 1);
 
@@ -91,7 +149,7 @@ const routes = [{ inbox: chat }, { id: 7, cid: 12, ms: 12500 }, { id: 9 }];
 const page = Object.assign(new Page(), {
   paths: { size: () => stack.length, getParamByIndex: i => routes[i], getAllPathName: () => stack.slice(), pop: () => stack.pop() },
   panel: '画质', fullscreen: true, playerId: 9,
-  tab: 1, motion: new ScrollNavigation(), bottomHidden: false, accounts: { busy: true }, selection: 0
+  tab: 1, motion: new ScrollNavigation(), bottomHidden: false, accounts: { busy: true }
 });
 const back = () => assert.equal(page.onBackPress(), true);
 routes[2].blocksDismiss = () => true;
@@ -109,12 +167,10 @@ routes[2].unlockPlayer = () => false;
 back();
 assert.equal(page.fullscreen, false);
 assert.equal(page.playerId, 9);
-page.loadingId = 'pending';
-back();
-assert.equal(page.selection, 1);
-assert.equal(page.playerId, 9);
+page.pendingPlayerId = 9;
 back();
 assert.deepEqual([page.playerId, page.currentPage().cid, page.currentPage().ms], [7, 12, 12500]);
+assert.equal(page.pendingPlayerId, -1);
 assert.deepEqual(stack, ['season', 'player']);
 back();
 assert.deepEqual(stack, ['season']);
@@ -169,10 +225,9 @@ page.scroll(1, -12, 68);
 assert.deepEqual(animations, ['hide', 'show']);
 
 // A tab click and the HDS change notification describe the same selection.
-Object.assign(page, { autoTop: true, seriesOrderVisible: true, loadingId: 'old', channelsVisible: false });
+Object.assign(page, { autoTop: true, seriesOrderVisible: true, channelsVisible: false });
 page.scroll(1, 60, 100);
 assert.equal(page.topHidden, true);
-const previousSelection = page.selection;
 for (const tab of [2, 3, 0, 1]) {
   const previous = page.tab;
   page.selectTab(tab);
@@ -183,9 +238,7 @@ for (const tab of [2, 3, 0, 1]) {
   assert.equal(page.bottomHidden, false);
   assert.equal(page.motion.hidden, false);
 }
-assert.equal(page.selection, previousSelection + 4);
 assert.equal(page.seriesOrderVisible, false);
-assert.equal(page.loadingId, '');
 back();
 assert.equal(page.tab, 0);
 
