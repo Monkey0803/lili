@@ -684,16 +684,11 @@ export struct WatchPage {
   @Builder
   capture() {
     if (this.player.canCapture && !this.changing) {
-      Row() {
-        SaveButton({ icon: SaveIconStyle.FULL_FILLED, buttonType: ButtonType.Circle })
-          .width($r('app.float.hui_size_42')).height($r('app.float.hui_size_42'))
-          .iconSize($r('app.float.hui_icon_size_small')).iconColor(Color.White).backgroundColor(Color.Black)
-          .userCancelEvent(true)
-          .onClick((_event: ClickEvent, result: SaveButtonOnClickResult) => {
-            this.shot.save(this.getUIContext().getHostContext() as common.UIAbilityContext,
-              this.surface.getXComponentSurfaceId(), result);
-          })
-      }.accessibilityGroup(true).accessibilityText('视频截图')
+      IconAction({ label: '视频截图', symbol: $r('sys.symbol.arrow_down_to_line'), overVideo: true,
+        run: () => {
+          this.shot.save(this.getUIContext().getHostContext() as common.UIAbilityContext,
+            this.surface.getXComponentSurfaceId());
+        } })
         .onTouch((event: TouchEvent) => {
           if (event.type === TouchType.Down) {
             this.reveal();

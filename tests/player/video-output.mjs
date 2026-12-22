@@ -64,8 +64,18 @@ let frame = 0;
 let releases = 0;
 const writes = new Map();
 const held = [];
+const configs = [];
+let grant = async () => 'album-' + writes.size;
+let helperReleases = 0;
+let shortTerm = true;
+const dialogs = [];
 const { VideoShot } = runInNewContext(stripTypeScriptTypes(read('VideoShot')) + '\n({VideoShot})', {
-  SaveButtonOnClickResult: { SUCCESS: 0 },
+  bundleManager: {
+    BundleFlag: { GET_BUNDLE_INFO_WITH_REQUESTED_PERMISSION: 16 },
+    getBundleInfoForSelfSync: () => ({
+      reqPermissionDetails: shortTerm ? [{ name: 'ohos.permission.SHORT_TERM_WRITE_IMAGEVIDEO' }] : []
+    })
+  },
   image: {
     async createPixelMapFromSurfaceWithTransformation(surface) {
       if (surface === 'protected') throw Error('unavailable');
@@ -79,7 +89,15 @@ const { VideoShot } = runInNewContext(stripTypeScriptTypes(read('VideoShot')) + 
     })
   },
   photoAccessHelper: { PhotoType: { IMAGE: 1 }, getPhotoAccessHelper: () => ({
-    async createAsset() { return 'album-' + writes.size; }, async release() {}
+    async showSingleAssetCreationDialogEx(uri, config, full) {
+      dialogs.push([writes.get(uri), config.photoType, config.fileNameExtension, full]);
+      return grant();
+    },
+    async createAssetWithShortTermPermissionEx(config) {
+      configs.push([config.photoType, config.fileNameExtension]);
+      return grant();
+    },
+    async release() { helperReleases++; }
   }) },
   fileIo: { OpenMode: {}, async open(path) { return { fd: path }; }, async close() {},
     async unlink(path) { writes.delete(path); },
@@ -89,15 +107,15 @@ const { VideoShot } = runInNewContext(stripTypeScriptTypes(read('VideoShot')) + 
 const shot = new VideoShot();
 const ctx = { cacheDir: 'cache' };
 shot.press('display');
-await shot.save(ctx, 'display', 1);
+shot.cancel();
 await tick();
 assert.equal(releases, 1);
 assert.equal(writes.size, 0);
-await shot.save(ctx, 'protected', 0);
+await shot.save(ctx, 'protected');
 assert.equal(writes.size, 0);
 shot.press('display');
-const first = shot.save(ctx, 'display', 0);
-const second = shot.save(ctx, 'display', 0);
+const first = shot.save(ctx, 'display');
+const second = shot.save(ctx, 'display');
 await tick();
 held[3]();
 await second;
@@ -106,7 +124,7 @@ await first;
 const preview = shot.preview();
 assert.equal(writes.get(preview), 3);
 assert.equal(writes.size, 3);
-const next = shot.save(ctx, 'display', 0);
+const next = shot.save(ctx, 'display');
 await tick();
 held[4]();
 await next;
@@ -114,7 +132,57 @@ assert.equal(writes.get(preview), 3);
 assert.equal(writes.get(shot.uri), 4);
 shot.endPreview();
 assert.equal(writes.has(preview), false);
+assert.deepEqual(configs, [[1, 'png'], [1, 'png'], [1, 'png']]);
+const previous = shot.uri;
+const notices = [];
+shot.notify = text => notices.push(text);
+let answer;
+grant = () => new Promise(resolve => { answer = resolve; });
+const denied = shot.save(ctx, 'display');
+await tick();
+held[5]();
+await tick();
+await shot.save(ctx, 'display');
+assert.equal(configs.length, 4);
+answer('');
+await denied;
+assert.equal(shot.uri, previous);
+assert.equal(writes.size, 4);
+assert.match(notices.at(-1), /未获授权/);
+grant = async () => { throw Error('Permission denied'); };
+const failed = shot.save(ctx, 'display');
+await tick();
+held[6]();
+await failed;
+assert.equal(shot.uri, previous);
+assert.equal(helperReleases, 5);
+assert.equal(writes.size, 4);
+const obsolete = shot.save(ctx, 'display');
+await tick();
 shot.close();
-assert.equal(releases, 4);
+held[7]();
+await obsolete;
+assert.equal(configs.length, 5);
+assert.equal(releases, 7);
 assert.equal(writes.size, 3);
+shortTerm = false;
+const fallback = new VideoShot();
+grant = async () => '';
+const cancelled = fallback.save(ctx, 'display');
+await tick();
+held[8]();
+await cancelled;
+assert.equal(fallback.uri, '');
+assert.equal(writes.size, 3);
+grant = async () => 'album-fallback';
+const accepted = fallback.save(ctx, 'display');
+await tick();
+held[9]();
+await accepted;
+assert.equal(writes.get('album-fallback'), 9);
+assert.equal(writes.get(fallback.preview()), 9);
+assert.deepEqual(dialogs, [[8, 1, 'png', true], [9, 1, 'png', true]]);
+assert.equal(configs.length, 5);
+fallback.close();
+assert.equal(writes.size, 4);
 console.log('PASS screenshot authorization, protected content, out-of-order saves, preview isolation and cleanup');

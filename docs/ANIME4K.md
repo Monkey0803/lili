@@ -10,7 +10,9 @@
 
 [着色器](../entry/src/main/cpp/anime/)根据 [Anime4K 固定版本](https://github.com/bloc97/Anime4K/tree/7684e9586f8dcc738af08a1cdceb024cc184f426/glsl) 适配 GLES 3，保留原作者 MIT 许可。解码器外部纹理和卷积纹理使用不同纹理单元。中间特征使用 RGBA16F。设备需要支持外部纹理采样、半浮点颜色附件和目标窗口尺寸。
 
-在普通或全屏播放控制栏点击保存图标。截图读取最终视频 Surface，保留硬字幕，排除播放器叠加的字幕、弹幕与控件。首次保存需允许系统保存控件授权。通过 [SaveButton](https://developer.huawei.com/consumer/cn/doc/harmonyos-references/ts-security-components-savebutton/) 获取临时写入权限，不申请全量图库访问。保存成功后点击缩略图可预览或调起系统分享。为控制内存，最多同时处理两次保存，繁忙时提示重试。
+在普通或全屏播放控制栏点击保存图标。截图读取最终视频 Surface，保留硬字幕，排除播放器叠加的字幕、弹幕与控件。截图按钮与播放设置按钮共用透明样式。默认使用系统单次保存确认框，取消后删除临时文件，不写入相册。保存成功后点击缩略图可预览或调起系统分享。为控制内存，最多同时处理两次保存，繁忙时提示重试。
+
+签名 Profile 获得 [短时写入 ACL 授权](https://developer.huawei.com/consumer/cn/doc/HarmonyOS-Guides/restricted-permissions/) 后，在 Hvigor 的 `assembleHap` 命令中添加 `-p shortTermVideoShot=true`。构建时会声明 `ohos.permission.SHORT_TERM_WRITE_IMAGEVIDEO`，播放器改用 [createAssetWithShortTermPermissionEx](https://developer.huawei.com/consumer/cn/doc/HarmonyOS-references/arkts-apis-photoaccesshelper-photoaccesshelper/)，由系统管理连续保存的授权时限。签名未获授权时请使用默认构建，否则设备可能拒绝安装（9568289）。
 
 ## 回归检查
 

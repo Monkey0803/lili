@@ -1,4 +1,4 @@
-import { common } from '@kit.AbilityKit';
+import { bundleManager, common } from '@kit.AbilityKit';
 import { fileIo, fileUri } from '@kit.CoreFileKit';
 import { image } from '@kit.ImageKit';
 import { photoAccessHelper } from '@kit.MediaLibraryKit';
@@ -24,6 +24,13 @@ async function remove(path: string): Promise<void> {
   try { await fileIo.unlink(path); } catch (_) { /* Cache may have been evicted. */ }
 }
 
+function supportsShortTermSave(): boolean {
+  try {
+    const info = bundleManager.getBundleInfoForSelfSync(bundleManager.BundleFlag.GET_BUNDLE_INFO_WITH_REQUESTED_PERMISSION);
+    return info.reqPermissionDetails.some(item => item.name === 'ohos.permission.SHORT_TERM_WRITE_IMAGEVIDEO');
+  } catch (_) { return false; }
+}
+
 let serial: number = 0;
 
 @Observed
@@ -31,9 +38,11 @@ export class VideoShot {
   uri: string = '';
   private pending?: Promise<image.PixelMap | undefined>;
   private latest: number = 0;
+  private resetId: number = 0;
   private path: string = '';
   private closed: boolean = false;
   private saves: number = 0;
+  private authorizing: boolean = false;
   private previewPath: string = '';
   saved: () => void = () => {};
   notify: (text: string) => void = () => {};
@@ -65,7 +74,8 @@ export class VideoShot {
   }
 
   reset(): void {
-    this.latest = ++serial;
+    this.resetId = ++serial;
+    this.latest = this.resetId;
     this.endPreview();
     this.cancel();
     remove(this.path);
@@ -73,10 +83,10 @@ export class VideoShot {
     this.uri = '';
   }
 
-  async save(context: common.UIAbilityContext, surface: string, result: SaveButtonOnClickResult): Promise<void> {
-    if (this.closed || result !== SaveButtonOnClickResult.SUCCESS || this.saves >= 2) {
+  async save(context: common.UIAbilityContext, surface: string): Promise<void> {
+    if (this.closed || this.authorizing || this.saves >= 2) {
       this.cancel();
-      if (!this.closed) { this.notify(this.saves >= 2 ? '截图保存中，请稍后再试' : '未获授权，截图未保存'); }
+      if (!this.closed) { this.notify('截图保存中，请稍后再试'); }
       return;
     }
     const id = ++serial;
@@ -97,25 +107,40 @@ export class VideoShot {
         try { bytes = await packer.packToData(map, { format: 'image/png', quality: 100 }); }
         finally { await packer.release(); }
       } finally { await map.release(); }
+      if (this.closed || id < this.resetId) { return; }
+      await writePng(path, bytes, true);
+      const uri = fileUri.getUriFromPath(path);
+      if (this.closed || id < this.resetId) { return; }
+      if (this.authorizing) { this.notify('截图保存中，请稍后再试'); return; }
       const helper = photoAccessHelper.getPhotoAccessHelper(context);
       try {
-        // SaveButton grants temporary access for this user gesture only.
-        const asset = await helper.createAsset(photoAccessHelper.PhotoType.IMAGE, 'png');
+        let asset: string;
+        this.authorizing = true;
+        try {
+          const config: photoAccessHelper.CreationSetting = {
+            photoType: photoAccessHelper.PhotoType.IMAGE, fileNameExtension: 'png'
+          };
+          asset = supportsShortTermSave() ? await helper.createAssetWithShortTermPermissionEx(config) :
+            await helper.showSingleAssetCreationDialogEx(uri, config, true);
+        } finally { this.authorizing = false; }
+        if (!asset || asset.startsWith('-')) {
+          if (!this.closed) { this.notify(asset ? '截图保存失败' : '未获授权，截图未保存'); }
+          return;
+        }
         await writePng(asset, bytes, false);
         saved = true;
       } finally { await helper.release(); }
       if (this.closed || id < this.latest) { return; }
-      // A save grant does not guarantee subsequent read access to the album.
-      await writePng(path, bytes, true);
-      if (this.closed || id < this.latest) { remove(path); return; }
       this.latest = id;
       if (this.path !== this.previewPath) { remove(this.path); }
       this.path = path;
-      this.uri = fileUri.getUriFromPath(path);
+      this.uri = uri;
       this.saved();
     } catch (_) {
-      remove(path);
       if (!this.closed) { this.notify(saved ? '已保存到相册，预览不可用' : '截图保存失败'); }
-    } finally { this.saves--; }
+    } finally {
+      if (path !== this.path) { remove(path); }
+      this.saves--;
+    }
   }
 }
