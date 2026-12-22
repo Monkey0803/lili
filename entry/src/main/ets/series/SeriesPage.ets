@@ -6,11 +6,11 @@ import { SHORT_SCROLL } from '../ui/ScrollNavigation';
 import { huiExtent, huiReportScroll, huiIsUserScroll } from 'harmony_ui';
 import { FollowButton } from './FollowButton';
 import { RetryAction } from '../ui/Appearance';
-import { NavigationPage } from '../ui/NavigationPage';
+import { ScrollPage } from '../ui/ScrollPage';
 import { AppButtonVariant, HuiTextDialog, HuiSheet, HuiTheme, HuiButton, HuiEmptyState, HuiMediaBadge } from 'harmony_ui';
 import { Updates } from './Updates';
-import { Recent } from '../personal/Recent';
-import { EntryItem } from '../personal/Library';
+import { Recent } from '../data/Recent';
+import { EntryItem } from '../data/LibraryEntry';
 import { pgc } from '../data/Transport';
 import { timeLabel, count, Part, VideoInfo } from '../data/Bili';
 import { CATEGORIES, isFollowList, Poster, Season, ORDERS, toVideo } from './Series';
@@ -55,7 +55,7 @@ export struct SeriesPage {
 
   @Prop seasonId: number = 0;
   @Prop @Watch('accountChanged') uid: string;
-  navigation: NavigationPage = new NavigationPage();
+  navigation: ScrollPage = new ScrollPage();
   login: () => void = () => {};
   play: (video: VideoInfo, cid: number) => void = () => {};
   @Prop @Watch('filtersChanged') kind: number = 0;

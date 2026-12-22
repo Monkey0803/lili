@@ -7,7 +7,7 @@ const read = name => readFileSync(new URL('../../entry/src/main/ets/' + name + '
   .replace(/^import .*$/gm, '').replace(/^export /gm, '');
 let request;
 const { VideoInfo, Suggestions, chapters, publicLink } = runInNewContext(
-  stripTypeScriptTypes([read('data/Bili'), read('player/VideoDetails').replace(/^@Observed$/gm, ''),
+  stripTypeScriptTypes([read('data/CoverUrl'), read('data/Bili'), read('player/VideoDetails').replace(/^@Observed$/gm, ''),
     '({ VideoInfo, Suggestions, chapters, publicLink })'].join('\n'), { mode: 'transform' }),
   { requestApi: path => request(path), plain: (text = '') => text });
 const item = { bvid: 'BV1', pic: '//cover', title: 'A', cid: 11 };
@@ -59,7 +59,7 @@ assert.equal(empty.rows.length, 0);
 const rankCalls = [];
 let replies = [];
 const feedApi = runInNewContext(stripTypeScriptTypes([
-  read('data/Bili'), read('ui/Pagination'), read('data/Feed').replace(/^@Observed$/gm, ''),
+  read('data/CoverUrl'), read('data/Bili'), read('ui/Pagination'), read('data/Feed').replace(/^@Observed$/gm, ''),
   '({ browse, FeedTab, Feed, Load, VideoSource })'
 ].join('\n'), { mode: 'transform' }), {
   plain: (text = '') => text, Query: class {}, DataOperationType: { ADD: 'add', RELOAD: 'reload' },

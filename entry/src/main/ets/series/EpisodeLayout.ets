@@ -1,5 +1,5 @@
 import { Part } from '../data/Bili';
-import { EntryItem } from '../personal/Library';
+import { EntryItem } from '../data/LibraryEntry';
 
 // History is newest first. A removed episode must not shift the selection by one.
 export function episodeTarget(parts: Part[], history: EntryItem[]): number {

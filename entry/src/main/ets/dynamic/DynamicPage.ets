@@ -7,7 +7,7 @@ import { PagedList } from '../ui/PagedList';
 import { SHORT_SCROLL } from '../ui/ScrollNavigation';
 import { huiExtent, huiReportScroll, HuiMediaBadge, HuiTheme, HuiButton } from 'harmony_ui';
 import { TimelineFooter } from './TimelineFooter';
-import { NavigationPage } from '../ui/NavigationPage';
+import { ScrollPage } from '../ui/ScrollPage';
 import { Post } from './Activity';
 import { Timeline, TimelineList } from './Timeline';
 import { count } from '../data/Bili';
@@ -28,7 +28,7 @@ export struct DynamicPage {
   private activities: Scroller = new Scroller();
   private swiper: SwiperController = new SwiperController();
   back: () => void = () => {};
-  page: NavigationPage = new NavigationPage();
+  page: ScrollPage = new ScrollPage();
   login: () => void = () => {};
   play: (item: Post) => void = () => {};
   author: (uid: string, name: string) => void = () => {};

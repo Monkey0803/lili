@@ -17,7 +17,8 @@ const paths = [];
 const capability = readFileSync(new URL('../../entry/oh_modules/harmony_ui/src/main/ets/material/HuiMaterialCapability.ets',
   import.meta.url), 'utf8').replace(/^import .*$/gm, '').replace(/^export /gm, '');
 const HuiMaterialCapability = runInNewContext(stripTypeScriptTypes(capability) + '\nHuiMaterialCapability');
-const app = runInNewContext(stripTypeScriptTypes(read('Library') + '\n' + read('Recent')) +
+const app = runInNewContext(stripTypeScriptTypes(['../data/LibraryEntry', '../data/WatchLater', 'Library', '../data/PreferenceStore', '../data/WatchHistory',
+  '../data/UserPreferences', '../data/Recent'].map(read).join('\n')) +
   '\n({Recent, library, merge, HISTORY, FAVORITES, FOLLOWING, PROFILE})', {
   HuiMaterialCapability,
   preferences: { getPreferencesSync: () => prefs },
@@ -275,11 +276,10 @@ const methods = ['refreshList', 'load', 'valid', 'pickGroup', 'deleteCurrent', '
 let finish;
 const groupsRequested = [];
 let directories = 0;
-const LibraryList = runInNewContext(stripTypeScriptTypes(
-  read('../ui/Pagination').replace(/^export /gm, '') + '\n' +
-  personal.slice(personal.indexOf('class LibraryList {'), personal.indexOf('@Component')) + '\nLibraryList'));
-const Page = runInNewContext(stripTypeScriptTypes('class Page {\n' + methods.join('\n') + '\n}\nPage'), {
-  ...app, LibraryList, deleteContainer: async () => {}, Edge: { Top: 0, Bottom: 1 }, followingRevision: () => 1,
+const { Page, LibraryList } = runInNewContext(stripTypeScriptTypes(
+  read('../ui/Pagination') + '\n' + read('LibraryListModel').replace(/^@Observed$/gm, '') +
+  '\nclass Page { model = new LibraryListModel();\n' + methods.join('\n') + '\n}\n({Page, LibraryList})'), {
+  ...app, deleteContainer: async () => {}, Edge: { Top: 0, Bottom: 1 }, followingRevision: () => 1,
   listGroups: async () => { directories++; return controls.groups.slice(1); },
   library: async (_uid, _section, _folder, _cursor, group) => {
     groupsRequested.push(group);
@@ -312,9 +312,9 @@ for (const [section, position, end] of [['', 0, 0], ['', 80, 220], [app.HISTORY,
 assert.equal(jumps.length, 1);
 console.log('PASS split inset keeps the personal tab at the bottom without moving short or partially scrolled pages');
 
-const view = Object.assign(new Page(), { controls, stamp: 0, accounts: { current: 'u' }, section: app.FOLLOWING,
+const view = Object.assign(new Page(), { controls, accounts: { current: 'u' }, section: app.FOLLOWING,
   listing: Object.assign(new LibraryList(), { rows: [{ id: 'old' }], next: '2' }),
-  groups: new Map(), positions: { reset() {}, save() {}, restore() {} },
+  positions: { reset() {}, save() {}, restore() {} },
   page: { scroller: { scrollEdge() {} } }, getUIContext: () => ({}) });
 const pendingRefresh = view.refreshList();
 await view.refreshList();

@@ -1,5 +1,7 @@
+import { EntryItem } from '../data/LibraryEntry';
+import { later } from '../data/WatchLater';
 import { call, saveFolders } from '../social/Api';
-import { EntryItem, HISTORY, LATER, FAVORITES, later } from './Library';
+import { HISTORY, LATER, FAVORITES } from './Library';
 
 export interface Group { tagid: number; name: string; count: number }
 interface FolderInfo { attr: number; intro?: string; cover?: string }

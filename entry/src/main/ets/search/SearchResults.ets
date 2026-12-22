@@ -1,0 +1,56 @@
+import { HuiTheme, HuiSearch } from 'harmony_ui';
+import { IconAction } from '../ui/Appearance';
+import { TITLE_HEIGHT } from '../ui/NavigationStyle';
+import { Feed } from '../data/Feed';
+import { Discovery } from './Discovery';
+import { Query } from './Query';
+import { Hit } from './Lookup';
+
+@Component
+export struct SearchHitCard {
+  @Consume ui: HuiTheme;
+  @Prop hit: Hit;
+  openHit: (hit: Hit) => void = () => {};
+
+  build() {
+    Row({ space: $r('app.float.hui_space_m') }) {
+      Image(this.hit.image).width(this.hit.link || this.hit.season ? 104 : 68).height($r('app.float.hui_size_68')).borderRadius(this.hit.link || this.hit.season ? 9 : 34)
+        .objectFit(ImageFit.Cover).backgroundColor($r('app.color.subtle'))
+      Column({ space: $r('app.float.hui_space_s') }) {
+        Text(this.hit.title).fontSize($r('app.float.hui_font_size_body')).fontWeight(FontWeight.Medium).fontColor($r('app.color.ink'))
+          .maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
+        Text(this.hit.subtitle).fontSize($r('app.float.hui_font_size_caption')).fontColor($r('app.color.secondary')).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+      }.alignItems(HorizontalAlign.Start).layoutWeight(1)
+      SymbolGlyph(this.hit.link ? $r('sys.symbol.link') : $r('sys.symbol.chevron_right')).fontSize($r('app.float.hui_icon_16')).fontColor([this.ui.accent])
+    }.width('100%').padding({ top: $r('app.float.hui_space_xs'), bottom: $r('app.float.hui_space_xs') }).onClick(() => this.openHit(this.hit))
+  }
+}
+
+@Component
+export struct SearchHeader {
+  @Consume ui: HuiTheme;
+  @Link draft: string;
+  @ObjectLink discovery: Discovery;
+  @ObjectLink results: Feed;
+  focused: () => void = () => {};
+  search: (value: string, filters?: Query) => void = () => {};
+
+  build() {
+    Row({ space: $r('app.float.hui_space_s') }) {
+      HuiSearch({ compact: true, theme: this.ui, inputId: 'query', limit: 100, text: this.draft, placeholder: '搜索视频、用户',
+        useImmersiveMaterial: this.ui.immersive, onSearchFocus: () => {
+          this.focused();
+          this.discovery.input(this.draft);
+        },
+        onChange: (s: string) => {
+          if (s !== this.draft) { this.draft = s; this.discovery.input(s); }
+        }, onSubmit: (s: string) => this.search(s) }).layoutWeight(1)
+      if (this.discovery.visible && this.draft.trim()) {
+        IconAction({ compact: true, label: '搜索', symbol: $r('sys.symbol.magnifyingglass'), run: () => this.search(this.draft) })
+      } else if (this.results.filters.hasFilters()) {
+        IconAction({ compact: true, label: '重置搜索筛选', symbol: $r('sys.symbol.arrow_counterclockwise'),
+          run: () => this.search(this.results.query, new Query(this.results.filters.kind)) })
+      }
+    }.width('100%').padding({ left: $r('app.float.hui_title_leading'), right: $r('app.float.hui_space_s') }).height(TITLE_HEIGHT)
+  }
+}

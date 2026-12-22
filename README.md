@@ -96,6 +96,7 @@ hdc shell aa start -a EntryAbility -b com.monkey0803.lili
 
 ## 开发与验证
 
+- [源码模块与验证](docs/MODULES.md)列出页面状态归属、共享数据入口、播放恢复职责和拆分验收结果。
 - [功能说明与验证记录](docs/verification.md)包含各模块的操作步骤、截图、日志、已知限制和后续工作。
 - [断点续播与首帧测试](docs/verification.md#断点续播与番剧回退复测)分别记录模拟器和 Mate 70 Pro 的结果，附独立测试入口与统计方法。
 

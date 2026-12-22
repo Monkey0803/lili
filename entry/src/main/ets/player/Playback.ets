@@ -1,4 +1,5 @@
-import { AnimeOutput } from './AnimeOutput';
+import { PlaybackRecovery, routeTiming } from './PlaybackRecovery';
+import { PlaybackOutput } from './PlaybackOutput';
 import { readableTrack, routeId } from '../data/MediaPrefix';
 import { audio } from '@kit.AudioKit';
 import { media } from '@kit.MediaKit';
@@ -6,36 +7,6 @@ import { HuiVideoSession, HUI_VIDEO_RATES } from 'harmony_ui';
 import { AGENT, REFERER } from '../data/Transport';
 import { LinkMonitor } from './LinkMonitor';
 import { VideoUnavailable, Source, stream, qualityLabel, CODECS } from '../data/Bili';
-
-// Remember only successful, equivalent HD fallbacks for this route. Do not
-// retain signed URLs, account information, or infer results across formats.
-class RouteTiming {
-  private route: number = -1;
-  private quality: number = 0;
-  private until: number = 0;
-  private count: number = 0;
-
-  delay(route: number, quality: number, coldHD: boolean = false): number {
-    const repeated = route >= 0 && this.route === route && this.quality === quality && this.count >= 2 &&
-      Date.now() < this.until;
-    // Give a cached fragment time to render. Uncached HD can request an equivalent backup sooner.
-    if (coldHD && quality >= 64) { return repeated ? 100 : 350; }
-    return repeated ? 200 : 900;
-  }
-
-  observe(route: number, quality: number, backup: boolean): void {
-    if (route < 0 || quality < 64) { return; }
-    if (!backup || this.route !== route || this.quality !== quality || Date.now() >= this.until) {
-      this.count = 0;
-      this.until = Date.now() + 120000;
-    }
-    this.route = route;
-    this.quality = quality;
-    if (backup) { this.count++; }
-  }
-}
-
-const routeTiming: RouteTiming = new RouteTiming();
 
 export const RATES: number[] = HUI_VIDEO_RATES;
 
@@ -83,24 +54,21 @@ export class Playback {
   activeAnime: number = 0;
   animeFallback: boolean = false;
   switchingAnime: boolean = false;
-  private output?: AnimeOutput;
-  private draining?: Promise<void>;
+  private readonly output: PlaybackOutput = new PlaybackOutput();
+  private readonly recovery: PlaybackRecovery = new PlaybackRecovery();
 
   get canCapture(): boolean {
-    return this.ready && !this.switchingAnime && (!this.output || this.activeAnime === this.animeMode);
+    return this.ready && !this.switchingAnime && (!this.output.attached || this.activeAnime === this.animeMode);
   }
 
   private detachOutput(): void {
-    if (this.output) {
-      this.draining = this.output.close();
-      this.output = undefined;
-    }
+    this.output.detach();
     this.activeAnime = 0;
   }
 
   private reloadOutput(): void {
     this.accelerated = false;
-    this.retries = 0;
+    this.recovery.retries = 0;
     this.retry(this.lastWasMp4);
   }
 
@@ -111,33 +79,20 @@ export class Playback {
   }
 
   private async inputSurface(token: number, live: boolean = false): Promise<string> {
-    if (this.draining) {
-      await this.draining;
-      if (token !== this.version) { return ''; }
-      this.draining = undefined;
-    }
-    if (!this.animeMode || this.animeFallback) { return this.surface; }
-    const output = new AnimeOutput();
-    this.output = output;
-    const input = await output.open(this.surface, (mode: number) => {
-      if (this.output === output) { this.activeAnime = mode; }
-    }, () => {
-      if (this.output !== output || this.version !== token) { return; }
-      if (live && !this.activeAnime) {
-        this.detachOutput();
-      } else { this.fallbackOutput(); }
-      this.reloadOutput();
-    });
-    if (token !== this.version || this.output !== output) { return ''; }
-    if (!input) { this.fallbackOutput(); return this.surface; }
-    return input;
+    return this.output.input(this.surface, () => this.version === token,
+      () => !!this.animeMode && !this.animeFallback, (mode: number) => { this.activeAnime = mode; },
+      () => {
+        if (live && !this.activeAnime) { this.detachOutput(); }
+        else { this.fallbackOutput(); }
+        this.reloadOutput();
+      }, () => this.fallbackOutput());
   }
 
   async selectAnime(mode: number): Promise<void> {
     if (this.switchingAnime || !this.ready || (mode === this.animeMode && !this.animeFallback)) { return; }
     this.animeMode = mode;
     this.animeFallback = false;
-    if (mode && this.output) {
+    if (mode && this.output.attached) {
       this.output.update(this.width, this.height, mode, this.ratio);
       return;
     }
@@ -164,7 +119,7 @@ export class Playback {
   setRatio(mode: number): void {
     if (canIUse('SystemCapability.Multimedia.Media.Core')) {
       this.ratio = mode;
-      if (this.output) {
+      if (this.output.attached) {
         this.output.update(this.width, this.height, this.animeMode, mode);
         return;
       }
@@ -187,11 +142,7 @@ export class Playback {
   private wanted: boolean = false;
   private resumeOnFocus: boolean = false;
   private lastWasMp4: boolean = false;
-  private retryTimer: number = -1;
   private backupTimer: number = -1;
-  private watchdog: number = -1;
-  private retries: number = 0;
-  private moved: number = 0;
   private started: number = 0;
   private clicked: number = 0;
   private firstFrame: number = 0;
@@ -233,9 +184,8 @@ export class Playback {
     ++this.version;
     this.switchingAnime = false;
     this.detachOutput();
-    clearTimeout(this.retryTimer);
+    this.recovery.cancel();
     clearTimeout(this.backupTimer);
-    clearInterval(this.watchdog);
     clearTimeout(this.timeout);
     this.promote = undefined;
     this.closeSource?.();
@@ -273,7 +223,7 @@ export class Playback {
     this.codecs = [];
     this.position = resume;
     this.wanted = autoplay && this.foreground;
-    this.retries = 0;
+    this.recovery.retries = 0;
     this.error = '';
     this.link.start((online: boolean) => this.networkChanged(online));
     this.retry();
@@ -288,7 +238,7 @@ export class Playback {
     } else {
       this.reconnecting = '网络已切换，正在恢复';
       // Re-resolve the working format on the new route, never reuse a signed URL.
-      this.retries = 0;
+      this.recovery.retries = 0;
       this.retry(this.lastWasMp4);
     }
   }
@@ -306,15 +256,17 @@ export class Playback {
   private recover(): void {
     this.release();
     if (this.offline) { this.reconnecting = '网络已断开，等待恢复'; return; }
-    if (this.retries >= 3) {
+    const token = this.version;
+    const delay = this.recovery.schedule(() => {
+      if (this.version === token) { this.retry(); }
+    });
+    if (!delay) {
       this.reconnecting = '';
       this.error = '播放失败，请检查网络或权限，点击重试';
       return;
     }
-    const delay = 1000 * Math.pow(2, this.retries++);
-    this.reconnecting = '正在重新连接 · ' + this.retries + '/3';
+    this.reconnecting = '正在重新连接 · ' + this.recovery.retries + '/3';
     console.info('Lili retry in=' + delay + ' ms=' + this.position + ' play=' + this.wanted);
-    this.retryTimer = setTimeout(() => this.retry(), delay);
   }
 
   unavailable: () => void = () => {};
@@ -322,7 +274,7 @@ export class Playback {
   manualRetry(): void {
     this.accelerated = false;
     this.lastWasMp4 = false;
-    this.retries = 0;
+    this.recovery.retries = 0;
     this.retry();
   }
 
@@ -379,7 +331,7 @@ export class Playback {
   }
 
   private canSwitchEarly(): boolean {
-    return !this.preferred && !this.retries && this.quality > 0 && !this.preview;
+    return !this.preferred && !this.recovery.retries && this.quality > 0 && !this.preview;
   }
 
   private async open(dash: boolean, resume: number, autoplay: boolean, excluded: number = 0,
@@ -404,7 +356,7 @@ export class Playback {
     const fail = (reason: string): void => {
       if (this.version !== token) { return; }
       console.warn('Lili ' + this.format + ' failed ' + reason);
-      if (this.output && !this.offline && !dash && reason !== 'source' && reason !== '5411006') {
+      if (this.output.attached && !this.offline && !dash && reason !== 'source' && reason !== '5411006') {
         this.fallbackOutput();
         this.reloadOutput();
         return;
@@ -434,7 +386,7 @@ export class Playback {
       this.primed = undefined;
       let denied = false;
       const source = await (fallback ?? stream(this.bvid, this.cid, dash, recoveryQuality || this.target, this.epId,
-        excluded ? 1 : this.preferred, excluded, this.accelerated && !this.retries).catch((err: Error) => {
+        excluded ? 1 : this.preferred, excluded, this.accelerated && !this.recovery.retries).catch((err: Error) => {
           denied = err instanceof VideoUnavailable;
           return undefined;
         }));
@@ -497,7 +449,7 @@ export class Playback {
         this.choices = this.choices.concat([source.quality]);
       }
       let input = this.surface;
-      if (this.draining || (this.animeMode && !this.animeFallback)) {
+      if (this.output.closing || (this.animeMode && !this.animeFallback)) {
         input = await this.inputSurface(token);
         if (!input || token !== this.version) { return; }
       }
@@ -505,7 +457,7 @@ export class Playback {
         if (token !== this.version || width <= 0 || height <= 0) { return; }
         this.width = width;
         this.height = height;
-        this.output?.update(width, height, this.animeMode, this.ratio);
+        this.output.update(width, height, this.animeMode, this.ratio);
       });
       // DASH failures may take several seconds to surface on either entry path.
       // Keep the requested quality on manual/HD paths. A late response must never replace a prepared session.
@@ -524,7 +476,7 @@ export class Playback {
       this.timeout = setTimeout(() => fail('timeout'), 12000);
       await this.session.load(player, {
         url: source.url, headers: { 'Referer': REFERER, 'User-Agent': AGENT }, surface: input,
-        resume: resume, useRange: () => !dash && !this.retries, showFirstFrame: !autoplay,
+        resume: resume, useRange: () => !dash && !this.recovery.retries, showFirstFrame: !autoplay,
         shouldPlay: () => this.foreground && this.wanted && !this.sleeping,
         onInterrupt: (event: audio.InterruptEvent) => this.interrupt(event),
         onError: (code: number) => fail(String(code)),
@@ -546,14 +498,14 @@ export class Playback {
           console.info('Lili seekDone=' + ms);
         },
         onTime: (ms: number) => {
-          if (ms !== this.position) { this.moved = Date.now(); }
+          if (ms !== this.position) { this.recovery.moved = Date.now(); }
           this.position = ms;
           if (!this.seeking) { this.confirmed(ms); }
         },
         onFrame: () => {
           if (rendered) { return; }
           rendered = true;
-          if (!this.epId && !source.preview && !this.preferred && !this.retries && (dash || (early && fallback))) {
+          if (!this.epId && !source.preview && !this.preferred && !this.recovery.retries && (dash || (early && fallback))) {
             routeTiming.observe(route, source.quality, !dash);
           }
           if (!this.firstFrame && autoplay) {
@@ -578,29 +530,10 @@ export class Playback {
   }
 
   private watchForStall(token: number): void {
-    clearInterval(this.watchdog);
-    let stable = 0;
-    let previous = Date.now();
-    this.moved = previous;
-    this.watchdog = setInterval(() => {
-      if (this.version !== token) { return; }
-      const now = Date.now();
-      // After a system freeze this timer may run before queued player events and media keys.
-      const suspended = now - previous > 3000 || now < previous;
-      previous = now;
-      if (suspended || !this.playing || !this.wanted || !this.foreground) {
-        this.moved = now;
-        stable = 0;
-        return;
-      }
-      const idle = now - this.moved;
-      if (this.buffering || idle >= 1500) { stable = 0; }
-      if (this.promote && this.firstFrame && stable >= 2 && !this.buffering) {
-        try { this.promote(); this.promote = undefined; } catch (_) { stable = 0; }
-      }
-      if (idle > 10000) { this.recover(); }
-      else if (!this.buffering && idle < 1500 && ++stable >= 5) { this.retries = 0; }
-    }, 1000);
+    this.recovery.watch(() => this.version === token, () => this.playing && this.wanted && this.foreground,
+      () => this.buffering, () => {
+        if (this.promote && this.firstFrame) { this.promote(); this.promote = undefined; }
+      }, () => this.recover());
   }
 
   private transition(player: media.AVPlayer, state: string, resume: number): void {
@@ -671,7 +604,7 @@ export class Playback {
   async setPlaying(play: boolean): Promise<void> {
     this.resumeOnFocus = false;
     this.wanted = play && this.foreground;
-    if (this.wanted) { this.sleeping = false; this.moved = Date.now(); }
+    if (this.wanted) { this.sleeping = false; this.recovery.moved = Date.now(); }
     else if (this.ready) { clearTimeout(this.timeout); }
     try {
       await this.session.setPlaying(this.wanted);

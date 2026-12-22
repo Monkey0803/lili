@@ -10,14 +10,28 @@ const { ScrollNavigation, hiddenBars, SHORT_SCROLL } = runInNewContext(stripType
     .replace(/^export /gm, '')) + '\n({ ScrollNavigation: HuiScrollNavigation, hiddenBars: huiHiddenBars, SHORT_SCROLL })');
 assert.equal(SHORT_SCROLL.alwaysEnabled, true);
 const ets = new URL('../../entry/src/main/ets/', import.meta.url);
+const imports = new Map();
 for (const path of readdirSync(ets, { recursive: true }).filter(path => path.endsWith('.ets'))) {
   const code = readFileSync(new URL(path, ets), 'utf8');
+  const relative = [...code.matchAll(/from\s+['"](\.[^'"]+)['"]/g)];
+  imports.set(path, relative.map(([, spec]) => new URL(spec + '.ets', new URL(path, ets)).href.slice(ets.href.length)));
   for (const binding of code.match(/\.bindMenu\(.*/g) ?? []) {
     assert.ok(binding.includes('huiMenuOptions(this.ui'), path + ' menu uses the current material policy');
   }
   const containers = code.match(/^\s*(?:List|Scroll|Grid)\(/gm) ?? [];
   const springs = code.match(/\.edgeEffect\(EdgeEffect\.Spring, SHORT_SCROLL\)/g) ?? [];
   assert.equal(springs.length, containers.length, path + ' short-content spring coverage');
+}
+// Settings may reuse player panels, but playback must work without personal pages.
+const visited = new Set();
+function verifyPlayerImports(path, trail) {
+  if (visited.has(path)) return;
+  visited.add(path);
+  assert.ok(!path.startsWith('personal/'), [...trail, path].join(' -> '));
+  for (const dependency of imports.get(path) ?? []) verifyPlayerImports(dependency, [...trail, path]);
+}
+for (const path of imports.keys()) {
+  if (path.startsWith('player/')) verifyPlayerImports(path, []);
 }
 const materialSettings = read('personal/SettingsPage');
 assert.match(materialSettings, /this.preference\(MATERIAL\)/);
@@ -394,7 +408,8 @@ assert.deepEqual(selections, [0, 1]);
 assert.equal(refreshes, 1);
 
 const NavigationPage = runInNewContext(stripTypeScriptTypes(
-  read('ui/NavigationPage').replace(/^import .*$/gm, '').replace('export class', 'class')
+  read('ui/ScrollPage').replace('export class', 'class') + '\n' +
+  read('pages/NavigationPage').replace(/^import .*$/gm, '').replace('export class', 'class')
 ) + '\nNavigationPage', { Scroller: class {}, HuiScrollNavigation: ScrollNavigation });
 const first = new NavigationPage('剧集详情');
 const second = new NavigationPage('剧集详情');

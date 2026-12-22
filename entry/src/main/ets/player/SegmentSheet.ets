@@ -2,7 +2,7 @@ import { SHORT_SCROLL } from '../ui/ScrollNavigation';
 import { HuiSheetHeader, HuiSettingRow, HuiTheme, HuiMenu, huiMenuOptions } from 'harmony_ui';
 import { choiceMenu, MenuLabel } from '../ui/Menu';
 import { SwitchControl } from '../ui/Appearance';
-import { Recent } from '../personal/Recent';
+import { Recent } from '../data/Recent';
 import { timeLabel } from '../data/Bili';
 import { Clip, LABELS, MINIMUMS, POLICIES, Rules, TYPES } from './Segments';
 import { readRules } from './SegmentService';

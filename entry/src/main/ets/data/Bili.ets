@@ -1,3 +1,4 @@
+import { coverUrl } from './CoverUrl';
 import { Credits } from '../series/Progress';
 import { plain, Query } from '../search/Query';
 import { StartupCache } from './StartupCache';
@@ -108,7 +109,7 @@ export class VideoInfo {
     this.replies = v.stat?.reply ?? 0;
     this.parts = v.pages ?? [];
     this.cid = this.parts[0]?.cid ?? v.cid ?? 0;
-    this.pic = v.pic.startsWith('//') ? 'https:' + v.pic : v.pic.replace('http:', 'https:');
+    this.pic = coverUrl(v.pic);
     this.author = v.owner?.name ?? v.author ?? '';
     this.avatar = (v.owner?.face ?? '').replace('http:', 'https:');
     this.views = v.stat?.view ?? v.play ?? 0;

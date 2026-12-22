@@ -18,7 +18,7 @@ const env = {
   count: String, clearTimeout, setTimeout,
   call: path => new Promise(resolve => requests.push({ path, resolve }))
 };
-const files = ['personal/Recent', 'search/Query', 'search/Discovery', 'search/Lookup'];
+const files = ['data/CoverUrl', 'data/PreferenceStore', 'data/WatchHistory', 'data/UserPreferences', 'data/Recent', 'search/Query', 'search/Discovery', 'search/Lookup'];
 const { Recent, Discovery, Query, Hit, TYPES } = runInNewContext(stripTypeScriptTypes(files.map(read).join('\n')) +
   '\n({ Recent, Discovery, Query, Hit, TYPES })', env);
 assert.equal(new Query(1).hasFilters(), false);
@@ -150,3 +150,9 @@ await settle();
 assert.equal(searchPage.results.size, 0);
 assert.equal(searchPage.searches.size, 0);
 console.log('PASS search category filters, empty results, stale queries, pagination and submit reset');
+
+const coverUrl = runInNewContext(stripTypeScriptTypes(read('data/CoverUrl')) + '\ncoverUrl');
+assert.equal(coverUrl('//cdn/a'), 'https://cdn/a');
+assert.equal(coverUrl('http://cdn/a'), 'https://cdn/a');
+assert.equal(coverUrl('https://cdn/a'), 'https://cdn/a');
+assert.equal(coverUrl('http://cdn/a?url=http://nested'), 'https://cdn/a?url=http://nested');

@@ -19,7 +19,7 @@ const core = {
     else assert.deepEqual([w, h], [640, 360]);
   }
 };
-const { Playback } = runInNewContext(stripTypeScriptTypes(read('AnimeOutput') + '\n' + read('Playback')) +
+const { Playback } = runInNewContext(stripTypeScriptTypes(read('AnimeOutput') + '\n' + ['PlaybackRecovery', 'PlaybackOutput', 'Playback'].map(read).join('\n')) +
   '\n({Playback})', {
   core, canIUse: () => true, HUI_VIDEO_RATES: [], LinkMonitor: class { stop() {} },
   HuiVideoSession: class { engine = {}; close() {} }, media: { VideoScaleType: {} },

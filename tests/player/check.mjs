@@ -102,9 +102,11 @@ const connection = {
   }),
   hasDefaultNetSync: () => route > 0, getDefaultNetSync: () => ({ netId: route })
 };
+const playbackSource = [session, ...['player/LinkMonitor', 'player/PlaybackRecovery',
+  'player/PlaybackOutput', 'player/Playback'].map(read)].join('\n');
 const callbacks = [];
 const { Playback, LinkMonitor } = runInNewContext(stripTypeScriptTypes(
-  session + '\n' + read('player/LinkMonitor') + '\n' + read('player/Playback')) + '\n({Playback, LinkMonitor})', {
+  playbackSource) + '\n({Playback, LinkMonitor})', {
   connection, routeId: () => route, setTimeout: schedule, setInterval: schedule,
   clearTimeout: id => timers.delete(id), clearInterval: id => timers.delete(id),
   canIUse: () => true,
@@ -170,7 +172,7 @@ let adaptiveSource;
 let canUpgrade = false;
 let now = 10000;
 const { Playback: TestPlayer } = runInNewContext(stripTypeScriptTypes(
-  session + '\n' + read('player/LinkMonitor') + '\n' + read('player/Playback')) + '\n({Playback})', {
+  playbackSource) + '\n({Playback})', {
   connection, routeId: () => route, setTimeout: schedule, setInterval: schedule,
   clearTimeout: id => timers.delete(id), clearInterval: id => timers.delete(id),
   VideoUnavailable, readableTrack: async () => canUpgrade,
@@ -262,10 +264,11 @@ legacy.handlers.stateChange('prepared');
 await flush();
 assert.deepEqual(legacy.events, ['prepare', ['seek', 123000], 'play']);
 for (const field of ['preferred', 'retries', 'preview', 'quality']) {
-  const value = test[field];
-  test[field] = field === 'quality' ? 0 : 1;
+  const owner = field === 'retries' ? test.recovery : test;
+  const value = owner[field];
+  owner[field] = field === 'quality' ? 0 : 1;
   assert.equal(test.canSwitchEarly(), false);
-  test[field] = value;
+  owner[field] = value;
 }
 backupUrl = { ...mp4, preview: true };
 const protectedDash = await begin();
@@ -312,7 +315,7 @@ await flush();
 assert.equal(engines.length, engineCount);
 assert.equal(timers.size, 0);
 const reconnect = await beginMp4();
-test.retries = 1;
+test.recovery.retries = 1;
 reconnect.handlers.stateChange('initialized');
 await flush();
 assert.deepEqual(reconnect.events, ['prepare']);
@@ -429,7 +432,7 @@ console.log('PASS network handoff prefers working MP4, preserves progress and re
 
 const locked = await focusedEngine();
 locked.handlers.startRenderFrame();
-const checkPlayback = timers.get(test.watchdog).fn;
+const checkPlayback = timers.get(test.recovery.watchdog).fn;
 now += 23000; // Screen-off process freeze. The queued pause has not been delivered yet.
 checkPlayback();
 assert.equal(test.engine, locked);
@@ -447,6 +450,10 @@ assert.equal(test.engine, undefined);
 assert.match(test.reconnecting, /1\/3/);
 test.stop();
 assert.equal(timers.size, 0);
+const lastMove = test.recovery.moved;
+now += 1000;
+checkPlayback();
+assert.equal(test.recovery.moved, lastMove, 'a released watchdog must not change the next session');
 console.log('PASS lock-screen suspension does not consume stall timeout, real stalls still recover');
 
 const { StartupCache, StartupBudget } = runInNewContext(stripTypeScriptTypes(read('data/StartupCache')) +
@@ -528,7 +535,7 @@ for (const mode of ['unavailable', 'manual', 'upgrade']) {
   current.handlers.stateChange('playing');
   current.handlers.startRenderFrame();
   if (mode === 'manual') { test.selectQuality(32); }
-  const check = timers.get(test.watchdog).fn;
+  const check = timers.get(test.recovery.watchdog).fn;
   for (let i = 1; i <= 4; ++i) {
     now += 1000;
     current.handlers.timeUpdate(i * 1000);
@@ -549,7 +556,7 @@ for (const mode of ['unavailable', 'manual', 'upgrade']) {
 }
 console.log('PASS adaptive upgrade uses one player and retains the low track on verification failure');
 
-const Timing = runInNewContext(stripTypeScriptTypes(read('player/Playback').split('const routeTiming:')[0]) +
+const Timing = runInNewContext(stripTypeScriptTypes(read('player/PlaybackRecovery').split('const routeTiming:')[0]) +
   '\nRouteTiming', { Date: { now: () => now } });
 const timing = new Timing();
 assert.equal(timing.delay(22, 64, true), 350);
@@ -715,7 +722,7 @@ sourceFailure = undefined;
     isDefaultNetMeteredSync: () => metered
   };
   const mobile = runInNewContext(stripTypeScriptTypes([
-    read('data/StartupCache'), read('data/MediaPrefix'), read('personal/Recent'), read('player/Startup')
+    read('data/StartupCache'), read('data/MediaPrefix'), read('data/PreferenceStore'), read('data/WatchHistory'), read('data/UserPreferences'), read('data/Recent'), read('player/Startup')
   ].join('\n')) + '\n({Recent, StartupBudget, startup, mediaPrefix, prefixRoute})', {
     connection: net, Date: Clock, preferences: { getPreferencesSync: () => prefs },
     setTimeout: schedule, clearTimeout: id => timers.delete(id), AGENT: '', REFERER: '', QUALITIES: [],
@@ -840,7 +847,7 @@ sourceFailure = undefined;
     await flush();
     engine.handlers.stateChange('playing');
     engine.handlers.startRenderFrame();
-    const tick = timers.get(soak.watchdog).fn;
+    const tick = timers.get(soak.recovery.watchdog).fn;
     for (let j = 1; j <= seconds; j++) {
       now += 1000;
       engine.handlers.timeUpdate(j * 1000);
@@ -877,4 +884,28 @@ sourceFailure = undefined;
   assert.equal(bar.splitSeek(), true);
   bar.previewSeek(-1);
   assert.equal(bar.splitSeek(), false);
+}
+
+{
+  const { resumePoint, watchProgress, panPosition, panLevel } = runInNewContext(stripTypeScriptTypes(
+    read('player/WatchProgress') + '\n' + read('player/WatchGesture')) + '\n({resumePoint, watchProgress, panPosition, panLevel})');
+  const video = { bvid: 'demo', cid: 1, parts: [{ cid: 1 }, { cid: 2 }] };
+  const history = () => [{ id: 'demo', cid: 2, progress: 12 }];
+  const noHistory = () => assert.fail('unexpected history read');
+  assert.deepEqual({ ...resumePoint(video, true, 0, 0, history) }, { part: 1, position: 12000 });
+  assert.deepEqual({ ...resumePoint(video, false, 2, 5000, noHistory) }, { part: 1, position: 0 });
+  assert.equal(resumePoint(video, true, 9, 5000, noHistory).position, 0);
+  assert.equal(resumePoint(video, true, 1, 5000, noHistory).position, 5000);
+  assert.equal(resumePoint({ ...video, seasonId: 6 }, true, 0, 0, noHistory).position, 0);
+  assert.equal(watchProgress(false, 2000, 5000, false, false), undefined);
+  assert.equal(watchProgress(true, 999, 5000, false, true), undefined);
+  assert.equal(watchProgress(true, 3999, 5000, false, false), 3);
+  assert.equal(watchProgress(true, 4000, 5000, false, false), -1);
+  assert.equal(watchProgress(true, 4000, 0, false, true), -1);
+  assert.equal(watchProgress(true, 4000, 5000, true, true), 4);
+  assert.equal(panPosition(0, 360, 360, 600000), 120000);
+  assert.equal(panPosition(3000, -100, 200, 8000), 0);
+  assert.equal(panLevel(0.5, 300, 200), 0);
+  assert.equal(panLevel(0.5, -300, 200), 1);
+  console.log('PASS watch progress, preview and gesture limits');
 }

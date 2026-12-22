@@ -1,8 +1,8 @@
 import { SHORT_SCROLL } from '../ui/ScrollNavigation';
 import { HuiChoiceChip, HuiSheetHeader, HuiTheme, huiExtent } from 'harmony_ui';
 import { Part, timeLabel, VideoInfo } from '../data/Bili';
-import { EntryItem } from '../personal/Library';
-import { Recent } from '../personal/Recent';
+import { EntryItem } from '../data/LibraryEntry';
+import { Recent } from '../data/Recent';
 import { startup } from '../player/Startup';
 import { episodeColumns, episodePages, episodePageSize, episodeRows, episodeTarget } from './EpisodeLayout';
 

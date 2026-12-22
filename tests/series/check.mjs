@@ -12,7 +12,7 @@ const request = async (path, fields) => {
   return response;
 };
 const { ORDERS, isFollowList, posters, follow, toVideo, stream } = runInNewContext(
-  stripTypeScriptTypes([read('data/Bili'), read('series/Series'),
+  stripTypeScriptTypes([read('data/CoverUrl'), read('data/Bili'), read('series/Series'),
     '({ ORDERS, isFollowList, posters, follow, toVideo, stream })'].join('\n'), { mode: 'transform' }),
   { call: request, pgc: request, plain: String });
 assert.deepEqual([...ORDERS], ['播放最多', '最新更新', '评分最高']);

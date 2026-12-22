@@ -2,7 +2,7 @@ import { detail, Part, VideoInfo } from '../data/Bili';
 import { pgc } from '../data/Transport';
 import { Season, toVideo } from '../series/Series';
 import { RetryAction } from '../ui/Appearance';
-import { VideoTarget } from '../ui/NavigationPage';
+import { VideoTarget } from './VideoRoute';
 
 async function resolveVideo(target: VideoTarget): Promise<VideoInfo> {
   if (!target.seasonId) { return detail(target.bvid); }

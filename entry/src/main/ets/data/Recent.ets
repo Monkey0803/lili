@@ -1,22 +1,22 @@
-import { RankStore } from '../data/Feed';
-import { StartupBudget } from '../data/StartupCache';
-import { HuiMaterialCapability, HuiAppearance, HuiModeStore } from 'harmony_ui';
+import { PreferenceStore } from './PreferenceStore';
+import { UserPreferences } from './UserPreferences';
+import { WatchHistory } from './WatchHistory';
+import { RankStore } from './Feed';
+import { StartupBudget } from './StartupCache';
+import { HuiMaterialCapability } from 'harmony_ui';
 import { preferences } from '@kit.ArkData';
-import { EntryItem, merge } from './Library';
-import { Part, VideoInfo } from '../data/Bili';
+import { EntryItem } from './LibraryEntry';
+import { VideoInfo } from './Bili';
 
 const OPTIONS: string[] = ['codec', 'quality', 'rate', 'startPlay', 'resume', 'showDm', 'showSub', 'watchLog', 'searchLog', 'suggest', 'episodeList',
   'segments', 'segments.minimum', 'segments.modes'];
 
 export class Recent implements RankStore {
-  private static readonly storeName: string = 'lili_recent';
+  private readonly storage: PreferenceStore = new PreferenceStore();
+  private readonly history: WatchHistory = new WatchHistory(this.storage);
+  private readonly options: UserPreferences = new UserPreferences(this.storage);
 
-  static appearance(context: Context): HuiModeStore {
-    return HuiAppearance.preference((): preferences.Preferences =>
-      preferences.getPreferencesSync(context, { name: Recent.storeName }));
-  }
-
-  private store?: preferences.Preferences;
+  private get store(): preferences.Preferences | undefined { return this.storage.store; }
 
   async reserveMobilePrefix(): Promise<boolean> {
     if (!this.store) { return false; }
@@ -33,8 +33,8 @@ export class Recent implements RankStore {
   }
 
   init(context: Context): void {
-    try { this.store = preferences.getPreferencesSync(context, { name: Recent.storeName }); }
-    catch (_) { console.warn('Lili history unavailable'); }
+    try { this.storage.store = PreferenceStore.open(context); }
+    catch (_) { return; }
   }
 
   readRank(rid: number): string {
@@ -43,7 +43,7 @@ export class Recent implements RankStore {
   }
 
   saveRank(rid: number, data: string): void {
-    this.write('publicRank.' + rid, data);
+    this.storage.write('publicRank.' + rid, data);
   }
 
   autoHide(top: boolean): boolean {
@@ -118,112 +118,42 @@ export class Recent implements RankStore {
   }
 
   saveTerms(uid: string, terms: string[]): void {
-    this.write('terms.' + (uid || 'guest'), JSON.stringify(terms));
+    this.storage.write('terms.' + (uid || 'guest'), JSON.stringify(terms));
   }
 
-  read(uid: string): EntryItem[] {
-    try {
-      const rows = JSON.parse(this.store?.getSync(uid || 'guest', '[]') as string) as EntryItem[];
-      if (!Array.isArray(rows)) { return []; }
-      return rows.filter((v: EntryItem) => !!v && typeof v.id === 'string' &&
-        Number.isSafeInteger(v.cid) && v.cid >= 0 && Number.isFinite(v.progress));
-    } catch (_) { return []; }
-  }
+  read(uid: string): EntryItem[] { return this.history.read(uid); }
 
-  async removeHistory(uid: string, id: string = ''): Promise<void> {
-    try {
-      if (!this.store) { throw new Error('本机历史不可用'); }
-      const rows = id ? this.read(uid).filter((v: EntryItem) => v.id !== id) : [];
-      this.store.putSync(uid || 'guest', JSON.stringify(rows));
-      await this.store.flush();
-    } catch (error) {
-      console.error('Recent.removeHistory failed');
-      throw error as Error;
-    }
-  }
+  removeHistory(uid: string, id: string = ''): Promise<void> { return this.history.removeHistory(uid, id); }
 
-  episodes(uid: string, seasonId: number): EntryItem[] {
-    return this.read(uid).filter((v: EntryItem) => v.seasonId === seasonId);
-  }
+  episodes(uid: string, seasonId: number): EntryItem[] { return this.history.episodes(uid, seasonId); }
 
-  playbackMode(uid: string, series: boolean): number {
-    const fallback = series && this.setting(uid, 'auto', true) ? 1 : 0;
-    try { return this.store?.getSync((series ? 'seriesMode.' : 'mode.') + (uid || 'guest'), fallback) as number ?? fallback; }
-    catch (_) { return fallback; }
-  }
+  playbackMode(uid: string, series: boolean): number { return this.options.playbackMode(uid, series); }
 
-  saveMode(uid: string, series: boolean, mode: number): void {
-    this.write((series ? 'seriesMode.' : 'mode.') + (uid || 'guest'), mode);
-  }
+  saveMode(uid: string, series: boolean, mode: number): void { this.options.saveMode(uid, series, mode); }
 
-  segmentModes(uid: string, defaults: number[]): number[] {
-    try {
-      const data = this.store?.getSync('segments.modes.' + (uid || 'guest'), '');
-      if (typeof data === 'string' && data.length === defaults.length && /^[0-4]+$/.test(data)) {
-        return data.split('').map((value: string) => Number(value));
-      }
-    } catch (_) { return defaults; }
-    return defaults;
-  }
+  segmentModes(uid: string, defaults: number[]): number[] { return this.options.segmentModes(uid, defaults); }
 
-  saveSegmentModes(uid: string, modes: number[]): void {
-    this.write('segments.modes.' + (uid || 'guest'), modes.join(''));
-  }
+  saveSegmentModes(uid: string, modes: number[]): void { this.options.saveSegmentModes(uid, modes); }
 
-  option(uid: string, name: string, allowed: number[], fallback: number): number {
-    try {
-      const value = this.store?.getSync(name + '.' + (uid || 'guest'), fallback) as number;
-      return allowed.includes(value) ? value : fallback;
-    } catch (_) { return fallback; }
-  }
+  option(uid: string, name: string, allowed: number[], fallback: number): number { return this.options.option(uid, name, allowed, fallback); }
 
-  saveOption(uid: string, name: string, value: number): void {
-    this.write(name + '.' + (uid || 'guest'), value);
-  }
+  saveOption(uid: string, name: string, value: number): void { this.options.saveOption(uid, name, value); }
 
-  setting(uid: string, name: string, fallback: boolean): boolean {
-    try { return this.store?.getSync(name + '.' + (uid || 'guest'), fallback) as boolean ?? fallback; }
-    catch (_) { return fallback; }
-  }
+  setting(uid: string, name: string, fallback: boolean): boolean { return this.options.setting(uid, name, fallback); }
 
-  setSetting(uid: string, name: string, value: boolean): void {
-    this.write(name + '.' + (uid || 'guest'), value);
-  }
+  setSetting(uid: string, name: string, value: boolean): void { this.options.setSetting(uid, name, value); }
 
   save(uid: string, video: VideoInfo, cid: number, position: number): void {
-    if (!this.setting(uid, 'watchLog', true)) { return; }
-    const item = new EntryItem(video.bvid, video.title.slice(0, 120), video.pic, video.author, video.aid,
-      cid, position, Math.floor(Date.now() / 1000));
-    if (video.seasonId) {
-      const part = video.parts.find((v: Part) => v.cid === cid);
-      if (!part?.epId) { return; }
-      item.id = 'ep' + part.epId;
-      item.seasonId = video.seasonId;
-      item.epId = part.epId;
-      item.note = part.part.slice(0, 80);
-      item.aid = part.aid ?? 0;
-    }
-    const rows = merge([item], this.read(uid)).slice(0, 30);
-    this.write(uid || 'guest', JSON.stringify(rows));
+    if (this.setting(uid, 'watchLog', true)) { this.history.save(uid, video, cid, position); }
   }
 
-  captionStyle(uid: string): string {
-    try { return this.store?.getSync('captions.' + (uid || 'guest'), '') as string || ''; }
-    catch (_) { return ''; }
-  }
+  captionStyle(uid: string): string { return this.options.captionStyle(uid); }
 
-  saveCaptionStyle(uid: string, value: string): void {
-    this.write('captions.' + (uid || 'guest'), value);
-  }
+  saveCaptionStyle(uid: string, value: string): void { this.options.saveCaptionStyle(uid, value); }
 
-  danmaku(uid: string): string {
-    try { return this.store?.getSync('dm.' + (uid || 'guest'), '') as string || ''; }
-    catch (_) { return ''; }
-  }
+  danmaku(uid: string): string { return this.options.danmaku(uid); }
 
-  saveDanmaku(uid: string, value: string): void {
-    this.write('dm.' + (uid || 'guest'), value);
-  }
+  saveDanmaku(uid: string, value: string): void { this.options.saveDanmaku(uid, value); }
 
   markers(uid: string): Map<number, number> {
     const result = new Map<number, number>();
@@ -240,14 +170,7 @@ export class Recent implements RankStore {
   saveMarkers(uid: string, values: Map<number, number>): void {
     const rows: string[] = [];
     values.forEach((ep: number, id: number) => rows.push(id + ':' + ep));
-    this.write('updates.' + uid, rows);
-  }
-
-  private write(key: string, data: string | string[] | boolean | number): void {
-    try {
-      this.store?.putSync(key, data);
-      this.store?.flush().catch(() => console.warn('Lili history flush failed'));
-    } catch (_) { console.warn('Lili history save failed'); }
+    this.storage.write('updates.' + uid, rows);
   }
 
   clear(uid: string): void {

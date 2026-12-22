@@ -4,10 +4,10 @@ import { SHORT_SCROLL } from '../ui/ScrollNavigation';
 import { HuiAppearance, HuiMaterialCapability } from 'harmony_ui';
 import { HuiTheme, huiMenuOptions, HuiMenu, HuiSettingRow, HuiSheet, HuiSheetHeader, huiConfirmDialog, HuiSection, HuiCard } from 'harmony_ui';
 import { choiceMenu, MenuLabel, PREFERENCE_VALUE_MAX } from '../ui/Menu';
-import { SwitchControl, appearance } from '../ui/Appearance';
+import { SwitchControl, appearance, appearanceStore } from '../ui/Appearance';
 import { Toast } from 'toast_kit';
 import { bundleManager } from '@kit.AbilityKit';
-import { Recent } from './Recent';
+import { Recent } from '../data/Recent';
 import { CODECS, QUALITIES, qualityLabel } from '../data/Bili';
 import { RATES } from '../player/Playback';
 import { MODES } from '../player/PlayPlan';
@@ -103,7 +103,7 @@ export struct SettingsPage {
     if (!host || this.savingMode || mode === this.colorMode) { return; }
     this.savingMode = true;
     try {
-      await HuiAppearance.select(host, Recent.appearance(host), mode);
+      await HuiAppearance.select(host, appearanceStore(host), mode);
       this.colorMode = mode;
     } catch (_) {
       try {
@@ -116,7 +116,7 @@ export struct SettingsPage {
 
   aboutToAppear(): void {
     const host = this.getUIContext().getHostContext();
-    if (host) { this.colorMode = HuiAppearance.read(Recent.appearance(host)); }
+    if (host) { this.colorMode = HuiAppearance.read(appearanceStore(host)); }
     this.codec = this.recent.option(this.uid, 'codec', [0, 1, 2, 3], 0);
     this.quality = this.recent.option(this.uid, 'quality', QUALITIES, 0);
     this.rate = this.recent.option(this.uid, 'rate', RATES, 1);

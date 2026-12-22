@@ -1,43 +1,31 @@
+import { LibraryList, LibraryListModel } from './LibraryListModel';
+import { LibraryEditor } from './LibraryEditor';
+import { EntryItem, merge } from '../data/LibraryEntry';
 import { READING_WIDTH } from '../ui/Responsive';
 import { startup } from '../player/Startup';
-import { AppButtonVariant, huiExtent, huiReportScroll } from 'harmony_ui';
+import { huiReportScroll } from 'harmony_ui';
 import { HuiScrollBinding } from 'harmony_ui';
 import { PagedList } from '../ui/PagedList';
 import { ListPositions } from '../ui/ListPositions';
-import { Pagination } from '../ui/Pagination';
 import { EDITOR_SHEET_HEIGHT, SHORT_SCROLL } from '../ui/ScrollNavigation';
 import { LibraryControls, compactLibrary } from './LibraryControls';
 import { MoreMenuIcon } from '../ui/Menu';
-import { NavigationPage } from '../ui/NavigationPage';
-import { huiMenuOptions, HuiMenu, MenuSpec, MenuItemSpec, HuiTheme, HuiButton, huiConfirmDialog, HuiTextInput, HuiSheet, HuiSheetHeader,
-  HuiEmptyState, HuiCard, HuiSettingRow } from 'harmony_ui';
-import { IconAction, RetryAction, SwitchControl } from '../ui/Appearance';
+import { ScrollPage } from '../ui/ScrollPage';
+import { huiMenuOptions, HuiMenu, MenuSpec, MenuItemSpec, HuiTheme, HuiButton, huiConfirmDialog, HuiSheet, HuiEmptyState, HuiCard, HuiSettingRow } from 'harmony_ui';
+import { IconAction, RetryAction } from '../ui/Appearance';
 import { Toast } from 'toast_kit';
-import { Group, listGroups, memberships, assign, nameGroup, nameFolder, deleteContainer, moveVideo, removeVideo, clearList } from './Management';
+import { Group, memberships, assign, nameGroup, nameFolder, deleteContainer, moveVideo, removeVideo, clearList } from './Management';
 import { folders, Folder, followingRevision } from '../social/Api';
 import { SETTINGS } from './SettingsPage';
 import { Accounts } from '../account/Accounts';
 import { Identity } from '../account/Passport';
-import { Recent } from './Recent';
-import { HISTORY, LATER, FAVORITES, FOLLOWING, PROFILE, EntryItem, library, merge, caption } from './Library';
-
-@Observed
-class LibraryList {
-  readonly pagination: Pagination = new Pagination();
-  rows: EntryItem[] = [];
-  next: string = '';
-  error: string = '';
-  retryMore: boolean = false;
-  busy: boolean = false;
-}
+import { Recent } from '../data/Recent';
+import { HISTORY, LATER, FAVORITES, FOLLOWING, PROFILE, caption } from './Library';
 
 @Component
 export struct PersonalPage {
   @State listing: LibraryList = new LibraryList();
   private positions: ListPositions = new ListPositions();
-  private groups: Map<number, LibraryList> = new Map<number, LibraryList>();
-  private revision: number = 0;
-  private readingGroups: boolean = false;
   @Prop @Watch('clearanceChanged') clearance: number = 0;
   private keepBottom: boolean = false;
   scroll: (delta: number, offset: number) => void = () => {};
@@ -49,7 +37,7 @@ export struct PersonalPage {
   @Prop @Watch('returned') watching: boolean = false;
   recent: Recent = new Recent();
   settings: () => void = () => {};
-  page: NavigationPage = new NavigationPage();
+  page: ScrollPage = new ScrollPage();
   messages: () => void = () => {};
   manage: () => void = () => {};
   play: (v: EntryItem) => void = () => {};
@@ -65,12 +53,12 @@ export struct PersonalPage {
   @State target?: EntryItem = undefined;
   @State destinations: Folder[] = [];
   @State selected: number[] = [];
-  private stamp: number = 0;
+  private readonly model: LibraryListModel = new LibraryListModel();
 
   aboutToAppear(): void {
     this.page.refresh = () => this.load();
     this.controls.shown = () => {
-      if (this.section === FOLLOWING && this.revision !== followingRevision()) { this.load(); }
+      if (this.section === FOLLOWING && this.model.revision !== followingRevision()) { this.load(); }
     };
     this.controls.pick = (id: number) => this.pickGroup(id);
     this.controls.prepare = (kind: string) => this.prepare(kind);
@@ -95,17 +83,17 @@ export struct PersonalPage {
     return this.accounts.profiles.find((v: Identity) => v.uid === this.accounts.current);
   }
   aboutToDisappear(): void {
-    this.stamp++;
+    this.model.stamp++;
     this.positions.cancel();
-    this.groups.clear();
+    this.model.groups.clear();
     this.controls.detach();
     this.page.refresh = () => {};
   }
   returned(): void {
     if (!this.watching && this.section === HISTORY) {
-      const stamp = this.stamp;
+      const stamp = this.model.stamp;
       setTimeout(() => {
-        if (!this.watching && this.stamp === stamp) {
+        if (!this.watching && this.model.stamp === stamp) {
           this.listing.rows = merge(this.listing.rows, this.recent.read(this.accounts.current));
         }
       }, 0);
@@ -119,75 +107,24 @@ export struct PersonalPage {
   }
 
   async load(more: boolean = false, switching: boolean = false): Promise<void> {
-    if (more && (this.controls.busy || this.controls.removing || !this.listing.next)) { return; }
-    const directory = this.section === FOLLOWING && !more && !switching;
-    if (directory) {
-      this.readingGroups = true;
-      this.revision = followingRevision();
-      this.groups.clear();
-      this.positions.reset(this.listing.pagination);
-    }
-    if (!switching && !more) { this.stamp++; }
-    const id = this.stamp;
-    const list = this.listing;
-    list.busy = true;
-    const uid = this.accounts.current;
-    list.retryMore = more;
-    list.error = '';
-    this.controls.busy = true;
-    if (!more && this.section === HISTORY && !list.rows.length) { list.rows = this.recent.read(uid); }
-    try {
-      let groups = this.controls.groups;
-      let group = this.controls.group;
-      if (directory) {
-        const available = await listGroups().catch((e: Error): Group[] => {
-          if (this.controls.groups.length) { throw e; }
-          if (this.valid(id, uid)) { list.error = '分组未加载'; }
-          return [];
-        });
-        if (!this.valid(id, uid)) { return; }
-        groups = [{ tagid: -20, name: '全部关注', count: 0 }, ...available];
-        if (!groups.some((g: Group) => g.tagid === group)) { group = -20; }
-        this.readingGroups = false;
-        this.controls.groups = groups;
-        if (this.controls.group !== group) {
-          list.rows = [];
-          list.next = '';
-          this.controls.group = group;
-        }
+    await this.model.load({
+      controls: this.controls, section: this.section, folder: this.folder, recent: this.recent,
+      currentUid: () => this.accounts.current, currentList: () => this.listing,
+      reset: () => this.positions.reset(this.listing.pagination),
+      scrollTop: (): void => { this.page.scroller.scrollEdge(Edge.Top); },
+      failed: () => {
+        if (this.refreshing) { Toast.showIn(this.getUIContext(), '刷新失败，已保留原列表'); }
       }
-      const page = await library(uid, this.section, this.folder, more ? list.next : '', group);
-      if (!this.valid(id, uid)) { return; }
-      if (!more) {
-        list.pagination.reset();
-        if (directory && list === this.listing) { this.page.scroller.scrollEdge(Edge.Top); }
-      }
-      const base = this.section === HISTORY && !more ? this.recent.read(uid) : list.rows;
-      list.rows = merge(more || this.section === HISTORY ? base : [], page.rows);
-      list.next = page.next;
-      console.info('Lili personal ' + this.section + ' folder=' + !!this.folder + ' count=' + list.rows.length);
-    } catch (e) {
-      if (this.valid(id, uid)) {
-        list.error = (e as Error).message || '加载失败';
-        if (this.refreshing && list.rows.length) {
-          Toast.showIn(this.getUIContext(), '刷新失败，已保留原列表');
-        }
-      }
-    } finally {
-      if (id === this.stamp) {
-        if (directory) { this.readingGroups = false; }
-        list.busy = false;
-        if (list === this.listing) { this.controls.busy = false; }
-      }
-    }
+    }, more, switching);
   }
+
   private valid(id: number, uid: string): boolean {
-    return this.stamp === id && this.accounts.current === uid;
+    return this.model.valid(id, uid, this.accounts.current);
   }
 
   private async apply(task: () => Promise<void>, refresh: boolean = true): Promise<void> {
     if (this.controls.busy || this.controls.removing) { return; }
-    const id = this.stamp;
+    const id = this.model.stamp;
     const uid = this.accounts.current;
     this.controls.removing = '处理中';
     try {
@@ -204,7 +141,7 @@ export struct PersonalPage {
   }
 
   private confirm(title: string, message: string, run: () => Promise<void>, reload: boolean = true): void {
-    const id = this.stamp;
+    const id = this.model.stamp;
     const uid = this.accounts.current;
     huiConfirmDialog(this.getUIContext(), this.ui, title,
       message,
@@ -219,7 +156,7 @@ export struct PersonalPage {
     const scope = section === HISTORY ? (uid && item.cloudKey ? '本机及云端历史' : '本机历史') :
       section === LATER ? LATER : '此收藏夹';
     this.confirm('从' + scope + '移除？', item.title, async () => {
-      const id = this.stamp;
+      const id = this.model.stamp;
       await removeVideo(section, item, this.folder, uid);
       if (section === HISTORY) { await this.recent.removeHistory(uid, item.id); }
       if (this.valid(id, uid)) { this.listing.rows = this.listing.rows.filter((v: EntryItem) => v.id !== item.id); }
@@ -242,7 +179,7 @@ export struct PersonalPage {
 
   private async prepare(kind: string, item?: EntryItem): Promise<void> {
     if (this.controls.busy || this.controls.removing) { return; }
-    const id = this.stamp;
+    const id = this.model.stamp;
     const uid = this.accounts.current;
     this.target = item;
     this.kind = kind;
@@ -267,7 +204,7 @@ export struct PersonalPage {
   }
 
   private save(): void {
-    const id = this.stamp;
+    const id = this.model.stamp;
     const uid = this.accounts.current;
     if (this.kind === '设置分组' && this.target) {
       const mid = this.target.id;
@@ -282,11 +219,11 @@ export struct PersonalPage {
   private deleteCurrent(): void {
     const folder = this.section === FAVORITES;
     const key = folder ? Number(this.target?.id) : this.controls.group;
-    const id = this.stamp;
+    const id = this.model.stamp;
     this.confirm(folder ? '删除收藏夹？' : '删除分组？', folder ?
       '将删除「' + this.target?.title + '」及其中所有收藏，无法撤销。' : '分组将被删除，保留关注关系。', async () => {
       await deleteContainer(folder, key);
-      if (!folder && id === this.stamp) {
+      if (!folder && id === this.model.stamp) {
         this.controls.groups = this.controls.groups.filter((group: Group) => group.tagid !== key);
         this.controls.group = -20;
         this.listing = new LibraryList();
@@ -298,71 +235,12 @@ export struct PersonalPage {
     return this.kind !== '移动到' && this.kind !== '设置分组';
   }
 
-  private choiceHeight(count: number): number {
-    return Math.min(count * huiExtent(this.getUIContext(), $r('app.float.hui_tap_target_size')), 260);
-  }
-
   @Builder
   editor() {
-    Column({ space: $r('app.float.hui_space_m') }) {
-      HuiSheetHeader({ theme: this.ui, title: this.kind, locked: !!this.controls.removing,
-        close: () => { this.editing = false; } })
-      if (this.kind === '移动到') {
-        if (!this.destinations.length) { Text('请先创建其他收藏夹').fontColor($r('app.color.secondary')) }
-        List() {
-          ForEach(this.destinations, (f: Folder) => {
-            ListItem() {
-              Text(f.title).fontSize($r('app.float.hui_font_size_body'))
-                .constraintSize({ minHeight: $r('app.float.hui_tap_target_size') }).width('100%').fontColor($r('app.color.ink')).onClick(() => {
-                const item = this.target;
-                if (item) { this.apply(() => moveVideo(item, this.folder, f.id)); }
-              })
-            }
-          })
-        }.scrollBar(BarState.Off).height(this.choiceHeight(this.destinations.length)).width('100%')
-          .edgeEffect(EdgeEffect.Spring, SHORT_SCROLL)
-      } else {
-        if (this.kind === '设置分组') {
-          Text((this.target?.title ?? '') + ' · 可多选，取消全部将移到默认分组').fontSize($r('app.float.hui_font_size_caption')).fontColor($r('app.color.secondary'))
-          List() {
-            ForEach(this.controls.groups, (g: Group) => {
-              if (g.tagid > 0) {
-                ListItem() {
-                  Row({ space: $r('app.float.hui_space_dense') }) {
-                    Text(g.name).fontSize($r('app.float.hui_font_size_body')).layoutWeight(1).fontColor($r('app.color.ink'))
-                    if (this.selected.includes(g.tagid)) {
-                      SymbolGlyph($r('sys.symbol.checkmark')).fontSize($r('app.float.hui_icon_size_small')).fontColor([this.ui.accent])
-                    }
-                  }.constraintSize({ minHeight: $r('app.float.hui_tap_target_size') }).width('100%').accessibilitySelected(this.selected.includes(g.tagid))
-                    .onClick(() => {
-                      this.selected = this.selected.includes(g.tagid) ?
-                        this.selected.filter((n: number) => n !== g.tagid) : this.selected.concat([g.tagid]);
-                    })
-                }
-              }
-            }, (g: Group) => g.tagid + ':' + this.selected.includes(g.tagid))
-          }.scrollBar(BarState.Off).height(this.choiceHeight(this.controls.groups.filter((g: Group) => g.tagid > 0).length)).width('100%')
-            .edgeEffect(EdgeEffect.Spring, SHORT_SCROLL)
-        } else {
-          HuiTextInput({ theme: this.ui, text: this.name, placeholder: '输入名称', limit: this.section === FAVORITES ? 20 : 16,
-            onChange: (value: string) => { this.name = value; } })
-          if (this.kind === '新建收藏夹') {
-            Row() {
-              Text('私密收藏夹').fontSize($r('app.float.hui_font_size_compact'))
-              Blank()
-              SwitchControl({ label: '私密收藏夹', checked: this.hiddenFolder,
-                change: (value: boolean) => { this.hiddenFolder = value; } })
-            }.width('100%')
-          }
-        }
-        HuiButton({ theme: this.ui, label: '保存',
-          block: true, disabled: !this.name.trim() && this.kind !== '设置分组', onTap: () => this.save() })
-        if (this.kind === '编辑收藏夹' || this.kind === '编辑分组') {
-          HuiButton({ theme: this.ui, label: this.section === FAVORITES ? '删除收藏夹' : '删除分组',
-            variant: AppButtonVariant.DANGER_SOFT, block: true, onTap: () => this.deleteCurrent() })
-        }
-      }
-    }.enabled(!this.controls.removing).padding($r('app.float.hui_space_xl')).width('100%')
+    LibraryEditor({ controls: this.controls, section: this.section, kind: this.kind, target: this.target,
+      destinations: this.destinations, name: $name, selected: $selected, hiddenFolder: $hiddenFolder,
+      close: () => { this.editing = false; }, save: () => this.save(), deleteCurrent: () => this.deleteCurrent(),
+      move: (item: EntryItem, folder: number) => this.apply(() => moveVideo(item, this.folder, folder)) })
   }
 
   @Builder
@@ -371,11 +249,11 @@ export struct PersonalPage {
   }
 
   private pickGroup(id: number): void {
-    if (this.readingGroups || this.refreshing || this.controls.removing || this.editing || this.controls.group === id) { return; }
+    if (this.model.readingGroups || this.refreshing || this.controls.removing || this.editing || this.controls.group === id) { return; }
     this.positions.save(this.page.scroller, this.listing.pagination);
-    this.groups.set(this.controls.group, this.listing);
+    this.model.groups.set(this.controls.group, this.listing);
     this.controls.group = id;
-    const cached = this.groups.get(id);
+    const cached = this.model.groups.get(id);
     this.listing = cached ?? new LibraryList();
     this.controls.busy = this.listing.busy;
     this.positions.restore(this.getUIContext(), this.page.scroller, this.listing.pagination, this.topInset);

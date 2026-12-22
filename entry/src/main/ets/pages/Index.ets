@@ -1,30 +1,29 @@
+import { ChannelPicker } from '../home/ChannelPicker';
+import { FeedCatalog } from '../home/FeedCatalog';
+import { NavigationHeader, RefreshHeader } from './NavigationHeader';
 import { startup } from '../player/Startup';
-import { tileCount } from '../ui/Responsive';
 import { RestoreFrame, ListPositions } from '../ui/ListPositions';
-import { huiExtent, huiMediaColumns, huiReportScroll, huiIsUserScroll } from 'harmony_ui';
+import { huiExtent, huiReportScroll } from 'harmony_ui';
 import { KeyboardAvoidMode, LengthMetrics } from '@kit.ArkUI';
 import { SafeArea, emptyEdges } from '../ui/SafeArea';
 import { HdsNavigation, HdsNavDestination as NavDestination, HdsNavigationTitleMode, HdsNavDestinationTitleMode, HdsNavigationTitleBarOptions, HdsTabs, HdsTabsController, HdsAnimationMode } from '@kit.UIDesignKit';
 import { HuiFloatingTabs, HuiScrollNavigation as ScrollNavigation, huiHiddenBars as hiddenBars } from 'harmony_ui';
 import { navigationConfig, titleOptions, TITLE_HEIGHT } from '../ui/NavigationStyle';
-import { VideoTile } from '../ui/VideoTile';
-import { NavigationPage, VideoTarget } from '../ui/NavigationPage';
+import { NavigationPage } from './NavigationPage';
+import { VideoTarget } from '../player/VideoRoute';
 import { SmsLogin } from '../account/SmsLogin';
-import { SHORT_SCROLL } from '../ui/ScrollNavigation';
-import { huiMenuOptions, HuiMenu, HuiSheet, HuiSheetHeader, HuiEdges, huiClearance, HuiButton, HuiTheme, HuiSearch,
-  HuiMaterialCapability, HuiMaterial, HuiSurface, HuiChoiceChip, HuiEmptyState } from 'harmony_ui';
-import { IconAction, RetryAction, appearance } from '../ui/Appearance';
+import { HuiSheet, HuiEdges, huiClearance, HuiButton, HuiTheme, HuiMaterialCapability, HuiMaterial, HuiSurface, HuiEmptyState } from 'harmony_ui';
+import { IconAction, appearance } from '../ui/Appearance';
 import { Toast } from 'toast_kit';
 import { Updates } from '../series/Updates';
-import { choiceMenu } from '../ui/Menu';
-import { CATEGORIES, ORDERS, isFollowList } from '../series/Series';
 import { PlayerLoading } from '../player/PlayerLoading';
 import { SeriesPage } from '../series/SeriesPage';
 import { common } from '@kit.AbilityKit';
 import { Discovery } from '../search/Discovery';
 import { Hit } from '../search/Lookup';
 import { Query } from '../search/Query';
-import { SearchFilters, SearchPanel } from '../search/SearchPanel';
+import { SearchHeader } from '../search/SearchResults';
+import { SearchPanel } from '../search/SearchPanel';
 import { Inbox } from '../messages/Inbox';
 import { Message } from '../messages/Service';
 import { InboxActions, MessagePage } from '../messages/MessagePage';
@@ -35,13 +34,12 @@ import { SettingsPage } from '../personal/SettingsPage';
 import { LibraryHeader } from '../personal/LibraryHeader';
 import { compactLibrary } from '../personal/LibraryControls';
 import { PersonalPage } from '../personal/PersonalPage';
-import { Recent } from '../personal/Recent';
-import { EntryItem } from '../personal/Library';
+import { Recent } from '../data/Recent';
+import { EntryItem } from '../data/LibraryEntry';
 import { AccountPage } from '../account/AccountPage';
 import { Accounts } from '../account/Accounts';
-import { Identity } from '../account/Passport';
-import { CHANNELS, Channel, Feed, Load } from '../data/Feed';
-import { FeedTab, count, RANK_RESTRICTED, VideoInfo } from '../data/Bili';
+import { Channel, Feed, Load } from '../data/Feed';
+import { FeedTab, VideoInfo } from '../data/Bili';
 import { WatchPage } from '../player/WatchPage';
 
 const MIN_TAB_HEIGHT: number = 48;
@@ -59,7 +57,6 @@ interface HomePosition {
   pendingWidth?: number;
   appliedWidth?: number;
 }
-interface CategoryOptions { label: string; selected: boolean; dropdown: boolean; weight: number; pick: () => void }
 interface FeedOptions { model: Feed }
 
 
@@ -88,7 +85,6 @@ struct Index {
   @State seriesKind: number = 0;
   @State seriesOrder: number = 0;
   @State seriesOrderVisible: boolean = false;
-  private seriesTabs: Scroller = new Scroller();
   private seriesRoot: NavigationPage = new NavigationPage('番剧');
   private dynamicRoot: NavigationPage = new NavigationPage('关注动态');
   private personalRoot: NavigationPage = new NavigationPage('我的');
@@ -104,12 +100,8 @@ struct Index {
   @State feed: Feed = new Feed();
   @State discovery: Discovery = new Discovery();
   @State draft: string = '';
-  @State channelColumns: number = 4;
-  @State searchColumns: number = 2;
-  @State columns: number = 2;
   @State channelsVisible: boolean = false;
   @State atEnd: boolean = false;
-  private tabs: string[] = ['推荐', '热门', '排行榜', '频道'];
 
   private restoring: boolean = false;
   private authTimer: number = -1;
@@ -120,8 +112,6 @@ struct Index {
   @State active: boolean = true;
   @State pendingPlayerId: number = -1;
   private scroller: Scroller = new Scroller();
-  private manualHome: boolean = false;
-  private manualSearch: boolean = false;
   private homeWidth: number = 0;
   private homeFirst: number = 0;
   private homePosition?: HomePosition;
@@ -261,9 +251,6 @@ struct Index {
     if (this.accounts.scanning || this.accounts.sms) { this.accounts.cancel(); }
     else { this.popPage(); }
   }
-  private avatar(): string {
-    return this.accounts.profiles.find((p: Identity) => p.uid === this.accounts.current)?.avatar ?? '';
-  }
   private timeline(uid: string = '', name: string = '', item?: Post): void {
     this.leavePlayer();
     const last = this.route() === 'wall' ? this.currentPage().timeline : undefined;
@@ -393,31 +380,17 @@ struct Index {
     }
   }
 
-  @Builder
-  hitCard(hit: Hit) {
-    Row({ space: $r('app.float.hui_space_m') }) {
-      Image(hit.image).width(hit.link || hit.season ? 104 : 68).height($r('app.float.hui_size_68')).borderRadius(hit.link || hit.season ? 9 : 34)
-        .objectFit(ImageFit.Cover).backgroundColor($r('app.color.subtle'))
-      Column({ space: $r('app.float.hui_space_s') }) {
-        Text(hit.title).fontSize($r('app.float.hui_font_size_body')).fontWeight(FontWeight.Medium).fontColor($r('app.color.ink'))
-          .maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
-        Text(hit.subtitle).fontSize($r('app.float.hui_font_size_caption')).fontColor($r('app.color.secondary')).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
-      }.alignItems(HorizontalAlign.Start).layoutWeight(1)
-      SymbolGlyph(hit.link ? $r('sys.symbol.link') : $r('sys.symbol.chevron_right')).fontSize($r('app.float.hui_icon_16')).fontColor([this.ui.accent])
-    }.width('100%').padding({ top: $r('app.float.hui_space_xs'), bottom: $r('app.float.hui_space_xs') }).onClick(() => this.openHit(hit))
-  }
-
   private refresh(): void {
     this.atEnd = false;
     this.scroller.scrollEdge(Edge.Top);
     this.feed.load(Load.Refresh);
   }
 
-  private next(model: Feed): void {
+  private next(model: Feed, gridColumns: number): void {
     const home = model === this.feed;
     if (!home && (model !== this.results || this.searchPositions.restoring)) { return; }
     if (home ? this.tab !== 0 || this.paths.size() > 0 : this.discovery.visible || this.route() !== 'search') { return; }
-    const columns = model.filters.kind ? 1 : (home ? this.columns : this.searchColumns);
+    const columns = model.filters.kind ? 1 : gridColumns;
     const header = !home || (model.section === FeedTab.Ranking || model.section === FeedTab.Channel || model.fallback);
     if (!this.restoring && this.playerId < 0 && !model.error && model.size && model.more && !model.busy &&
       model.pagination.take(model.size + (header ? 1 : 0), columns * 2 - 1)) {
@@ -496,21 +469,6 @@ struct Index {
     }
   }
 
-  @Builder
-  card(v: VideoInfo, index: number, ranking: boolean, recommend: boolean) {
-    Column({ space: $r('app.float.hui_space_s') }) {
-      VideoTile({ cover: v.pic + '@640w_360h_1c.webp', title: v.title, duration: v.duration,
-        rank: ranking ? index + 1 : 0, highlight: this.ui.fill })
-      Row({ space: $r('app.float.hui_space_xs') }) {
-        Text(v.author).fontSize($r('app.float.hui_font_size_metadata')).fontColor($r('app.color.secondary')).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).layoutWeight(1)
-        SymbolGlyph($r('sys.symbol.play_fill')).fontSize($r('app.float.hui_icon_10')).fontColor([$r('app.color.secondary')])
-        Text(count(v.views)).fontSize($r('app.float.hui_font_size_metadata')).fontColor($r('app.color.secondary'))
-      }.width('100%')
-    }.alignItems(HorizontalAlign.Start)
-      .onVisibleAreaChange([0.65], (show: boolean) => startup.show(v.bvid, show, 0, 0, recommend))
-      .onClick(() => this.play({ bvid: v.bvid, title: v.title, pic: v.pic }, undefined, -1, index))
-  }
-
   private chooseChannel(index: number): void {
     this.channelsVisible = false;
     if (this.feed.section === FeedTab.Channel && this.feed.channel === index) {
@@ -518,106 +476,6 @@ struct Index {
     } else {
       this.switchTo(FeedTab.Channel, index);
     }
-  }
-
-  @Builder
-  channelPicker() {
-    Column() {
-      HuiSheetHeader({ theme: this.ui, title: '全部频道', close: () => { this.channelsVisible = false; } })
-      Scroll() {
-        GridRow({ columns: this.channelColumns, gutter: 8 }) {
-          ForEach(CHANNELS, (item: Channel, index: number) => {
-            GridCol() {
-              HuiChoiceChip({ theme: this.ui, label: item.name, block: true,
-                selected: this.feed.section === FeedTab.Channel && this.feed.channel === index,
-                onPick: () => this.chooseChannel(index) })
-            }
-          }, (item: Channel) => String(item.id))
-        }.padding({ top: $r('app.float.hui_space_compact'), bottom: $r('app.float.hui_space_l') })
-          .onSizeChange((_old: SizeOptions, size: SizeOptions) => {
-            const ui = this.getUIContext();
-            this.channelColumns = Math.min(4, tileCount(Number(size.width), ui.px2vp(ui.fp2px(48)) + 16, 8));
-          })
-      }.scrollBar(BarState.Off).layoutWeight(1).align(Alignment.Top)
-        .edgeEffect(EdgeEffect.Spring, SHORT_SCROLL)
-    }.width('100%').height('100%').padding({ left: $r('app.float.hui_space_l'), right: $r('app.float.hui_space_l') })
-  }
-
-  @Builder
-  categoryItem($$: CategoryOptions) {
-    Column({ space: $r('app.float.hui_space_xs') }) {
-      Row() {
-        Text($$.label)
-          .maxLines(1).maxFontSize($$.selected ? $r('app.float.hui_font_size_title') : $r('app.float.hui_font_size_body')).minFontSize($r('app.float.category_min_font'))
-          .flexShrink(1)
-          .fontWeight($$.selected ? FontWeight.Bold : FontWeight.Medium)
-          .fontColor($$.selected ? $r('app.color.ink') : $r('app.color.secondary'))
-        if ($$.dropdown) {
-          SymbolGlyph($r('sys.symbol.chevron_down')).fontSize($r('app.float.hui_icon_12')).fontColor([$r('app.color.secondary')])
-        }
-      }.height($r('app.float.hui_size_26')).padding({ left: 2, right: 2 })
-      Row().width($r('app.float.hui_size_20')).height($r('app.float.hui_indicator_height')).borderRadius($r('app.float.hui_radius_indicator')).backgroundColor($$.selected ? this.ui.accent : Color.Transparent)
-    }.height($r('app.float.hui_tap_target_size')).justifyContent(FlexAlign.Center).layoutWeight($$.weight)
-      .accessibilityGroup(true).accessibilityRole(AccessibilityRoleType.BUTTON).accessibilitySelected($$.selected)
-      .onClick(() => $$.pick())
-  }
-
-  @Builder
-  categories() {
-    Row() {
-      ForEach(this.tabs, (name: string, index: number) => {
-        this.categoryItem({
-          label: index === FeedTab.Channel && this.feed.section === index ? CHANNELS[this.feed.channel].name : name,
-          selected: this.feed.section === index, dropdown: index === FeedTab.Channel,
-          weight: index < FeedTab.Ranking ? 1 : 1.35,
-          pick: () => {
-            if (index === FeedTab.Channel) { this.channelsVisible = true; }
-            else if (this.feed.section === index) { this.refresh(); }
-            else { this.switchTo(index); }
-          }
-        })
-      })
-    }.layoutWeight(1)
-  }
-
-  @Builder
-  seriesOrderMenu() {
-    HuiMenu(choiceMenu(ORDERS, this.seriesOrder, (index: number) => {
-      this.seriesOrder = index;
-    }, $r('sys.symbol.checkmark')).inWindow(this.getUIContext()), this.ui)
-  }
-
-  @Builder
-  seriesCategories() {
-    List({ scroller: this.seriesTabs, initialIndex: this.seriesKind, space: huiExtent(this.getUIContext(), $r('app.float.hui_space_l')) }) {
-      ForEach(CATEGORIES, (name: string, index: number) => {
-        ListItem() {
-          this.categoryItem({
-            label: name, selected: this.seriesKind === index, dropdown: false, weight: 0,
-            pick: () => {
-              if (this.seriesKind === index) { this.seriesRoot.refresh(); }
-              else { this.seriesKind = index; }
-              this.seriesTabs.scrollToIndex(index, true, ScrollAlign.CENTER);
-            }
-          })
-        }
-      })
-    }.listDirection(Axis.Horizontal).scrollBar(BarState.Off).fadingEdge(true, { fadingEdgeLength: LengthMetrics.vp(16) })
-      .edgeEffect(EdgeEffect.Spring, SHORT_SCROLL)
-      .height($r('app.float.hui_tap_target_size')).layoutWeight(1)
-  }
-
-  @Builder
-  feedNotice() {
-    Row() {
-      Text((this.feed.cachedRank ? '缓存 · ' : '') + (this.feed.fallback ? '推荐暂不可用，正在展示热门视频' :
-        (this.feed.section === FeedTab.Ranking ? '全站榜' : CHANNELS[this.feed.channel].name + '分区榜')))
-        .fontSize($r('app.float.hui_font_size_caption')).fontColor($r('app.color.secondary'))
-      Blank()
-      if (this.feed.size > 0) {
-        Text('共 ' + this.feed.size + ' 条').fontColor($r('app.color.secondary')).fontSize($r('app.float.hui_font_size_label'))
-      }
-    }.width('100%').height($r('app.float.hui_size_22'))
   }
 
   private catalogScroll(home: boolean, delta: number): void {
@@ -632,83 +490,17 @@ struct Index {
 
   @Builder
   catalog($$: CatalogOptions) {
-    Refresh({ refreshing: $$.model.refreshing }) {
-      Grid($$.controller) {
-        if (!$$.home) {
-          GridItem() {
-            SearchFilters({ feed: this.results, apply: (q: Query) => this.search(this.results.query, q) })
-          }.columnStart(0).columnEnd($$.model.filters.kind ? 0 : this.searchColumns - 1)
-        }
-        if ($$.home && (this.feed.section === FeedTab.Ranking || this.feed.section === FeedTab.Channel || this.feed.fallback)) {
-          GridItem() { this.feedNotice() }.columnStart(0).columnEnd(this.columns - 1)
-        }
-        if ($$.model.filters.kind) {
-          ForEach($$.model.hits, (hit: Hit) => {
-            GridItem() { this.hitCard(hit) }
-          }, (hit: Hit) => JSON.stringify(hit))
-        } else {
-          LazyForEach($$.model.source, (v: VideoInfo, index: number) => {
-            GridItem() { this.card(v, index, $$.model.section === FeedTab.Ranking,
-              $$.home && $$.model.section === FeedTab.Recommend) }
-          }, (v: VideoInfo) => $$.model.source.key(v))
-        }
-      }.columnsTemplate($$.model.filters.kind ? '1fr' : '1fr '.repeat($$.home ? this.columns : this.searchColumns).trim()).rowsGap($r('app.float.hui_space_xl')).columnsGap($r('app.float.hui_space_m'))
-        .width('100%').height('100%').cachedCount(2).scrollBar(BarState.Off)
-        .edgeEffect(EdgeEffect.Spring, SHORT_SCROLL)
-        .contentStartOffset($$.home ? this.rootGridInset() : this.titleInset())
-        .onTouch((event: TouchEvent) => {
-          if ($$.home && event.type === TouchType.Down) { this.homePosition = undefined; }
-        })
-        .contentEndOffset($$.home ? this.tabClearance() : this.pageClearance())
-        .onWillScroll((_delta: number, _state: ScrollState, source: ScrollSource) => {
-          if ($$.home) {
-            this.manualHome = huiIsUserScroll(source);
-            if (this.manualHome) { this.homePosition = undefined; }
-          } else { this.manualSearch = huiIsUserScroll(source); }
-        })
-        .onDidScroll((delta: number, state: ScrollState) => {
-          if (!($$.home ? this.manualHome : this.manualSearch)) { return; }
-          if (Math.abs(delta) > 10) { startup.scroll(); }
-          if (state === ScrollState.Scroll) { $$.model.pagination.drag(delta); this.next($$.model); }
-          if (state !== ScrollState.Idle) { this.catalogScroll($$.home, delta); }
-        })
-        .onReachStart(() => { if ($$.home && this.tab === 0) { this.chrome(false); } })
-        .onScrollIndex((first: number, last: number) => {
-          if ($$.home) { this.homeFirst = first; this.restoreHomePosition(); }
-          if ($$.home && last < $$.model.size - 1) { this.atEnd = false; }
-          $$.model.pagination.range(first, last);
-          this.next($$.model);
-        })
-        .onScrollStop(() => {
-          $$.model.pagination.stop();
-          this.catalogScroll($$.home, 0);
-        })
-        .onReachEnd(() => {
-          if ($$.home) { this.atEnd = $$.model.size > 0; }
-          this.next($$.model);
-        })
-        .onAreaChange((_old: Area, area: Area) => {
-          const columns = huiMediaColumns(Number(area.width));
-          if ($$.home) {
-            this.columns = columns;
-            this.homeWidth = Number(area.width);
-            this.restoreHomePosition();
-          } else { this.searchColumns = columns; }
-        })
-    }.width('100%').layoutWeight(1).onRefreshing(() => $$.model.load(Load.Refresh))
-    if ($$.model.error) {
-      if ($$.home && $$.model.error === RANK_RESTRICTED && (this.feed.section === FeedTab.Ranking ||
-        (this.feed.section === FeedTab.Channel && CHANNELS[this.feed.channel].id === 1008))) {
-        HuiButton({ theme: this.ui, label: '打开官方榜单', compact: true, onTap: () => {
-          this.openWeb('https://www.bilibili.com/v/popular/rank/' + (this.feed.section === FeedTab.Ranking ? 'all' : 'game'));
-        } })
-      }
-      RetryAction({ message: $$.model.error, run: () => $$.model.retry() })
-        .margin({ bottom: $$.home ? this.tabClearance() : this.pageClearance() })
-    } else if ($$.home && this.atEnd && !$$.model.more && $$.model.size > 0) {
-      IconAction({ label: '回到顶部', symbol: $r('sys.symbol.arrow_up'), run: (): void => { $$.controller.scrollEdge(Edge.Top); } })
-        .margin({ bottom: this.tabClearance() })
-    }
+    FeedCatalog({ model: $$.model, controller: $$.controller, home: $$.home, atEnd: $atEnd,
+      topInset: $$.home ? this.rootGridInset() : this.titleInset(),
+      clearance: $$.home ? this.tabClearance() : this.pageClearance(),
+      play: (v: VideoInfo, index: number) => this.play({ bvid: v.bvid, title: v.title, pic: v.pic }, undefined, -1, index),
+      openHit: (hit: Hit) => this.openHit(hit), search: (value: string, q: Query) => this.search(value, q),
+      openWeb: (url: string) => this.openWeb(url), next: (model: Feed, columns: number) => this.next(model, columns),
+      catalogScroll: (home: boolean, delta: number) => this.catalogScroll(home, delta),
+      cancelRestore: () => { this.homePosition = undefined; },
+      reachedTop: () => { if (this.tab === 0) { this.chrome(false); } },
+      firstChanged: (first: number) => { this.homeFirst = first; this.restoreHomePosition(); },
+      widthChanged: (width: number) => { this.homeWidth = width; this.restoreHomePosition(); } })
   }
 
   @Builder
@@ -738,7 +530,8 @@ struct Index {
       this.empty({ model: this.feed })
       HuiSheet({ theme: this.ui, visible: this.channelsVisible, inset: this.edges.top, initialSize: 350,
         showClose: false, onDismiss: () => { this.channelsVisible = false; } }) {
-        this.channelPicker()
+        ChannelPicker({ feed: this.feed, close: () => { this.channelsVisible = false; },
+          chooseChannel: (index: number) => this.chooseChannel(index) })
       }
     }.width('100%').height('100%')
   }
@@ -892,71 +685,19 @@ struct Index {
 
   @Builder
   rootHeader() {
-    if (this.tab === 0) {
-      Row({ space: $r('app.float.hui_space_s') }) {
-        Stack() {
-          if (this.accounts.current) {
-            Image(this.avatar()).width($r('app.float.hui_choice_compact')).height($r('app.float.hui_choice_compact')).borderRadius($r('app.float.hui_radius_round_18')).backgroundColor(this.ui.tint)
-          } else {
-            IconAction({ compact: true, label: '账号管理', symbol: $r('sys.symbol.person'), run: () => this.openLogin() })
-          }
-        }.width($r('app.float.hui_tap_target_size')).height($r('app.float.hui_tap_target_size')).accessibilityText('账号管理').onClick(() => { if (this.accounts.current) { this.openLogin(); } })
-        this.categories()
-        IconAction({ compact: true, label: '搜索', symbol: $r('sys.symbol.magnifyingglass'), run: () => {
-          this.discovery.input('');
-          this.push('search', new NavigationPage());
-        } })
-      }.width('100%').padding({ left: $r('app.float.hui_space_s'), right: $r('app.float.hui_space_s') }).height(TITLE_HEIGHT)
-    } else if (this.tab === 1) {
-      Row({ space: $r('app.float.hui_space_s') }) {
-        this.seriesCategories()
-        if (!isFollowList(this.seriesKind)) {
-          IconAction({ compact: true, label: '排序，当前' + ORDERS[this.seriesOrder],
-            symbol: $r('sys.symbol.sort'), run: () => { this.seriesOrderVisible = true; } })
-            .bindMenu(this.seriesOrderVisible, this.seriesOrderMenu(), huiMenuOptions(this.ui, {
-              placement: Placement.BottomRight, onDisappear: () => { this.seriesOrderVisible = false; }
-            }))
-        }
-        this.refreshAction(this.seriesRoot)
-      }.width('100%').padding({ left: $r('app.float.hui_space_l'), right: $r('app.float.hui_space_s') }).height(TITLE_HEIGHT)
-    } else if (this.tab === 2 && this.accounts.current) {
-      this.refreshButton(this.dynamicRoot)
-    }
-  }
-
-  @Builder
-  refreshAction(page: NavigationPage) {
-    IconAction({ compact: true, label: '刷新', symbol: $r('sys.symbol.arrow_clockwise'),
-      run: () => page.refresh() })
-  }
-
-  @Builder
-  refreshButton(page: NavigationPage) {
-    Row({ space: $r('app.float.hui_space_s') }) {
-      Blank()
-      this.refreshAction(page)
-    }.width('100%').height(TITLE_HEIGHT).padding({ right: $r('app.float.hui_space_s') }).hitTestBehavior(HitTestMode.Transparent)
+    NavigationHeader({ tab: this.tab, accounts: this.accounts, feed: this.feed, channelsVisible: $channelsVisible,
+      seriesKind: $seriesKind, seriesOrder: $seriesOrder, seriesOrderVisible: $seriesOrderVisible,
+      seriesRoot: this.seriesRoot, dynamicRoot: this.dynamicRoot, openLogin: () => this.openLogin(),
+      openSearch: () => { this.discovery.input(''); this.push('search', new NavigationPage()); },
+      switchTo: (index: number) => this.switchTo(index), refresh: () => this.refresh() })
   }
 
   @Builder
   pageHeader(name: string, page: NavigationPage) {
     if (name === 'search') {
-      Row({ space: $r('app.float.hui_space_s') }) {
-        HuiSearch({ compact: true, theme: this.ui, inputId: 'query', limit: 100, text: this.draft, placeholder: '搜索视频、用户',
-          useImmersiveMaterial: this.ui.immersive, onSearchFocus: () => {
-            this.destinationScroll(page, 0, 0);
-            this.discovery.input(this.draft);
-          },
-          onChange: (s: string) => {
-            if (s !== this.draft) { this.draft = s; this.discovery.input(s); }
-          }, onSubmit: (s: string) => this.search(s) }).layoutWeight(1)
-        if (this.discovery.visible && this.draft.trim()) {
-          IconAction({ compact: true, label: '搜索', symbol: $r('sys.symbol.magnifyingglass'), run: () => this.search(this.draft) })
-        } else if (this.results.filters.hasFilters()) {
-          IconAction({ compact: true, label: '重置搜索筛选', symbol: $r('sys.symbol.arrow_counterclockwise'),
-            run: () => this.search(this.results.query, new Query(this.results.filters.kind)) })
-        }
-      }.width('100%').padding({ left: $r('app.float.hui_title_leading'), right: $r('app.float.hui_space_s') }).height(TITLE_HEIGHT)
+      SearchHeader({ draft: $draft, discovery: this.discovery, results: this.results,
+        focused: () => this.destinationScroll(page, 0, 0),
+        search: (value: string, filters?: Query) => this.search(value, filters) })
     } else if (name === 'player' && this.pendingPlayerId !== page.id && page.video) {
       Row({ space: $r('app.float.hui_space_s') }) {
         Blank()
@@ -968,7 +709,7 @@ struct Index {
       LibraryHeader({ controls: page.libraryControls, section: page.section, folderName: page.folder ? page.title : '',
         signedIn: !!this.accounts.current })
     } else if (name === 'wall' || name === 'library' || name === 'season') {
-      this.refreshButton(page)
+      RefreshHeader({ page: page })
     }
   }
 

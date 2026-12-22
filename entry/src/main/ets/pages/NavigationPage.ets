@@ -1,26 +1,17 @@
+import { VideoRoute, VideoTarget } from '../player/VideoRoute';
+import { ScrollPage } from '../ui/ScrollPage';
 import { HuiScrollNavigation } from 'harmony_ui';
 import { LibraryControls } from '../personal/LibraryControls';
 import { Inbox } from '../messages/Inbox';
 import { Timeline } from '../dynamic/Timeline';
 import { VideoInfo } from '../data/Bili';
 
-export interface VideoTarget {
-  bvid: string;
-  title?: string;
-  pic?: string;
-  cid?: number;
-  progress?: number;
-  seasonId?: number;
-}
-
 // Each push owns its scroll position and page state, even for repeated routes.
-export class NavigationPage {
+export class NavigationPage extends ScrollPage implements VideoRoute {
   clicked: number = 0;
   readonly motion: HuiScrollNavigation = new HuiScrollNavigation();
-  readonly scroller: Scroller = new Scroller();
   unlockPlayer?: () => boolean;
   blocksDismiss: () => boolean = () => false;
-  refresh: () => void = () => {};
   private controls?: LibraryControls;
   get libraryControls(): LibraryControls {
     if (!this.controls) { this.controls = new LibraryControls(); }
@@ -39,5 +30,5 @@ export class NavigationPage {
   private static sequence: number = 0;
   readonly id: number = ++NavigationPage.sequence;
   title: string;
-  constructor(title: string = '') { this.title = title; }
+  constructor(title: string = '') { super(); this.title = title; }
 }

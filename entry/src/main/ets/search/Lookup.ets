@@ -1,3 +1,4 @@
+import { coverUrl } from '../data/CoverUrl';
 import { call } from '../social/Api';
 import { plain, Query } from './Query';
 import { count } from '../data/Bili';
@@ -35,7 +36,7 @@ export class Hit {
       this.id = String(row.season_id || '');
       this.subtitle = [row.areas, row.styles].filter((s: string | undefined) => !!s).join(' · ');
     }
-    this.image = pic.startsWith('//') ? 'https:' + pic : pic.replace('http:', 'https:');
+    this.image = coverUrl(pic);
   }
 }
 

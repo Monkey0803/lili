@@ -1,5 +1,5 @@
 import { requestSegments } from '../data/Transport';
-import { Recent } from '../personal/Recent';
+import { Recent } from '../data/Recent';
 import { Clip, MINIMUMS, parseClips, Rules, TYPES } from './Segments';
 
 export function readRules(store: Recent, uid: string): Rules {

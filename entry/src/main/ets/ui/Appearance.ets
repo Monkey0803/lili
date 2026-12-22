@@ -1,4 +1,11 @@
-import { HuiMaterialCapability, HuiTheme, HuiToggle, HuiIconButton } from 'harmony_ui';
+import { preferences } from '@kit.ArkData';
+import { PreferenceStore } from '../data/PreferenceStore';
+import { HuiModeStore, HuiAppearance, HuiMaterialCapability, HuiTheme, HuiToggle, HuiIconButton } from 'harmony_ui';
+
+export function appearanceStore(context: Context): HuiModeStore {
+  return HuiAppearance.preference((): preferences.Preferences =>
+    PreferenceStore.open(context));
+}
 
 export function appearance(blue: boolean, level: string, enabled: boolean = true): HuiTheme {
   const effects = HuiMaterialCapability.effects(level, enabled);

@@ -2,9 +2,9 @@ import { connection } from '@kit.NetworkKit';
 import { clearStartup, detail, warmStream, QUALITIES, Part, VideoInfo } from '../data/Bili';
 import { mediaPrefix, prefixRoute } from '../data/MediaPrefix';
 import { StartupBudget } from '../data/StartupCache';
-import { Recent } from '../personal/Recent';
-import { EntryItem } from '../personal/Library';
-import { VideoTarget } from '../ui/NavigationPage';
+import { Recent } from '../data/Recent';
+import { EntryItem } from '../data/LibraryEntry';
+import { VideoTarget } from './VideoRoute';
 
 interface Candidate {
   id: string;

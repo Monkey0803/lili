@@ -1,4 +1,4 @@
-import { Recent } from '../personal/Recent';
+import { Recent } from '../data/Recent';
 import { VideoInfo } from '../data/Bili';
 import { Poster, posters, follow } from './Series';
 

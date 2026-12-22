@@ -1,0 +1,152 @@
+import { LengthMetrics } from '@kit.ArkUI';
+import { TITLE_HEIGHT } from '../ui/NavigationStyle';
+import { NavigationPage } from './NavigationPage';
+import { SHORT_SCROLL } from '../ui/ScrollNavigation';
+import { huiExtent, huiMenuOptions, HuiMenu, HuiTheme } from 'harmony_ui';
+import { IconAction } from '../ui/Appearance';
+import { choiceMenu } from '../ui/Menu';
+import { CATEGORIES, ORDERS, isFollowList } from '../series/Series';
+import { Accounts } from '../account/Accounts';
+import { Identity } from '../account/Passport';
+import { CHANNELS, Feed } from '../data/Feed';
+import { FeedTab } from '../data/Bili';
+
+interface CategoryOptions { label: string; selected: boolean; dropdown: boolean; weight: number; pick: () => void }
+
+@Component
+export struct NavigationHeader {
+  @Consume ui: HuiTheme;
+  @Prop tab: number;
+  @ObjectLink accounts: Accounts;
+  @ObjectLink feed: Feed;
+  @Link channelsVisible: boolean;
+  @Link seriesKind: number;
+  @Link seriesOrder: number;
+  @Link seriesOrderVisible: boolean;
+  seriesRoot: NavigationPage = new NavigationPage();
+  dynamicRoot: NavigationPage = new NavigationPage();
+  openLogin: () => void = () => {};
+  openSearch: () => void = () => {};
+  switchTo: (index: number) => void = () => {};
+  refresh: () => void = () => {};
+  private seriesTabs: Scroller = new Scroller();
+  private tabs: string[] = ['推荐', '热门', '排行榜', '频道'];
+
+  private avatar(): string {
+    return this.accounts.profiles.find((p: Identity) => p.uid === this.accounts.current)?.avatar ?? '';
+  }
+  @Builder
+  categoryItem($$: CategoryOptions) {
+    Column({ space: $r('app.float.hui_space_xs') }) {
+      Row() {
+        Text($$.label)
+          .maxLines(1).maxFontSize($$.selected ? $r('app.float.hui_font_size_title') : $r('app.float.hui_font_size_body')).minFontSize($r('app.float.category_min_font'))
+          .flexShrink(1)
+          .fontWeight($$.selected ? FontWeight.Bold : FontWeight.Medium)
+          .fontColor($$.selected ? $r('app.color.ink') : $r('app.color.secondary'))
+        if ($$.dropdown) {
+          SymbolGlyph($r('sys.symbol.chevron_down')).fontSize($r('app.float.hui_icon_12')).fontColor([$r('app.color.secondary')])
+        }
+      }.height($r('app.float.hui_size_26')).padding({ left: 2, right: 2 })
+      Row().width($r('app.float.hui_size_20')).height($r('app.float.hui_indicator_height')).borderRadius($r('app.float.hui_radius_indicator')).backgroundColor($$.selected ? this.ui.accent : Color.Transparent)
+    }.height($r('app.float.hui_tap_target_size')).justifyContent(FlexAlign.Center).layoutWeight($$.weight)
+      .accessibilityGroup(true).accessibilityRole(AccessibilityRoleType.BUTTON).accessibilitySelected($$.selected)
+      .onClick(() => $$.pick())
+  }
+
+  @Builder
+  categories() {
+    Row() {
+      ForEach(this.tabs, (name: string, index: number) => {
+        this.categoryItem({
+          label: index === FeedTab.Channel && this.feed.section === index ? CHANNELS[this.feed.channel].name : name,
+          selected: this.feed.section === index, dropdown: index === FeedTab.Channel,
+          weight: index < FeedTab.Ranking ? 1 : 1.35,
+          pick: () => {
+            if (index === FeedTab.Channel) { this.channelsVisible = true; }
+            else if (this.feed.section === index) { this.refresh(); }
+            else { this.switchTo(index); }
+          }
+        })
+      })
+    }.layoutWeight(1)
+  }
+
+  @Builder
+  seriesOrderMenu() {
+    HuiMenu(choiceMenu(ORDERS, this.seriesOrder, (index: number) => {
+      this.seriesOrder = index;
+    }, $r('sys.symbol.checkmark')).inWindow(this.getUIContext()), this.ui)
+  }
+
+  @Builder
+  seriesCategories() {
+    List({ scroller: this.seriesTabs, initialIndex: this.seriesKind, space: huiExtent(this.getUIContext(), $r('app.float.hui_space_l')) }) {
+      ForEach(CATEGORIES, (name: string, index: number) => {
+        ListItem() {
+          this.categoryItem({
+            label: name, selected: this.seriesKind === index, dropdown: false, weight: 0,
+            pick: () => {
+              if (this.seriesKind === index) { this.seriesRoot.refresh(); }
+              else { this.seriesKind = index; }
+              this.seriesTabs.scrollToIndex(index, true, ScrollAlign.CENTER);
+            }
+          })
+        }
+      })
+    }.listDirection(Axis.Horizontal).scrollBar(BarState.Off).fadingEdge(true, { fadingEdgeLength: LengthMetrics.vp(16) })
+      .edgeEffect(EdgeEffect.Spring, SHORT_SCROLL)
+      .height($r('app.float.hui_tap_target_size')).layoutWeight(1)
+  }
+
+  build() {
+    if (this.tab === 0) {
+      Row({ space: $r('app.float.hui_space_s') }) {
+        Stack() {
+          if (this.accounts.current) {
+            Image(this.avatar()).width($r('app.float.hui_choice_compact')).height($r('app.float.hui_choice_compact')).borderRadius($r('app.float.hui_radius_round_18')).backgroundColor(this.ui.tint)
+          } else {
+            IconAction({ compact: true, label: '账号管理', symbol: $r('sys.symbol.person'), run: () => this.openLogin() })
+          }
+        }.width($r('app.float.hui_tap_target_size')).height($r('app.float.hui_tap_target_size')).accessibilityText('账号管理').onClick(() => { if (this.accounts.current) { this.openLogin(); } })
+        this.categories()
+        IconAction({ compact: true, label: '搜索', symbol: $r('sys.symbol.magnifyingglass'), run: () => {
+          this.openSearch();
+        } })
+      }.width('100%').padding({ left: $r('app.float.hui_space_s'), right: $r('app.float.hui_space_s') }).height(TITLE_HEIGHT)
+    } else if (this.tab === 1) {
+      Row({ space: $r('app.float.hui_space_s') }) {
+        this.seriesCategories()
+        if (!isFollowList(this.seriesKind)) {
+          IconAction({ compact: true, label: '排序，当前' + ORDERS[this.seriesOrder],
+            symbol: $r('sys.symbol.sort'), run: () => { this.seriesOrderVisible = true; } })
+            .bindMenu(this.seriesOrderVisible, this.seriesOrderMenu(), huiMenuOptions(this.ui, {
+              placement: Placement.BottomRight, onDisappear: () => { this.seriesOrderVisible = false; }
+            }))
+        }
+        RefreshAction(this.seriesRoot)
+      }.width('100%').padding({ left: $r('app.float.hui_space_l'), right: $r('app.float.hui_space_s') }).height(TITLE_HEIGHT)
+    } else if (this.tab === 2 && this.accounts.current) {
+      RefreshHeader({ page: this.dynamicRoot })
+    }
+  }
+}
+
+@Component
+export struct RefreshHeader {
+  page: NavigationPage = new NavigationPage();
+
+  build() {
+    Row({ space: $r('app.float.hui_space_s') }) {
+      Blank()
+      RefreshAction(this.page)
+    }.width('100%').height(TITLE_HEIGHT).padding({ right: $r('app.float.hui_space_s') }).hitTestBehavior(HitTestMode.Transparent)
+  }
+}
+
+
+@Builder
+function RefreshAction(page: NavigationPage) {
+  IconAction({ compact: true, label: '刷新', symbol: $r('sys.symbol.arrow_clockwise'),
+    run: () => page.refresh() })
+}

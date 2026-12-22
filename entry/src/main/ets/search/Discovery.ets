@@ -1,5 +1,5 @@
 import { call } from '../social/Api';
-import { Recent } from '../personal/Recent';
+import { Recent } from '../data/Recent';
 
 interface Word { keyword?: string; show_name?: string; value?: string; term?: string }
 interface Ranking { top_list?: Word[]; list?: Word[] }
