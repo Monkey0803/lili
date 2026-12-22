@@ -58,10 +58,24 @@ export async function messageRequest(path: string, fields?: Record<string, strin
   return response.result as string;
 }
 
+const SEGMENT_URL: string = 'https://bsb.prts.cc/api/skipSegments?';
+
+export async function requestSegments(bvid: string, cid: number, categories: string[]): Promise<string> {
+  const url = SEGMENT_URL + 'videoID=' + encodeURIComponent(bvid) + '&cid=' + cid +
+    '&categories=' + encodeURIComponent(JSON.stringify(categories));
+  const reply = await request(url, false, '', undefined, false, undefined, true);
+  const body = String(reply.result);
+  if (reply.responseCode === 404 && body.trim() === 'Not Found' &&
+    String(reply.header['content-type']).toLowerCase().startsWith('text/plain')) { return '[]'; }
+  if (reply.responseCode !== 200) { throw new Error('片段查询失败'); }
+  return body;
+}
+
 async function request(url: string, binary: boolean, cookie: string, body?: string, messaging: boolean = false, parts?: http.MultiFormData[], returnStatus: boolean = false): Promise<http.HttpResponse> {
   const client = http.createHttp();
   try {
-    const headers: Record<string, string> = { 'User-Agent': AGENT, 'Referer': REFERER };
+    const anonymous = url.startsWith(SEGMENT_URL);
+    const headers: Record<string, string> = anonymous ? { 'Accept': 'application/json' } : { 'User-Agent': AGENT, 'Referer': REFERER };
     if (url.startsWith(API + 'polymer/web-dynamic/v1/feed/space?')) {
       const mid = url.match(/[?&]host_mid=(\d+)/);
       if (mid) {
@@ -74,14 +88,14 @@ async function request(url: string, binary: boolean, cookie: string, body?: stri
       headers['Origin'] = 'https://message.bilibili.com';
       headers['Accept'] = 'application/json';
     }
-    if (cookie) { headers['Cookie'] = cookie; }
+    if (!anonymous && cookie) { headers['Cookie'] = cookie; }
     if (body) { headers['Content-Type'] = 'application/x-www-form-urlencoded'; }
     if (parts) { headers['Content-Type'] = 'multipart/form-data'; }
     const response = await client.request(url, {
       multiFormDataList: parts, method: body || parts ? http.RequestMethod.POST : http.RequestMethod.GET, extraData: body,
       header: headers, maxRedirects: 0, usingCache: false,
       expectDataType: binary ? http.HttpDataType.ARRAY_BUFFER : http.HttpDataType.STRING,
-      connectTimeout: 8000, readTimeout: 12000
+      connectTimeout: anonymous ? 3000 : 8000, readTimeout: anonymous ? 3000 : 12000
     });
     if (cookie && cookie === session && !binary && !url.startsWith(PASSPORT) && !url.startsWith(REFERER) &&
       url !== API + 'web-interface/nav' && (response.responseCode === 401 ||

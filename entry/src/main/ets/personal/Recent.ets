@@ -4,7 +4,8 @@ import { preferences } from '@kit.ArkData';
 import { EntryItem, merge } from './Library';
 import { Part, VideoInfo } from '../data/Bili';
 
-const OPTIONS: string[] = ['codec', 'quality', 'rate', 'startPlay', 'resume', 'showDm', 'showSub', 'watchLog', 'searchLog', 'suggest', 'episodeList'];
+const OPTIONS: string[] = ['codec', 'quality', 'rate', 'startPlay', 'resume', 'showDm', 'showSub', 'watchLog', 'searchLog', 'suggest', 'episodeList',
+  'segments', 'segments.minimum', 'segments.modes'];
 
 export class Recent implements RankStore {
   private static readonly storeName: string = 'lili_recent';
@@ -134,6 +135,20 @@ export class Recent implements RankStore {
 
   saveMode(uid: string, series: boolean, mode: number): void {
     this.write((series ? 'seriesMode.' : 'mode.') + (uid || 'guest'), mode);
+  }
+
+  segmentModes(uid: string, defaults: number[]): number[] {
+    try {
+      const data = this.store?.getSync('segments.modes.' + (uid || 'guest'), '');
+      if (typeof data === 'string' && data.length === defaults.length && /^[0-4]+$/.test(data)) {
+        return data.split('').map((value: string) => Number(value));
+      }
+    } catch (_) { return defaults; }
+    return defaults;
+  }
+
+  saveSegmentModes(uid: string, modes: number[]): void {
+    this.write('segments.modes.' + (uid || 'guest'), modes.join(''));
   }
 
   option(uid: string, name: string, allowed: number[], fallback: number): number {

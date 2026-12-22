@@ -1,5 +1,8 @@
 import { EpisodeWalk, collectionOrder, hasNeighbor } from './EpisodeOrder';
 import { EDITOR_SHEET_HEIGHT, SHORT_SCROLL } from '../ui/ScrollNavigation';
+import { SegmentSheet } from './SegmentSheet';
+import { Clip, LABELS, Rules, SegmentRun } from './Segments';
+import { SegmentService, readRules } from './SegmentService';
 import { PlaybackControls } from './PlaybackControls';
 import { Updates } from '../series/Updates';
 import { FollowButton } from '../series/FollowButton';
@@ -49,11 +52,77 @@ export struct WatchPage {
   @State suggestions: Suggestions = new Suggestions();
   @ObjectLink updates: Updates;
   invalidate: () => void = () => {};
+  @State private segments: SegmentService = new SegmentService();
+  @State private markers: Clip[] = [];
+  @State private manualClip: Clip | undefined = undefined;
+  private segmentRun: SegmentRun = new SegmentRun();
+  private rules: Rules = new Rules();
+  private clipDuration: number = 0;
+
+  private updateClips(): void {
+    this.clipDuration = this.player.duration;
+    this.segmentRun.configure(this.segments.rows, this.clipDuration, this.rules);
+    this.markers = this.segmentRun.visible;
+    this.manualClip = undefined;
+    this.player.segmentMute(false);
+  }
+
+  private loadClips(retry: boolean = false): void {
+    const part = this.video.parts[this.part];
+    this.segments.clear();
+    this.updateClips();
+    if (!this.rules.enabled || this.video.seasonId || part?.epId || !this.currentCid()) { return; }
+    const run = this.segmentRun;
+    this.segments.load(part?.bvid || this.video.bvid, this.currentCid(), retry).then(() => {
+      if (run === this.segmentRun && this.rules.enabled && this.segments.rows.length) { this.updateClips(); }
+    });
+  }
+
+  private refreshRules(): void {
+    const previous = this.rules;
+    this.rules = readRules(this.recent, this.uid);
+    if (previous.enabled !== this.rules.enabled) {
+      this.segmentRun = new SegmentRun();
+      this.loadClips();
+    } else if (this.rules.enabled && (previous.minimum !== this.rules.minimum ||
+      previous.modes.join() !== this.rules.modes.join())) { this.updateClips(); }
+  }
+
+  private checkClips(ms: number): void {
+    if (!this.rules.enabled || !this.segments.rows.length || !this.player.ready || this.drag >= 0 ||
+      this.player.preview || this.changing) { return; }
+    if (this.clipDuration !== this.player.duration) { this.updateClips(); }
+    const run = this.segmentRun;
+    if (!this.player.playing) {
+      this.manualClip = undefined;
+      if (!this.markers.some((c: Clip) => c.action === 'mute' && c.contains(ms))) { this.player.segmentMute(false); }
+      return;
+    }
+    const end = run.tick(ms);
+    this.manualClip = end < 0 ? run.manual : undefined;
+    this.player.segmentMute(end < 0 && run.muted);
+    if (end >= 0) { this.player.seek(end, (success: boolean) => run.settle(success)); }
+  }
+
+  private applyClip(): void {
+    const clip = this.manualClip;
+    this.manualClip = undefined;
+    if (!clip || !clip.contains(this.player.position)) { return; }
+    if (clip.action === 'skip') { this.player.seek(clip.end); }
+    else { this.segmentRun.silence(clip); this.player.segmentMute(true); }
+  }
+
   @State points: Point[] = [];
   @State chapterError: boolean = false;
   @State queued: boolean = false;
   @State queueBusy: boolean = false;
-  @Prop uid: string = '';
+  @Prop @Watch('resetSegments') uid: string = '';
+
+  resetSegments(): void {
+    this.rules = readRules(this.recent, this.uid);
+    this.segmentRun = new SegmentRun();
+    this.loadClips();
+  }
   author: (uid: string, name: string) => void = () => {};
   login: () => void = () => {};
   @State social: Community = new Community();
@@ -138,6 +207,10 @@ export struct WatchPage {
     this.skip = this.recent.setting(this.uid, 'skip', false);
     this.plan.mode = this.recent.playbackMode(this.uid, !!this.video.seasonId);
     if (!this.multiple() && this.plan.mode !== 2) { this.plan.mode = 0; }
+    this.player.durationChanged = () => {
+      if (this.segments.rows.length && this.clipDuration !== this.player.duration) { this.updateClips(); }
+    };
+    this.player.confirmed = (ms: number) => this.checkClips(ms);
     this.player.paused = () => this.record();
     this.player.completed = () => {
       this.record(true);
@@ -229,11 +302,16 @@ export struct WatchPage {
     clearInterval(this.sleepTimer);
     this.system.dispose();
     this.player.changed = () => {};
+    this.segments.clear();
+    this.segmentRun = new SegmentRun();
+    this.player.durationChanged = () => {};
+    this.player.confirmed = () => {};
     this.player.stop();
   }
 
   visibilityChanged(): void {
     if (!this.active) { this.displayWindow.restoreBack(); this.cancelGesture(); this.record(); }
+    if (this.active) { this.refreshRules(); }
     this.system.visibility(this.active);
   }
 
@@ -447,6 +525,7 @@ export struct WatchPage {
     this.system.describe(this.currentCid(), this.video.title, episode?.part || this.video.author || 'Lili');
     this.player.start(episode?.bvid || this.video.bvid, this.currentCid(), this.surface.getXComponentSurfaceId(),
       this.resume, episode?.epId, !this.initialOpen || this.recent.setting(this.uid, 'startPlay', true));
+    this.resetSegments();
     this.captions.discover();
     this.initialOpen = false;
     this.resume = 0;
@@ -611,6 +690,10 @@ export struct WatchPage {
       if (this.player.boosting) {
         Text('2× 加速中').fontColor(Color.White).fontSize($r('app.float.hui_font_size_section')).backgroundColor($r('app.color.hui_overlay_speed'))
           .padding($r('app.float.hui_space_dense')).borderRadius($r('app.float.hui_radius_round_18')).hitTestBehavior(HitTestMode.None)
+      } else if (this.manualClip && !this.locked && !this.mini && this.drag < 0 && !this.panel && this.player.playing) {
+        HuiButton({ theme: this.ui, compact: true, onTap: () => this.applyClip(),
+          label: (this.manualClip.action === 'mute' ? '静音' : '跳过') + LABELS[this.manualClip.kind] })
+          .position({ right: this.insets.right + 12, top: '35%' })
       } else if (this.hint) {
         Text(this.hint).fontColor(Color.White).fontSize($r('app.float.hui_font_size_compact')).backgroundColor($r('app.color.hui_overlay_feedback'))
           .padding($r('app.float.hui_space_m')).borderRadius($r('app.float.hui_radius_media')).hitTestBehavior(HitTestMode.None)
@@ -624,7 +707,7 @@ export struct WatchPage {
         }.width('100%').padding({ left: this.insets.left + 12 }).hitTestBehavior(HitTestMode.Transparent)
       }
       if (this.controls && !this.locked && !this.mini) {
-        PlaybackControls({ player: this.player, fullscreen: $fullscreen, panel: this.$panel, controlsHeight: $controlsHeight,
+        PlaybackControls({ markers: this.markers, player: this.player, fullscreen: $fullscreen, panel: this.$panel, controlsHeight: $controlsHeight,
           insets: this.insets, drag: $drag, total: this.video.parts.length, multiple: this.multiple(),
           previousEnabled: this.canStep(-1), nextEnabled: this.canStep(1),
           title: this.video.parts.length > 1 ? (this.video.seasonId ? '' : 'P' + (this.part + 1) + '  ') +
@@ -801,6 +884,7 @@ export struct WatchPage {
       case '画质': return Math.min(560, 190 + this.player.choices.length * 50);
       case '发弹幕':
       case '发表评论': return EDITOR_SHEET_HEIGHT;
+      case '空降助手':
       case '字幕与画面': return 510;
       case '弹幕设置': return 480;
       case '登录':
@@ -989,8 +1073,15 @@ export struct WatchPage {
                 this.captionTimer = setTimeout(() => this.saveCaptionStyle(), 250);
               }
             })
+          } else if (this.sheetKind === '空降助手') {
+            SegmentSheet({ panel: this.$panel, uid: this.uid, recent: this.recent, playback: true,
+              status: this.segments.status, clips: this.markers, changed: () => this.refreshRules(),
+              retry: () => this.loadClips(true), locate: (ms: number) => {
+                this.segmentRun.inspect(ms);
+                this.player.seek(ms);
+              } })
           } else if (this.sheetKind === '播放设置') {
-            PlaySheet({ panel: this.$panel, plan: this.plan, backgroundPlay: $backgroundPlay,
+            PlaySheet({ community: !this.video.seasonId && !this.video.parts[this.part]?.epId, panel: this.$panel, plan: this.plan, backgroundPlay: $backgroundPlay,
               multiple: this.multiple(), choose: (mode: number) => {
                 this.plan.mode = mode;
                 this.recent.saveMode(this.uid, !!this.video.seasonId, mode);

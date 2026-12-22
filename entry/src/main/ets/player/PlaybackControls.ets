@@ -2,12 +2,15 @@ import { HuiMotion } from 'harmony_ui';
 import { HuiEdges, HuiVideoSeekBar, HuiTheme } from 'harmony_ui';
 import { IconAction } from '../ui/Appearance';
 import { qualityLabel, timeLabel } from '../data/Bili';
+import { Clip } from './Segments';
+import { CLIP_COLORS } from './SegmentSheet';
 import { Playback } from './Playback';
 
 @Component
 export struct PlaybackControls {
   @Consume ui: HuiTheme;
   @ObjectLink player: Playback;
+  @Prop markers: Clip[] = [];
   @Link drag: number;
   @Link fullscreen: boolean;
   @Link panel: string;
@@ -42,11 +45,26 @@ export struct PlaybackControls {
         IconAction({ label: '下一集', symbol: $r('sys.symbol.forward_end_fill'), overVideo: true,
           disabled: !this.nextEnabled, run: () => { this.reveal(); this.change(1); } })
       }
-      HuiVideoSeekBar({ theme: this.ui, preview: this.drag, currentTime: this.player.ready ? this.player.position : 0,
+      Stack() {
+        HuiVideoSeekBar({ theme: this.ui, preview: this.drag, currentTime: this.player.ready ? this.player.position : 0,
         duration: this.player.duration, config: { selectedColor: this.ui.accent, trackColor: $r('app.color.hui_overlay_track'),
           blockColor: Color.White, immersive: this.ui.immersive, enabled: this.player.ready && this.player.duration > 0 },
         onPreview: (value: number) => { this.drag = value; },
-        onSeek: (value: number) => { this.player.seek(value); this.reveal(); } }).layoutWeight(1)
+        onSeek: (value: number) => { this.player.seek(value); this.reveal(); } })
+        if (this.player.duration > 0 && this.markers.length) {
+          Stack({ alignContent: Alignment.Start }) {
+            ForEach(this.markers, (c: Clip) => {
+              if (c.action !== 'full') {
+                Row().height(c.action === 'poi' ? 7 : 3).borderRadius($r('app.float.hui_radius_indicator'))
+                  .width(c.action === 'poi' ? 3 : (c.end - c.start) * 100 / this.player.duration + '%')
+                  .constraintSize({ minWidth: 2 }).backgroundColor(CLIP_COLORS[c.kind])
+                  .position({ x: c.start * 100 / this.player.duration + '%', y: 0 })
+              }
+            }, (c: Clip) => c.key + ':' + c.end)
+          }.height($r('app.float.hui_space_s')).width('100%').padding({ left: 10, right: 10 }).translate({ y: 7 })
+            .hitTestBehavior(HitTestMode.None)
+        }
+      }.layoutWeight(1)
       Text(timeLabel((this.drag >= 0 ? this.drag : this.player.position) / 1000) + ' / ' +
         timeLabel(this.player.duration / 1000)).fontSize($r('app.float.hui_font_size_metadata')).fontColor(Color.White)
       IconAction({ label: this.fullscreen ? '退出全屏' : '全屏', overVideo: true,

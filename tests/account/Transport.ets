@@ -318,3 +318,7 @@ export async function passportRequest(path: string, cookie: string, fields?: Rec
   }
   throw new Error('invalid fixture request');
 }
+
+export async function requestSegments(bvid: string, cid: number, categories: string[]): Promise<string> {
+  return "[]";
+}

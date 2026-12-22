@@ -392,3 +392,13 @@ finish.reject(new Error('offline'));
 await failedRead;
 assert.equal(view.listing.rows.length, 0);
 assert.equal(view.listing.error, 'offline');
+
+db.saveSegmentModes('reader',[1,2,3]);
+db.setSetting('reader','segments',true);
+db.saveOption('reader','segments.minimum',5);
+assert.deepEqual([...db.segmentModes('reader',[0,0,0])],[1,2,3]);
+assert.deepEqual([...db.segmentModes('',[0,0,0])],[0,0,0]);
+db.clear('reader');
+assert.equal(db.setting('reader','segments',false),false);
+assert.equal(db.option('reader','segments.minimum',[0,5],0),0);
+assert.deepEqual([...db.segmentModes('reader',[0,0,0])],[0,0,0]);

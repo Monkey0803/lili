@@ -13,6 +13,7 @@ import { MODES } from '../player/PlayPlan';
 import { Composer, DanmakuStyle, styleFrom, resetDisplay } from '../player/Danmaku';
 import { DanmakuSheet } from '../player/DanmakuSheet';
 import { Captions, CaptionStyle, readStyle } from '../player/Captions';
+import { SegmentSheet } from '../player/SegmentSheet';
 import { CaptionSheet } from '../player/CaptionSheet';
 
 const IMMERSIVE: string = '沉浸光感';
@@ -296,6 +297,7 @@ export struct SettingsPage {
               Divider().color($r('app.color.subtle'))
               this.flag('打开视频时自动播放', 'startPlay', true)
               this.flag('断点续播', 'resume', true)
+              this.line('空降助手', () => '片段过滤', () => { this.panel = '空降助手'; })
               this.flag('自动跳过片头片尾', 'skip', false)
               this.note('下次播放生效。仅支持跳过已标记的片头片尾。')
             }
@@ -327,7 +329,9 @@ export struct SettingsPage {
       HuiSheet({ theme: this.ui, inset: this.systemTop, keyboardMode: SheetKeyboardAvoidMode.TRANSLATE_AND_RESIZE,
         visible: !!this.panel, showClose: false,
         initialSize: this.panel === ABOUT ? 340 : 510, onDismiss: () => { this.panel = ''; } }) {
-        if (this.panel === '弹幕设置') {
+        if (this.panel === '空降助手') {
+          SegmentSheet({ panel: this.$panel, uid: this.uid, recent: this.recent })
+        } else if (this.panel === '弹幕设置') {
           DanmakuSheet({ model: this.dm, composer: this.composer, panel: this.$panel,
             uid: this.uid, apply: () => this.changed(), reset: () => {
               this.dm = resetDisplay(this.dm);

@@ -9,6 +9,7 @@ import { timeLabel } from '../data/Bili';
 export struct PlaySheet {
   @Consume ui: HuiTheme;
   @ObjectLink plan: PlayPlan;
+  @Prop community: boolean = false;
   @Prop multiple: boolean;
   @Link panel: string;
   @Link backgroundPlay: boolean;
@@ -59,6 +60,11 @@ export struct PlaySheet {
           Divider().color($r('app.color.subtle'))
           this.preference(false)
           this.preference(true)
+          if (this.community) {
+            HuiSettingRow({ title: '空降助手', clickable: true, onAction: () => { this.panel = '空降助手'; } }) {
+              SymbolGlyph($r('sys.symbol.chevron_right')).fontSize($r('app.float.hui_icon_14')).fontColor([$r('app.color.secondary')])
+            }
+          }
           HuiSettingRow({ title: '字幕与画面', clickable: true, onAction: () => { this.panel = '字幕与画面'; } }) {
             SymbolGlyph($r('sys.symbol.chevron_right')).fontSize($r('app.float.hui_icon_14')).fontColor([$r('app.color.secondary')])
           }

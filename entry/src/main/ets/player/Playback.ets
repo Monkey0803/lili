@@ -24,6 +24,24 @@ export class Playback {
   private selectedRate: number = 1;
   boosting: boolean = false;
   volume: number = 1;
+  private segmentMuted: boolean = false;
+  private seeking: boolean = false;
+  private seekResult?: (success: boolean) => void;
+  durationChanged: () => void = () => {};
+  confirmed: (ms: number) => void = () => {};
+
+  segmentMute(value: boolean): void {
+    if (this.segmentMuted === value) { return; }
+    this.segmentMuted = value;
+    if (this.ready) { this.setVolume(this.volume); }
+  }
+
+  private finishSeek(success: boolean): void {
+    this.seeking = false;
+    const result = this.seekResult;
+    this.seekResult = undefined;
+    result?.(success);
+  }
   quality: number = 0;
   choices: number[] = [];
   paused: () => void = () => {};
@@ -89,6 +107,7 @@ export class Playback {
     this.buffering = false;
     this.playing = false;
     this.ready = false;
+    this.finishSeek(false);
     this.changed(false);
   }
 
@@ -203,7 +222,7 @@ export class Playback {
   setVolume(value: number): void {
     if (!this.engine || !this.ready) { return; }
     try {
-      this.engine.setVolume(value);
+      this.engine.setVolume(this.segmentMuted ? 0 : value);
       this.volume = value;
     } catch (_) { this.notify('音量设置失败'); }
   }
@@ -296,12 +315,15 @@ export class Playback {
         },
         onSeek: (ms: number) => {
           this.position = ms;
+          this.finishSeek(true);
+          this.confirmed(ms);
           this.changed(true);
           console.info('Lili seekDone=' + ms);
         },
         onTime: (ms: number) => {
           if (ms !== this.position) { this.moved = Date.now(); }
           this.position = ms;
+          if (!this.seeking) { this.confirmed(ms); }
         },
         onFrame: () => {
           if (rendered) { return; }
@@ -350,6 +372,7 @@ export class Playback {
       this.width = player.width;
       this.height = player.height;
       this.duration = player.duration;
+      this.durationChanged();
       this.ready = true;
       this.lastWasMp4 = this.format === 'MP4' && !this.preview;
       if (resume >= player.duration) { this.position = 0; }
@@ -362,7 +385,7 @@ export class Playback {
       }).catch(() => {});
       if (this.target && this.quality !== this.target) { this.notify('所选画质不可用，已切换至 ' + qualityLabel(this.quality)); }
       if (this.rate !== 1) { this.setRate(this.rate); }
-      if (this.volume !== 1) { this.setVolume(this.volume); }
+      if (this.segmentMuted || this.volume !== 1) { this.setVolume(this.volume); }
       if (!this.foreground || !this.wanted || this.sleeping) { clearTimeout(this.timeout); }
     } else if (state === 'playing') {
       this.playing = true;
@@ -370,7 +393,7 @@ export class Playback {
       this.boost(false);
       this.playing = false;
       if (state === 'paused') { this.paused(); }
-      if (state === 'completed') { this.resumeOnFocus = false; this.wanted = false; this.position = this.duration; this.completed(); }
+      if (state === 'completed') { this.segmentMute(false); this.finishSeek(false); this.resumeOnFocus = false; this.wanted = false; this.position = this.duration; this.completed(); }
     }
     if (this.engine === player) { this.changed(false); }
   }
@@ -418,11 +441,18 @@ export class Playback {
       await this.session.setPlaying(this.wanted);
     } catch (_) { console.warn('Lili playback state changed'); }
   }
-  seek(ms: number): void {
-    if (!this.engine || !this.ready) { return; }
+  seek(ms: number, result?: (success: boolean) => void): void {
+    if (!this.engine || !this.ready) { result?.(false); return; }
+    this.finishSeek(false);
     try {
       const next = this.session.seek(ms);
-      if (next >= 0) { this.position = next; }
+      if (next >= 0) {
+        this.seeking = true;
+        this.seekResult = result;
+        this.position = next;
+        return;
+      }
     } catch (_) { console.warn('Lili seek failed'); }
+    result?.(false);
   }
 }
