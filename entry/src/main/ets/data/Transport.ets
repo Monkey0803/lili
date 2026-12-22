@@ -6,9 +6,11 @@ export const AGENT: string = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Ap
 const API: string = 'https://api.bilibili.com/x/';
 const PASSPORT: string = 'https://passport.bilibili.com/x/passport-login/web/';
 let session: string = '';
+export let sessionVersion: number = 0;
 
 let rejected: (() => void) | undefined = undefined;
 export function useSession(cookie: string, onRejected?: () => void): void {
+  if (session !== cookie) { sessionVersion++; }
   session = cookie;
   rejected = onRejected;
 }

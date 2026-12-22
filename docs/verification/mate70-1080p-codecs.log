@@ -1,0 +1,186 @@
+[Normal build | HiLog]
+12-22 15:04:24.086 Lili open cid=44298473403 target=74 resume=355000 play=true
+12-22 15:04:24.117 Lili cached=false adaptive=false
+12-22 15:04:24.117 Lili codec AVC available=1,2,3 quality=64 sourceMs=31
+12-22 15:04:24.118 Lili network route=158
+12-22 15:04:24.924 Lili DASH state=prepared ms=355000
+12-22 15:04:24.942 Lili tracks video/avc,audio/mp4a-latm
+12-22 15:04:26.441 Lili seekDone=355000
+12-22 15:04:26.452 Lili frame DASH 1280x720 firstMs=2366 actualMs=355000
+12-22 15:04:26.455 Lili DASH state=playing ms=355000
+12-22 15:04:37.350 Lili open cid=44298473403 target=80 resume=376549 play=true
+12-22 15:04:37.495 Lili cached=false adaptive=false
+12-22 15:04:37.495 Lili codec AVC available=1,2,3 quality=80 sourceMs=148
+12-22 15:04:38.401 Lili DASH state=prepared ms=376549
+12-22 15:04:38.410 Lili tracks video/avc,audio/mp4a-latm
+12-22 15:04:39.891 Lili seekDone=376549
+12-22 15:04:39.903 Lili frame DASH 1920x1080 firstMs=2556 actualMs=376549
+12-22 15:04:39.931 Lili DASH state=playing ms=376549
+12-22 15:04:51.511 Lili open cid=44298473403 target=80 resume=399550 play=true
+12-22 15:04:51.666 Lili cached=false adaptive=false
+12-22 15:04:51.666 Lili codec HEVC available=1,2,3 quality=80 sourceMs=159
+12-22 15:04:52.376 Lili DASH state=prepared ms=399550
+12-22 15:04:52.389 Lili tracks video/hevc,audio/mp4a-latm
+12-22 15:04:54.157 Lili seekDone=399550
+12-22 15:04:54.167 Lili frame DASH 1920x1080 firstMs=2660 actualMs=399550
+12-22 15:04:54.189 Lili DASH state=playing ms=399550
+12-22 15:05:01.644 Lili DASH state=paused ms=414211
+12-22 15:05:17.643 Lili open cid=44298473403 target=80 resume=414211 play=false
+12-22 15:05:17.743 Lili cached=false adaptive=false
+12-22 15:05:17.743 Lili codec AV1 available=1,2,3 quality=80 sourceMs=103
+12-22 15:05:18.444 Lili DASH state=prepared ms=414211
+12-22 15:05:18.519 Lili tracks video/av1,audio/mp4a-latm
+12-22 15:05:21.064 Lili seekDone=414211
+12-22 15:05:22.033 Lili frame DASH 1920x1080 manual actualMs=414211
+12-22 15:05:22.043 Lili DASH state=playing ms=414211
+12-22 15:05:29.587 Lili network route=101
+12-22 15:05:29.594 Lili open cid=44298473403 target=80 resume=429150 play=true
+12-22 15:05:30.654 Lili DASH state=prepared ms=429150
+12-22 15:05:30.739 Lili tracks video/av1,audio/mp4a-latm
+12-22 15:05:33.009 Lili seekDone=429150
+12-22 15:05:33.065 Lili frame DASH 1920x1080 firstMs=3478 actualMs=429150
+12-22 15:05:33.069 Lili DASH state=playing ms=429150
+12-22 15:05:42.332 Lili seekDone=113549
+12-22 15:05:53.954 Lili open cid=44298473403 target=80 resume=136638 play=true
+12-22 15:05:54.049 Lili cached=false adaptive=false
+12-22 15:05:54.049 Lili codec HEVC available=1,2,3 quality=80 sourceMs=101
+12-22 15:05:54.996 Lili DASH state=prepared ms=136638
+12-22 15:05:55.020 Lili tracks video/hevc,audio/mp4a-latm
+12-22 15:05:56.368 Lili seekDone=136638
+12-22 15:05:56.386 Lili frame DASH 1920x1080 firstMs=2437 actualMs=136638
+12-22 15:05:56.399 Lili DASH state=playing ms=136638
+12-22 15:06:04.915 Lili seekDone=325310
+12-22 15:06:17.820 Lili open cid=44298473403 target=80 resume=350801 play=true
+12-22 15:06:17.993 Lili cached=false adaptive=false
+12-22 15:06:17.993 Lili codec AVC available=1,2,3 quality=80 sourceMs=177
+12-22 15:06:19.116 Lili DASH state=prepared ms=350801
+12-22 15:06:19.143 Lili tracks video/avc,audio/mp4a-latm
+12-22 15:06:22.115 Lili seekDone=350801
+12-22 15:06:22.142 Lili frame DASH 1920x1080 firstMs=4326 actualMs=350801
+12-22 15:06:22.159 Lili DASH state=playing ms=350801
+12-22 15:06:28.810 Lili network route=159
+12-22 15:06:28.817 Lili open cid=44298473403 target=80 resume=363964 play=true
+12-22 15:06:29.016 Lili cached=false adaptive=false
+12-22 15:06:29.017 Lili codec AVC available=1,2,3 quality=80 sourceMs=205
+12-22 15:06:29.957 Lili DASH state=prepared ms=363964
+12-22 15:06:29.976 Lili tracks video/avc,audio/mp4a-latm
+12-22 15:06:31.536 Lili seekDone=363964
+12-22 15:06:31.548 Lili frame DASH 1920x1080 firstMs=2737 actualMs=363964
+12-22 15:06:31.561 Lili DASH state=playing ms=363964
+
+[Normal build | PlayerServer and device RX bytes]
+final-wifi-avc
+Tue Dec 22 15:04:41 CST 2026
+rmnet0: 31687305722
+wlan0: 5478087198
+wlan1: 9320599998
+PlayerServer current state is: PLAYER_STARTED
+bitrate = 951831 | codec_mime = video/avc | frame_rate = 2997.002997 | hdr_type = 0 | height = 1080 | rotation_angle = 0 | track_index = 1 | track_name = video | track_type = 1 | width = 1920 |
+PlayerServer current time is: 380855
+final-wifi-hevc
+Tue Dec 22 15:04:56 CST 2026
+rmnet0: 31687305722
+wlan0: 5492976115
+wlan1: 9320599998
+PlayerServer current state is: PLAYER_STARTED
+bitrate = 524481 | codec_mime = video/hevc | frame_rate = 2997.002997 | hdr_type = 0 | height = 1080 | rotation_angle = 0 | track_index = 1 | track_name = video | track_type = 1 | width = 1920 |
+PlayerServer current time is: 404661
+final-wifi-av1
+Tue Dec 22 15:05:23 CST 2026
+rmnet0: 31687305722
+wlan0: 5504968670
+wlan1: 9320599998
+PlayerServer current state is: PLAYER_STARTED
+bitrate = 447084 | codec_mime = video/av1 | frame_rate = 2997.002997 | hdr_type = 0 | height = 1080 | rotation_angle = 0 | track_index = 1 | track_name = video | track_type = 1 | width = 1920 |
+PlayerServer current time is: 417530
+final-cell-av1
+Tue Dec 22 15:05:35 CST 2026
+rmnet0: 31695042471
+wlan0: 16165557216
+wlan1: 9320599998
+PlayerServer current state is: PLAYER_STARTED
+bitrate = 447084 | codec_mime = video/av1 | frame_rate = 2996.965572 | hdr_type = 0 | height = 1080 | rotation_angle = 0 | track_index = 1 | track_name = video | track_type = 1 | width = 1920 |
+PlayerServer current time is: 434163
+final-cell-av1-seek
+Tue Dec 22 15:05:42 CST 2026
+rmnet0: 31701999199
+wlan0: 16165557216
+wlan1: 9320599998
+PlayerServer current state is: PLAYER_STARTED
+bitrate = 447084 | codec_mime = video/av1 | frame_rate = 2997.002997 | hdr_type = 0 | height = 1080 | rotation_angle = 0 | track_index = 1 | track_name = video | track_type = 1 | width = 1920 |
+PlayerServer current time is: 115369
+final-cell-hevc
+Tue Dec 22 15:05:58 CST 2026
+rmnet0: 31711526868
+wlan0: 16165557216
+wlan1: 9320599998
+PlayerServer current state is: PLAYER_STARTED
+bitrate = 524481 | codec_mime = video/hevc | frame_rate = 2997.002997 | hdr_type = 0 | height = 1080 | rotation_angle = 0 | track_index = 1 | track_name = video | track_type = 1 | width = 1920 |
+PlayerServer current time is: 140875
+final-cell-hevc-seek
+Tue Dec 22 15:06:06 CST 2026
+rmnet0: 31720476804
+wlan0: 16165557216
+wlan1: 9320599998
+PlayerServer current state is: PLAYER_STARTED
+bitrate = 524481 | codec_mime = video/hevc | frame_rate = 2997.002997 | hdr_type = 0 | height = 1080 | rotation_angle = 0 | track_index = 1 | track_name = video | track_type = 1 | width = 1920 |
+PlayerServer current time is: 330273
+final-cell-avc
+Tue Dec 22 15:06:22 CST 2026
+rmnet0: 31732130408
+wlan0: 16165557216
+wlan1: 9320599998
+PlayerServer current state is: PLAYER_STARTED
+bitrate = 951831 | codec_mime = video/avc | frame_rate = 2997.002997 | hdr_type = 0 | height = 1080 | rotation_angle = 0 | track_index = 1 | track_name = video | track_type = 1 | width = 1920 |
+PlayerServer current time is: 352226
+
+[Before fix | 720P request after prefix]
+12-22 14:58:02.541 Lili open cid=42702277043 target=74 resume=0 play=true
+12-22 14:58:02.563 Lili codec AVC available=1,2,3 quality=64 sourceMs=22
+12-22 14:58:02.567 Lili network route=157
+12-22 14:58:03.041 Lili DASH state=prepared ms=0
+12-22 14:58:03.053 Lili tracks video/avc,video/mp4,audio/mp4a-latm
+12-22 14:58:03.060 Lili frame DASH 640x480 firstMs=519 actualMs=0
+12-22 14:58:03.101 Lili DASH state=playing ms=0
+12-22 14:58:06.191 Lili DASH state=error ms=6197
+12-22 14:58:06.192 Lili DASH failed 5411006
+12-22 14:58:06.198 Lili retry in=1000 ms=6197 play=true
+12-22 14:58:07.200 Lili open cid=42702277043 target=74 resume=6197 play=true
+12-22 14:58:07.319 Lili codec AVC available=1,2,3 quality=64 sourceMs=121
+12-22 14:58:10.780 Lili DASH state=error ms=6197
+12-22 14:58:10.781 Lili DASH failed 5411006
+12-22 14:58:10.783 Lili open cid=42702277043 target=74 resume=6197 play=true
+12-22 14:58:10.860 Lili codec AVC available=1 quality=64 sourceMs=3662
+12-22 14:58:11.666 Lili MP4 state=prepared ms=6197
+12-22 14:58:11.670 Lili tracks video/avc,audio/mp4a-latm
+12-22 14:58:12.358 Lili seekDone=6197
+12-22 14:58:12.368 Lili frame MP4 960x720 firstMs=5170 actualMs=6197
+12-22 14:58:12.370 Lili MP4 state=playing ms=6197
+
+[Normal build | 720P DASH retry from history]
+12-22 15:02:37.688 Lili open cid=42702277043 target=74 resume=39398 play=true
+12-22 15:02:37.876 Lili cached=false adaptive=false
+12-22 15:02:37.876 Lili codec AVC available=1,2,3 quality=64 sourceMs=191
+12-22 15:02:39.217 Lili DASH state=prepared ms=39398
+12-22 15:02:39.230 Lili tracks video/avc,audio/mp4a-latm
+12-22 15:02:41.284 Lili seekDone=39398
+12-22 15:02:41.311 Lili frame DASH 960x720 firstMs=3626 actualMs=39398
+12-22 15:02:41.328 Lili DASH state=playing ms=39398
+
+[Temporary test build | warm start from zero on Wi-Fi]
+12-22 15:08:06.589 Lili open cid=42702277043 target=74 resume=0 play=true
+12-22 15:08:06.596 Lili cached=true adaptive=true
+12-22 15:08:06.941 OnVideoSizeChangedCb is called, width = 640, height = 480
+12-22 15:08:06.948 Lili bitrate=269031 elapsed=1353
+12-22 15:08:06.960 Lili frame DASH 640x480 firstMs=371 actualMs=0
+12-22 15:08:10.356 Lili bitrate=469228 elapsed=4761
+12-22 15:08:22.005 OnVideoSizeChangedCb is called, width = 960, height = 720
+12-22 15:08:23.261 Lili servedPrefixBytes=508472
+12-22 15:08:25.665 Lili open cid=44298473403 target=80 resume=0 play=true
+12-22 15:08:25.672 Lili cached=true adaptive=true
+12-22 15:08:26.060 OnVideoSizeChangedCb is called, width = 852, height = 480
+12-22 15:08:26.066 Lili bitrate=262755 elapsed=1433
+12-22 15:08:26.087 Lili frame DASH 852x480 firstMs=424 actualMs=0
+12-22 15:08:29.447 Lili bitrate=951842 elapsed=4814
+12-22 15:08:41.159 OnVideoSizeChangedCb is called, width = 1920, height = 1080
+12-22 15:08:51.391 Lili servedPrefixBytes=479891

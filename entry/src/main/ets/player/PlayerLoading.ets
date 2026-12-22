@@ -17,6 +17,7 @@ async function resolveVideo(target: VideoTarget): Promise<VideoInfo> {
 export struct PlayerLoading {
   target: VideoTarget = { bvid: '' };
   ready: (video: VideoInfo) => void = () => {};
+  clicked: number = 0;
   @State failed: boolean = false;
   private attempt: number = 0;
 
@@ -66,5 +67,6 @@ export struct PlayerLoading {
         }
       }.padding($r('app.float.hui_space_l')).width('100%').alignItems(HorizontalAlign.Start)
     }.width('100%').height('100%')
+      .onAppear(() => console.info('Lili pageMs=' + (Date.now() - this.clicked)))
   }
 }

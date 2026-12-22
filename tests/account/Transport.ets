@@ -25,7 +25,11 @@ function shelfFor(cookie: string): Shelf {
 }
 export const AGENT: string = '';
 export const REFERER: string = '';
-export function useSession(cookie: string, onRejected?: () => void): void { cookieInUse = cookie; }
+export let sessionVersion: number = 0;
+export function useSession(cookie: string, onRejected?: () => void): void {
+  if (cookieInUse !== cookie) { sessionVersion++; }
+  cookieInUse = cookie;
+}
 
 export async function requestApi(path: string, binary: boolean = false, cookie: string = cookieInUse): Promise<Reply> {
   if (path.startsWith('v2/search/trending/ranking?') || path.startsWith('web-interface/suggest?')) {

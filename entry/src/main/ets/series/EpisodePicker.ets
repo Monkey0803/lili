@@ -3,6 +3,7 @@ import { HuiChoiceChip, HuiSheetHeader, HuiTheme, huiExtent } from 'harmony_ui';
 import { Part, timeLabel, VideoInfo } from '../data/Bili';
 import { EntryItem } from '../personal/Library';
 import { Recent } from '../personal/Recent';
+import { startup } from '../player/Startup';
 import { episodeColumns, episodePages, episodePageSize, episodeRows, episodeTarget } from './EpisodeLayout';
 
 const GROUP_SIZE: number = 30;
@@ -11,11 +12,13 @@ const GROUP_SIZE: number = 30;
 struct EpisodeRow {
   @Consume ui: HuiTheme;
   @Prop parts: Part[];
+  bvid: string = '';
   @Prop history: EntryItem[];
   @Prop target: number;
   @Prop start: number;
   @Prop columns: number;
   list: boolean = false;
+  preview: boolean = false;
   select: (cid: number) => void = () => {};
 
   private progress(part: Part): string {
@@ -40,6 +43,9 @@ struct EpisodeRow {
       .padding({ left: $r('app.float.hui_space_xs'), right: $r('app.float.hui_space_xs') })
       .backgroundColor(active ? this.ui.tint : $r('app.color.subtle')).borderRadius($r('app.float.hui_radius_media'))
       .accessibilityGroup(true).accessibilityText(part.part + ' ' + progress).accessibilityRole(AccessibilityRoleType.BUTTON)
+      .onVisibleAreaChange([0.65], (visible: boolean) => {
+        if (this.preview) { startup.show(part.bvid || this.bvid, visible, part.cid, part.epId); }
+      })
       .onClick(() => this.select(part.cid))
   }
 
@@ -84,8 +90,8 @@ export struct EpisodePreview {
   rows(start: number, end: number) {
     Column({ space: $r('app.float.hui_space_s') }) {
       ForEach(episodeRows(start, end, this.columns), (i: number) => {
-        EpisodeRow({ parts: this.video.parts.slice(i, Math.min(i + this.columns, end)),
-          history: this.history, target: this.target, start: i, columns: this.columns, select: this.select })
+        EpisodeRow({ parts: this.video.parts.slice(i, Math.min(i + this.columns, end)), bvid: this.video.bvid,
+          history: this.history, target: this.target, start: i, columns: this.columns, preview: true, select: this.select })
       }, (i: number) => i + ':' + this.columns)
     }.width('100%')
   }

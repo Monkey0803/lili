@@ -1,0 +1,39 @@
+12-22 14:45:19.463 Lili open cid=44200168295 target=74 resume=563000 play=true
+12-22 14:45:19.496 Lili codec AVC available=1,2,3 quality=64 sourceMs=33
+12-22 14:45:21.032 Lili open cid=44200168295 target=74 resume=563000 play=true
+12-22 14:45:21.052 Lili codec AVC available=1 quality=64 sourceMs=1589
+12-22 14:45:22.632 Lili frame MP4 1280x640 firstMs=3169 actualMs=563000
+12-22 14:45:22.647 Anime4K: Mode 2 output 2560x1280
+12-22 14:45:29.929 Lili open cid=44200168295 target=80 resume=577309 play=true
+12-22 14:45:30.156 Lili codec AVC available=1,2,3 quality=80 sourceMs=230
+12-22 14:45:31.114 Lili DASH state=prepared ms=577309
+12-22 14:45:33.156 Lili seekDone=577309
+12-22 14:45:33.166 Lili frame DASH 1920x960 firstMs=3240 actualMs=577309
+12-22 14:45:33.180 Anime4K: Mode 2 output 3840x1920
+12-22 14:45:33.225 Lili DASH state=playing ms=577309
+12-22 14:45:43.650 Lili open cid=44232280033 target=74 resume=38000 play=true
+12-22 14:45:43.668 Lili codec AVC available=1,2,3 quality=64 sourceMs=18
+12-22 14:45:44.675 Lili open cid=44232280033 target=74 resume=38000 play=true
+12-22 14:45:44.699 Lili codec AVC available=1 quality=64 sourceMs=1049
+12-22 14:45:45.938 Lili frame MP4 1278x674 firstMs=2288 actualMs=38000
+12-22 14:45:45.961 Anime4K: Mode 2 output 2556x1348
+12-22 14:45:53.389 Lili open cid=44232280033 target=80 resume=52583 play=true
+12-22 14:45:53.610 Lili codec AVC available=1,2,3 quality=80 sourceMs=224
+12-22 14:45:54.841 Lili DASH state=prepared ms=52583
+12-22 14:45:57.325 Lili seekDone=52583
+12-22 14:45:57.335 Lili frame DASH 1919x1012 firstMs=3949 actualMs=52583
+12-22 14:45:57.355 Anime4K: Mode 2 output 3838x2024
+12-22 14:45:57.357 Lili DASH state=playing ms=52583
+12-22 14:46:12.017 Lili open cid=44298473403 target=74 resume=494000 play=true
+12-22 14:46:12.040 Lili codec AVC available=1,2,3 quality=64 sourceMs=23
+12-22 14:46:13.035 Lili open cid=44298473403 target=74 resume=494000 play=true
+12-22 14:46:13.056 Lili codec AVC available=1 quality=64 sourceMs=1039
+12-22 14:46:14.730 Lili frame MP4 1280x720 firstMs=2713 actualMs=494000
+12-22 14:46:21.596 Lili open cid=44298473403 target=80 resume=507565 play=true
+12-22 14:46:21.771 Lili codec AVC available=1,2,3 quality=80 sourceMs=178
+12-22 14:46:22.721 Lili DASH state=prepared ms=507565
+12-22 14:46:24.201 Lili seekDone=507565
+12-22 14:46:24.213 Lili frame DASH 1920x1080 firstMs=2620 actualMs=507565
+12-22 14:46:24.225 Lili DASH state=playing ms=507565
+12-22 14:46:32.469 Lili seekDone=117035
+12-22 14:47:10.034 Anime4K: Mode 2 output 3840x2160

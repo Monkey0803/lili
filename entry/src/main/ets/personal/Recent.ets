@@ -1,4 +1,5 @@
 import { RankStore } from '../data/Feed';
+import { StartupBudget } from '../data/StartupCache';
 import { HuiMaterialCapability, HuiAppearance, HuiModeStore } from 'harmony_ui';
 import { preferences } from '@kit.ArkData';
 import { EntryItem, merge } from './Library';
@@ -16,6 +17,20 @@ export class Recent implements RankStore {
   }
 
   private store?: preferences.Preferences;
+
+  async reserveMobilePrefix(): Promise<boolean> {
+    if (!this.store) { return false; }
+    try {
+      const key = 'startup.mobileSlots';
+      const saved = this.store.getSync(key, []) as number[];
+      const slots = StartupBudget.mobileSlots(saved, Date.now());
+      if (!slots) { return false; }
+      // Update synchronously before awaiting durability so overlapping callers see the reservation.
+      this.store.putSync(key, slots);
+      await this.store.flush();
+      return true;
+    } catch (_) { return false; }
+  }
 
   init(context: Context): void {
     try { this.store = preferences.getPreferencesSync(context, { name: Recent.storeName }); }
@@ -107,8 +122,12 @@ export class Recent implements RankStore {
   }
 
   read(uid: string): EntryItem[] {
-    try { return JSON.parse(this.store?.getSync(uid || 'guest', '[]') as string) as EntryItem[]; }
-    catch (_) { return []; }
+    try {
+      const rows = JSON.parse(this.store?.getSync(uid || 'guest', '[]') as string) as EntryItem[];
+      if (!Array.isArray(rows)) { return []; }
+      return rows.filter((v: EntryItem) => !!v && typeof v.id === 'string' &&
+        Number.isSafeInteger(v.cid) && v.cid >= 0 && Number.isFinite(v.progress));
+    } catch (_) { return []; }
   }
 
   async removeHistory(uid: string, id: string = ''): Promise<void> {

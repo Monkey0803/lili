@@ -30,11 +30,18 @@ export class LinkMonitor {
       net.on('netAvailable', update);
       net.on('netLost', update);
       net.register((err) => {
-        if (err) { console.warn('Lili network observation unavailable'); return; }
+        if (err) {
+          if (this.listener === net) { this.listener = undefined; }
+          console.warn('Lili network observation unavailable');
+          return;
+        }
         if (this.listener !== net) { net.unregister(() => {}); return; }
         check();
       });
-    } catch (_) { console.warn('Lili network observation unavailable'); }
+    } catch (_) {
+      this.stop();
+      console.warn('Lili network observation unavailable');
+    }
   }
 
   stop(): void {

@@ -1,6 +1,8 @@
 mod clock;
 mod dash;
 mod dm;
+mod prefix;
+mod rendition;
 use std::{
     cell::RefCell,
     ffi::{CString, c_char},

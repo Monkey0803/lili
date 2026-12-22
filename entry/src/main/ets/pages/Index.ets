@@ -1,3 +1,4 @@
+import { startup } from '../player/Startup';
 import { ListPositions } from '../ui/ListPositions';
 import { huiExtent, huiMediaColumns, huiReportScroll, huiIsUserScroll } from 'harmony_ui';
 import { KeyboardAvoidMode, LengthMetrics } from '@kit.ArkUI';
@@ -183,6 +184,7 @@ struct Index {
     this.ui = appearance(this.blue, this.recent.materialLevel(), this.recent.materialEnabled());
     this.accounts.removed = (uid: string) => this.recent.clear(uid);
     this.accounts.changed = () => {
+      startup.bind(this.recent, this.accounts.current);
       this.updates.bind(this.accounts.current, this.recent);
       this.discovery.bind(this.recent, this.accounts.current);
       if (this.route() === 'sms') { this.paths.pop(false); }
@@ -204,6 +206,7 @@ struct Index {
     this.accounts.restore();
   }
   aboutToDisappear(): void {
+    startup.dispose();
     this.clearResults();
     this.restoreKeyboardMode(this.keyboardOwner);
     this.safeArea.detach();
@@ -213,6 +216,7 @@ struct Index {
     clearTimeout(this.restoreTimer);
   }
   onPageShow(): void {
+    startup.foreground(true);
     this.safeArea.refresh();
     HuiMaterialCapability.refreshMaterialState();
     const next = appearance(this.blue, this.ui.materialLevel ?? 'adaptive', this.ui.materialEnabled);
@@ -224,6 +228,7 @@ struct Index {
     if (this.initialized) { this.accounts.resume(); }
   }
   onPageHide(): void {
+    startup.foreground(false);
     this.active = false;
     if (this.accounts.scanning && !this.accounts.busy) { this.accounts.cancel(); }
   }
@@ -428,6 +433,8 @@ struct Index {
         top: item.y, version: this.feed.source.version } : undefined;
     }
     const page = new NavigationPage();
+    page.clicked = Date.now();
+    startup.open(target, info);
     page.video = info;
     page.target = target;
     page.ms = Math.max(0, target.progress ?? 0) * 1000;
@@ -439,6 +446,7 @@ struct Index {
 
   private videoReady(page: NavigationPage, video: VideoInfo): void {
     if (this.playerId !== page.id || this.pendingPlayerId !== page.id) { return; }
+    console.info('Lili detailMs=' + (Date.now() - page.clicked));
     page.video = video;
     this.pendingPlayerId = -1;
   }
@@ -461,7 +469,7 @@ struct Index {
   }
 
   @Builder
-  card(v: VideoInfo, index: number, ranking: boolean) {
+  card(v: VideoInfo, index: number, ranking: boolean, recommend: boolean) {
     Column({ space: $r('app.float.hui_space_s') }) {
       VideoTile({ cover: v.pic + '@640w_360h_1c.webp', title: v.title, duration: v.duration,
         rank: ranking ? index + 1 : 0, highlight: this.ui.fill })
@@ -470,7 +478,9 @@ struct Index {
         SymbolGlyph($r('sys.symbol.play_fill')).fontSize($r('app.float.hui_icon_10')).fontColor([$r('app.color.secondary')])
         Text(count(v.views)).fontSize($r('app.float.hui_font_size_metadata')).fontColor($r('app.color.secondary'))
       }.width('100%')
-    }.alignItems(HorizontalAlign.Start).onClick(() => this.play({ bvid: v.bvid, title: v.title, pic: v.pic }))
+    }.alignItems(HorizontalAlign.Start)
+      .onVisibleAreaChange([0.65], (show: boolean) => startup.show(v.bvid, show, 0, 0, recommend))
+      .onClick(() => this.play({ bvid: v.bvid, title: v.title, pic: v.pic }))
   }
 
   private chooseChannel(index: number): void {
@@ -605,7 +615,8 @@ struct Index {
           }, (hit: Hit) => JSON.stringify(hit))
         } else {
           LazyForEach($$.model.source, (v: VideoInfo, index: number) => {
-            GridItem() { this.card(v, index, $$.model.section === FeedTab.Ranking) }
+            GridItem() { this.card(v, index, $$.model.section === FeedTab.Ranking,
+              $$.home && $$.model.section === FeedTab.Recommend) }
           }, (v: VideoInfo) => $$.model.source.key(v))
         }
       }.columnsTemplate($$.model.filters.kind ? '1fr' : '1fr '.repeat(this.columns).trim()).rowsGap($r('app.float.hui_space_xl')).columnsGap($r('app.float.hui_space_m'))
@@ -622,6 +633,7 @@ struct Index {
         })
         .onDidScroll((delta: number, state: ScrollState) => {
           if (!($$.home ? this.manualHome : this.manualSearch)) { return; }
+          if (Math.abs(delta) > 10) { startup.scroll(); }
           if (state === ScrollState.Scroll) { $$.model.pagination.drag(delta); this.next($$.model); }
           if (state !== ScrollState.Idle) { this.catalogScroll($$.home, delta); }
         })
@@ -1005,7 +1017,7 @@ struct Index {
           this.inboxPage(page.inbox!, page)
         } else if (name === 'player') {
           if (this.playerId === page.id && this.pendingPlayerId === page.id && page.target) {
-            PlayerLoading({ target: page.target, ready: (video: VideoInfo) => this.videoReady(page, video) })
+            PlayerLoading({ target: page.target, clicked: page.clicked, ready: (video: VideoInfo) => this.videoReady(page, video) })
           } else if (this.playerId === page.id && page.video) {
             WatchPage({ backFromCaptions: () => this.backFromCaptions(),
               clearance: this.pageClearance(), updates: this.updates, invalidate: () => { this.revision++; },

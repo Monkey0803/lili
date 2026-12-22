@@ -15,6 +15,7 @@ export interface VideoTarget {
 
 // Each push owns its scroll position and page state, even for repeated routes.
 export class NavigationPage {
+  clicked: number = 0;
   readonly motion: HuiScrollNavigation = new HuiScrollNavigation();
   readonly scroller: Scroller = new Scroller();
   unlockPlayer?: () => boolean;

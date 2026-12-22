@@ -1,3 +1,4 @@
+import { ANIME_MODES } from './AnimeOutput';
 import { SHORT_SCROLL } from '../ui/ScrollNavigation';
 import { HuiSheetHeader, HuiTheme, HuiButton, huiMenuOptions, HuiMenu, HuiSettingRow, MenuSpec } from 'harmony_ui';
 import { SwitchControl } from '../ui/Appearance';
@@ -10,6 +11,10 @@ export struct PlaySheet {
   @Consume ui: HuiTheme;
   @ObjectLink plan: PlayPlan;
   @Prop community: boolean = false;
+  @Prop animeMode: number = 0;
+  @Prop fallback: boolean = false;
+  @Prop canChange: boolean = false;
+  selectAnime: (mode: number) => void = () => {};
   @Prop multiple: boolean;
   @Link panel: string;
   @Link backgroundPlay: boolean;
@@ -24,6 +29,11 @@ export struct PlaySheet {
     const modes = playbackModes(this.multiple);
     return choiceMenu(modes.map((mode: number) => MODES[mode]), modes.indexOf(this.plan.mode),
       (index: number) => this.choose(modes[index]));
+  }
+
+  @Builder
+  animeOptions() {
+    HuiMenu(choiceMenu(ANIME_MODES, this.animeMode, this.selectAnime).inWindow(this.getUIContext()), this.ui)
   }
 
   @Builder
@@ -60,6 +70,13 @@ export struct PlaySheet {
           Divider().color($r('app.color.subtle'))
           this.preference(false)
           this.preference(true)
+          Row() {
+            HuiSettingRow({ title: 'Anime4K 超分' }) {
+              MenuLabel({ label: this.fallback ? '已回退原画' : ANIME_MODES[this.animeMode] })
+            }
+          }.width('100%').accessibilityGroup(true).accessibilityRole(AccessibilityRoleType.BUTTON)
+            .enabled(this.canChange).opacity(this.canChange ? 1 : 0.5)
+            .bindMenu(this.animeOptions(), huiMenuOptions(this.ui, { placement: Placement.BottomRight }))
           if (this.community) {
             HuiSettingRow({ title: '空降助手', clickable: true, onAction: () => { this.panel = '空降助手'; } }) {
               SymbolGlyph($r('sys.symbol.chevron_right')).fontSize($r('app.float.hui_icon_14')).fontColor([$r('app.color.secondary')])

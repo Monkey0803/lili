@@ -1,9 +1,41 @@
+import { AnimeOutput } from './AnimeOutput';
+import { readableTrack, routeId } from '../data/MediaPrefix';
 import { audio } from '@kit.AudioKit';
 import { media } from '@kit.MediaKit';
 import { HuiVideoSession, HUI_VIDEO_RATES } from 'harmony_ui';
 import { AGENT, REFERER } from '../data/Transport';
 import { LinkMonitor } from './LinkMonitor';
 import { VideoUnavailable, Source, stream, qualityLabel, CODECS } from '../data/Bili';
+
+// Remember only successful, equivalent HD fallbacks for this route. Do not
+// retain signed URLs, account information, or infer results across formats.
+class RouteTiming {
+  private route: number = -1;
+  private quality: number = 0;
+  private until: number = 0;
+  private count: number = 0;
+
+  delay(route: number, quality: number, coldHD: boolean = false): number {
+    const repeated = route >= 0 && this.route === route && this.quality === quality && this.count >= 2 &&
+      Date.now() < this.until;
+    // Give a cached fragment time to render. Uncached HD can request an equivalent backup sooner.
+    if (coldHD && quality >= 64) { return repeated ? 100 : 350; }
+    return repeated ? 200 : 900;
+  }
+
+  observe(route: number, quality: number, backup: boolean): void {
+    if (route < 0 || quality < 64) { return; }
+    if (!backup || this.route !== route || this.quality !== quality || Date.now() >= this.until) {
+      this.count = 0;
+      this.until = Date.now() + 120000;
+    }
+    this.route = route;
+    this.quality = quality;
+    if (backup) { this.count++; }
+  }
+}
+
+const routeTiming: RouteTiming = new RouteTiming();
 
 export const RATES: number[] = HUI_VIDEO_RATES;
 
@@ -47,10 +79,95 @@ export class Playback {
   paused: () => void = () => {};
   completed: () => void = () => {};
   notify: (text: string) => void = () => {};
+  animeMode: number = 0;
+  activeAnime: number = 0;
+  animeFallback: boolean = false;
+  switchingAnime: boolean = false;
+  private output?: AnimeOutput;
+  private draining?: Promise<void>;
+
+  get canCapture(): boolean {
+    return this.ready && !this.switchingAnime && (!this.output || this.activeAnime === this.animeMode);
+  }
+
+  private detachOutput(): void {
+    if (this.output) {
+      this.draining = this.output.close();
+      this.output = undefined;
+    }
+    this.activeAnime = 0;
+  }
+
+  private reloadOutput(): void {
+    this.accelerated = false;
+    this.retries = 0;
+    this.retry(this.lastWasMp4);
+  }
+
+  private fallbackOutput(): void {
+    this.animeFallback = true;
+    this.detachOutput();
+    this.notify('当前无法使用 Anime4K，已切回原画');
+  }
+
+  private async inputSurface(token: number, live: boolean = false): Promise<string> {
+    if (this.draining) {
+      await this.draining;
+      if (token !== this.version) { return ''; }
+      this.draining = undefined;
+    }
+    if (!this.animeMode || this.animeFallback) { return this.surface; }
+    const output = new AnimeOutput();
+    this.output = output;
+    const input = await output.open(this.surface, (mode: number) => {
+      if (this.output === output) { this.activeAnime = mode; }
+    }, () => {
+      if (this.output !== output || this.version !== token) { return; }
+      if (live && !this.activeAnime) {
+        this.detachOutput();
+      } else { this.fallbackOutput(); }
+      this.reloadOutput();
+    });
+    if (token !== this.version || this.output !== output) { return ''; }
+    if (!input) { this.fallbackOutput(); return this.surface; }
+    return input;
+  }
+
+  async selectAnime(mode: number): Promise<void> {
+    if (this.switchingAnime || !this.ready || (mode === this.animeMode && !this.animeFallback)) { return; }
+    this.animeMode = mode;
+    this.animeFallback = false;
+    if (mode && this.output) {
+      this.output.update(this.width, this.height, mode, this.ratio);
+      return;
+    }
+    // Paused decoders need a fresh prepared frame, not just a new surface.
+    if (!this.playing) { this.reloadOutput(); return; }
+    const token = this.version;
+    const player = this.engine;
+    this.switchingAnime = true;
+    this.detachOutput();
+    try {
+      const surface = await this.inputSurface(token, true);
+      if (!surface || !player || token !== this.version || player !== this.engine) { return; }
+      if (!this.playing) { this.reloadOutput(); return; }
+      player.surfaceId = surface;
+      this.setRatio(this.ratio);
+    } catch (_) {
+      if (token === this.version) { this.reloadOutput(); }
+    } finally {
+      if (token === this.version) { this.switchingAnime = false; }
+    }
+  }
+
   private ratio: number = 0;
   setRatio(mode: number): void {
     if (canIUse('SystemCapability.Multimedia.Media.Core')) {
       this.ratio = mode;
+      if (this.output) {
+        this.output.update(this.width, this.height, this.animeMode, mode);
+        return;
+      }
       if (!this.engine || !this.ready) { return; }
       try {
         // @SuppressWarnings syscap
@@ -76,7 +193,22 @@ export class Playback {
   private retries: number = 0;
   private moved: number = 0;
   private started: number = 0;
+  private clicked: number = 0;
+  private firstFrame: number = 0;
+  private stalls: number = 0;
+  private primed?: Promise<media.AVPlayer | undefined>;
+  private closeSource?: () => void;
+  private promote?: () => void;
+  private manualChoice: number = 0;
+  private accelerated: boolean = false;
+
+  prime(): void {
+    if (!this.engine && !this.primed) {
+      this.primed = this.session.create().catch(() => undefined);
+    }
+  }
   buffering: boolean = false;
+  loading: (waiting: boolean) => void = () => {};
   private target: number = 0;
   private bvid: string = '';
   private cid: number = 0;
@@ -94,17 +226,26 @@ export class Playback {
     this.release();
   }
 
-  private release(): void {
+  private release(keepPrime: boolean = false): void {
     this.resumeOnFocus = false;
     this.boosting = false;
     this.rate = this.selectedRate;
     ++this.version;
+    this.switchingAnime = false;
+    this.detachOutput();
     clearTimeout(this.retryTimer);
     clearTimeout(this.backupTimer);
     clearInterval(this.watchdog);
     clearTimeout(this.timeout);
-    this.session.close();
+    this.promote = undefined;
+    this.closeSource?.();
+    this.closeSource = undefined;
+    if (!keepPrime) {
+      this.primed = undefined;
+      this.session.close();
+    }
     this.buffering = false;
+    this.loading(false);
     this.playing = false;
     this.ready = false;
     this.finishSeek(false);
@@ -112,7 +253,14 @@ export class Playback {
   }
 
   private epId: number = 0;
-  start(bvid: string, cid: number, surface: string, resume: number = 0, epId: number = 0, autoplay: boolean = true): void {
+  start(bvid: string, cid: number, surface: string, resume: number = 0, epId: number = 0, autoplay: boolean = true,
+    clicked: number = 0): void {
+    this.animeFallback = false;
+    this.clicked = clicked || Date.now();
+    this.firstFrame = 0;
+    this.stalls = 0;
+    this.accelerated = autoplay && resume === 0;
+    console.info('Lili surfaceMs=' + (Date.now() - this.clicked));
     this.sleeping = false;
     this.reconnecting = '';
     this.lastWasMp4 = false;
@@ -172,6 +320,7 @@ export class Playback {
   unavailable: () => void = () => {};
 
   manualRetry(): void {
+    this.accelerated = false;
     this.lastWasMp4 = false;
     this.retries = 0;
     this.retry();
@@ -192,6 +341,8 @@ export class Playback {
 
   selectQuality(target: number): void {
     if (!this.ready || !this.choices.includes(target)) { return; }
+    this.promote = undefined;
+    this.manualChoice++;
     this.target = target;
     if (target !== this.quality) { this.manualRetry(); }
   }
@@ -228,14 +379,15 @@ export class Playback {
   }
 
   private canSwitchEarly(): boolean {
-    return this.epId > 0 && !this.target && !this.preferred && !this.retries &&
-      this.quality > 0 && this.quality <= 32 && !this.preview;
+    return !this.preferred && !this.retries && this.quality > 0 && !this.preview;
   }
 
   private async open(dash: boolean, resume: number, autoplay: boolean, excluded: number = 0,
-    fallback?: Promise<Source | undefined>, early: boolean = false): Promise<void> {
-    this.release();
+    fallback?: Promise<Source | undefined>, early: boolean = false, recoveryQuality: number = 0): Promise<void> {
+    this.release(!!this.primed);
     const token = this.version;
+    const route = routeId();
+    this.loading(true);
     this.position = resume;
     this.quality = 0;
     console.info('Lili open cid=' + this.cid + ' target=' + this.target + ' resume=' + resume + ' play=' + autoplay);
@@ -244,25 +396,45 @@ export class Playback {
     this.error = '';
     let selected = 0;
     let rendered = false;
+    let optimized = false;
+    let restoreQuality = 0;
+    let upgradeTime = 0;
+    const initialChoice = this.manualChoice;
     let backup: Promise<Source | undefined> | undefined = undefined;
     const fail = (reason: string): void => {
       if (this.version !== token) { return; }
       console.warn('Lili ' + this.format + ' failed ' + reason);
-      if (rendered || this.offline) { this.recover(); }
-      else if (dash && selected > 1 && !excluded) {
+      if (this.output && !this.offline && !dash && reason !== 'source' && reason !== '5411006') {
+        this.fallbackOutput();
+        this.reloadOutput();
+        return;
+      }
+      if (rendered && !this.offline && restoreQuality && initialChoice === this.manualChoice &&
+        Date.now() - upgradeTime < 10000) {
+        this.accelerated = false;
+        this.open(true, this.position, this.wanted, 0, undefined, true, restoreQuality);
+      } else if (rendered || this.offline) {
+        this.accelerated = false;
+        this.recover();
+      } else if (optimized && !early && (reason !== '5411006' || this.quality >= 64)) {
+        this.accelerated = false;
+        this.open(true, this.position, this.wanted, 0, undefined, true);
+      } else if (dash && selected > 1 && !excluded) {
         this.notify(CODECS[selected] + ' 播放失败，尝试兼容编码');
         this.open(true, this.position, this.wanted, selected, undefined, early);
       } else if (dash) { this.open(false, this.position, this.wanted, 0, backup); }
       else if (early) {
         // A slow DASH may still be valid. Give it a full attempt if the shortcut failed.
+        this.accelerated = false;
         this.open(true, this.position, this.wanted, 0, undefined, true);
       } else { this.recover(); }
     };
     try {
-      const pending = this.session.create().catch(() => undefined);
+      const pending = this.primed ?? this.session.create().catch(() => undefined);
+      this.primed = undefined;
       let denied = false;
-      const source = await (fallback ?? stream(this.bvid, this.cid, dash, this.target, this.epId,
-        excluded ? 1 : this.preferred, excluded).catch((err: Error) => {
+      const source = await (fallback ?? stream(this.bvid, this.cid, dash, recoveryQuality || this.target, this.epId,
+        excluded ? 1 : this.preferred, excluded, this.accelerated && !this.retries).catch((err: Error) => {
           denied = err instanceof VideoUnavailable;
           return undefined;
         }));
@@ -274,9 +446,13 @@ export class Playback {
         return;
       }
       if (!player || !source || this.version !== token) {
+        source?.close?.();
         fail('source');
         return;
       }
+      this.closeSource = source.close;
+      optimized = !!source.cached || !!source.upgrade;
+      console.info('Lili cached=' + !!source.cached + ' adaptive=' + !!source.upgrade);
       selected = source.codec;
       this.codec = selected;
       if (dash || !this.codecs.length) { this.codecs = source.codecs; }
@@ -285,31 +461,80 @@ export class Playback {
       if (this.preferred && selected !== this.preferred) { this.notify('当前使用 ' + CODECS[selected] + ' 编码'); }
       this.preview = source.preview;
       this.quality = source.quality;
+      if (source.upgrade && source.initial && canIUse('SystemCapability.Multimedia.Media.Core')) {
+        const choice = this.manualChoice;
+        const high = source.upgrade;
+        const low = source.initial;
+        player.on('availableBitrates', (rates: number[]) => {
+          if (choice !== this.manualChoice || token !== this.version || !rates.includes(high) || !rates.includes(low) || rendered) { return; }
+          try {
+            player.setBitrate(low);
+            this.promote = () => {
+              readableTrack(source.verifyUrl || '').then((ok: boolean) => {
+                if (choice !== this.manualChoice || token !== this.version) { return; }
+                if (!ok) { console.info('Lili upgrade deferred'); return; }
+                const switchTrack = (): void => {
+                  if (choice !== this.manualChoice || token !== this.version) { return; }
+                  restoreQuality = source.low || 0;
+                  upgradeTime = Date.now();
+                  try { player.setBitrate(high); }
+                  catch (_) { restoreQuality = 0; console.info('Lili upgrade unavailable'); }
+                };
+                if (this.playing && this.wanted && this.foreground && !this.buffering) { switchTrack(); }
+                else { this.promote = switchTrack; }
+              }).catch(() => console.info('Lili upgrade unavailable'));
+            };
+          } catch (_) { this.promote = undefined; }
+        });
+        player.on('bitrateDone', (value: number) => {
+          if (token !== this.version) { return; }
+          this.quality = value === low ? (source.low || source.quality) : source.quality;
+          console.info('Lili bitrate=' + value + ' elapsed=' + (Date.now() - this.clicked));
+        });
+      }
       if (dash || !this.choices.length) { this.choices = source.choices; }
       if (!dash && source.quality && !this.choices.includes(source.quality)) {
         this.choices = this.choices.concat([source.quality]);
       }
-      // The system retries denied episode requests internally for several seconds.
-      // Only fetch a backup URL if automatic SD playback is still waiting for prepare.
+      let input = this.surface;
+      if (this.draining || (this.animeMode && !this.animeFallback)) {
+        input = await this.inputSurface(token);
+        if (!input || token !== this.version) { return; }
+      }
+      player.on('videoSizeChange', (width: number, height: number) => {
+        if (token !== this.version || width <= 0 || height <= 0) { return; }
+        this.width = width;
+        this.height = height;
+        this.output?.update(width, height, this.animeMode, this.ratio);
+      });
+      // DASH failures may take several seconds to surface on either entry path.
+      // Keep the requested quality on manual/HD paths. A late response must never replace a prepared session.
       if (dash && !early && autoplay && this.canSwitchEarly()) {
         this.backupTimer = setTimeout(() => {
           if (this.version !== token || this.ready || !this.wanted) { return; }
-          backup = stream(this.bvid, this.cid, false, 0, this.epId).catch(() => undefined);
+          const required = this.target || source.quality > 32 ? source.quality : 0;
+          backup = stream(this.bvid, this.cid, false, required, this.epId).catch(() => undefined);
           backup.then((mp4: Source | undefined) => {
-            if (!mp4 || mp4.preview || !mp4.quality || token !== this.version || this.ready || !this.wanted) { return; }
-            console.info('Lili episode fallback elapsedMs=' + (Date.now() - this.started));
+            if (!mp4 || mp4.preview || !mp4.quality || mp4.quality < required || token !== this.version || this.ready || !this.wanted) { return; }
+            console.info('Lili fallback elapsedMs=' + (Date.now() - this.started));
             this.open(false, this.position, this.wanted, 0, Promise.resolve(mp4), true);
           });
-        }, 1250);
+        }, this.epId ? 650 : routeTiming.delay(route, source.quality, !source.cached && !resume));
       }
       this.timeout = setTimeout(() => fail('timeout'), 12000);
       await this.session.load(player, {
-        url: source.url, headers: { 'Referer': REFERER, 'User-Agent': AGENT }, surface: this.surface,
+        url: source.url, headers: { 'Referer': REFERER, 'User-Agent': AGENT }, surface: input,
         resume: resume, useRange: () => !dash && !this.retries, showFirstFrame: !autoplay,
         shouldPlay: () => this.foreground && this.wanted && !this.sleeping,
         onInterrupt: (event: audio.InterruptEvent) => this.interrupt(event),
         onError: (code: number) => fail(String(code)),
-        onBuffer: (busy: boolean) => { this.buffering = busy; },
+        onBuffer: (busy: boolean) => {
+          if (busy && !this.buffering && this.firstFrame && Date.now() - this.firstFrame <= 10000) {
+            console.info('Lili startupStalls=' + (++this.stalls));
+          }
+          this.buffering = busy;
+          this.loading(busy);
+        },
         onSpeed: (rate: number) => {
           if (rate === this.rate) { this.changed(false); }
         },
@@ -328,6 +553,13 @@ export class Playback {
         onFrame: () => {
           if (rendered) { return; }
           rendered = true;
+          if (!this.epId && !source.preview && !this.preferred && !this.retries && (dash || (early && fallback))) {
+            routeTiming.observe(route, source.quality, !dash);
+          }
+          if (!this.firstFrame && autoplay) {
+            this.firstFrame = Date.now();
+            console.info('Lili clickToFrameMs=' + (this.firstFrame - this.clicked) + ' quality=' + this.quality);
+          }
           clearTimeout(this.timeout);
           const timing = autoplay ? ' firstMs=' + (Date.now() - this.started) : ' manual';
           console.info('Lili frame ' + this.format + ' ' + player.width + 'x' + player.height + timing + ' actualMs=' + player.currentTime);
@@ -362,8 +594,12 @@ export class Playback {
         return;
       }
       const idle = now - this.moved;
+      if (this.buffering || idle >= 1500) { stable = 0; }
+      if (this.promote && this.firstFrame && stable >= 2 && !this.buffering) {
+        try { this.promote(); this.promote = undefined; } catch (_) { stable = 0; }
+      }
       if (idle > 10000) { this.recover(); }
-      else if (idle < 1500 && ++stable >= 5) { this.retries = 0; }
+      else if (!this.buffering && idle < 1500 && ++stable >= 5) { this.retries = 0; }
     }, 1000);
   }
 
@@ -383,7 +619,7 @@ export class Playback {
           console.info('Lili tracks ' + tracks.map((t: media.MediaDescription) => String(t[media.MediaDescriptionKey.MD_KEY_CODEC_MIME])).join(','));
         }
       }).catch(() => {});
-      if (this.target && this.quality !== this.target) { this.notify('所选画质不可用，已切换至 ' + qualityLabel(this.quality)); }
+      if (!this.promote && this.target && this.quality !== this.target) { this.notify('所选画质不可用，已切换至 ' + qualityLabel(this.quality)); }
       if (this.rate !== 1) { this.setRate(this.rate); }
       if (this.segmentMuted || this.volume !== 1) { this.setVolume(this.volume); }
       if (!this.foreground || !this.wanted || this.sleeping) { clearTimeout(this.timeout); }

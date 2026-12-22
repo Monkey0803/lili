@@ -1,3 +1,4 @@
+import { startup } from '../player/Startup';
 import { SHORT_SCROLL } from '../ui/ScrollNavigation';
 import { HuiEmptyState, HuiMediaBadge, huiExtent } from 'harmony_ui';
 import { RetryAction } from '../ui/Appearance';
@@ -48,7 +49,8 @@ export struct Recommendations {
                 Text(v.author + ' · ' + count(v.views) + ' 播放').fontSize($r('app.float.hui_font_size_label')).fontColor($r('app.color.secondary'))
                   .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
               }.layoutWeight(1).alignItems(HorizontalAlign.Start)
-            }.width('100%').onClick(() => this.open(v))
+            }.width('100%').onVisibleAreaChange([0.65], (show: boolean) => startup.show(v.bvid, show))
+            .onClick(() => this.open(v))
           }
         }, (v: VideoInfo) => v.bvid)
       }

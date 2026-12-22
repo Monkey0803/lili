@@ -60,10 +60,28 @@ static napi_value SupportsVideo(napi_env env, napi_callback_info info) {
     return result;
 }
 
+extern "C" uint32_t lili_close(uint16_t);
+static napi_value CloseManifest(napi_env env, napi_callback_info info) {
+    napi_value arg, result;
+    size_t count = 1;
+    uint32_t port = 0, served = 0;
+    if (napi_get_cb_info(env, info, &count, &arg, nullptr, nullptr) == napi_ok && count == 1 &&
+        napi_get_value_uint32(env, arg, &port) == napi_ok && port <= UINT16_MAX) {
+        served = lili_close(static_cast<uint16_t>(port));
+    }
+    napi_create_uint32(env, served, &result);
+    return result;
+}
+
+napi_value StartAnime(napi_env, napi_callback_info);
+napi_value SetAnime(napi_env, napi_callback_info);
 static napi_value Init(napi_env env, napi_value exports) {
     napi_property_descriptor methods[] = {
+        {"startAnime", nullptr, StartAnime, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"setAnime", nullptr, SetAnime, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"supportsVideo", nullptr, SupportsVideo, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"decode", nullptr, Parse<false>, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"closeManifest", nullptr, CloseManifest, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"manifest", nullptr, Parse<true>, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"clock", nullptr, Clock, nullptr, nullptr, nullptr, napi_default, nullptr}
     };

@@ -85,7 +85,7 @@ assert.equal(videoRequests.length, 3);
 // A rotation can change the first Grid row while preserving its intra-row offset.
 const Home = runInNewContext(stripTypeScriptTypes(
   'class Home {\n' + ['homeItem', 'play', 'videoReady', 'restoreHomePosition'].map(method).join('\n') + '\n}\nHome'),
-  { NavigationPage: class { static next = 0; id = ++this.constructor.next; }, ScrollAlign: { START: 'start' }, LengthMetrics: { vp: n => n } });
+  { startup: { open() {} }, NavigationPage: class { static next = 0; id = ++this.constructor.next; }, ScrollAlign: { START: 'start' }, LengthMetrics: { vp: n => n } });
 const jumps = [];
 let depth = 0;
 let opened;

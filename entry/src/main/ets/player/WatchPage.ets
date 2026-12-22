@@ -1,4 +1,5 @@
 import { EpisodeWalk, collectionOrder, hasNeighbor } from './EpisodeOrder';
+import { startup } from './Startup';
 import { EDITOR_SHEET_HEIGHT, SHORT_SCROLL } from '../ui/ScrollNavigation';
 import { SegmentSheet } from './SegmentSheet';
 import { Clip, LABELS, Rules, SegmentRun } from './Segments';
@@ -27,7 +28,8 @@ import { Discussion } from '../social/Discussion';
 import { ActionSheet } from '../social/ActionSheet';
 import { Recommendations } from './Recommendations';
 import { chapters, Point, publicLink, Suggestions } from './VideoDetails';
-import { copyLink, shareLink } from './ShareVideo';
+import { VideoShot } from './VideoShot';
+import { copyLink, shareLink, shareFrame } from './ShareVideo';
 import { detail, VideoUnavailable, CollectionItem, VideoInfo, Part, count, timeLabel, qualityLabel, QUALITIES, CODECS } from '../data/Bili';
 import { Playback, RATES } from './Playback';
 import { DanmakuSheet } from './DanmakuSheet';
@@ -134,12 +136,19 @@ export struct WatchPage {
   // Keep the outgoing card's content mounted until HuiSheet finishes sliding out.
   @State sheetKind: string = '';
   panelChanged(): void {
+    if (this.panel !== '截图预览' && this.previewUri) {
+      this.previewUri = '';
+      this.shot.endPreview();
+    }
     if (this.panel) {
-      if (this.panel !== '简介') { this.sheetKind = this.panel; }
+      if (this.panel !== '简介' && this.panel !== '截图预览') { this.sheetKind = this.panel; }
       this.cancelGesture();
     } else { this.reveal(); }
   }
   savePosition: (cid: number, ms: number) => void = () => {};
+  @State shot: VideoShot = new VideoShot();
+  @State thumbnail: boolean = false;
+  @State previewUri: string = '';
   @State player: Playback = new Playback();
   @State dm: DanmakuStyle = new DanmakuStyle();
   @State composer: Composer = new Composer();
@@ -179,6 +188,9 @@ export struct WatchPage {
 
   aboutToAppear(): void {
     this.sheetKind = this.panel;
+    this.shot.saved = () => { this.thumbnail = true; };
+    this.shot.notify = (message: string) => this.feedback(message);
+    this.player.animeMode = this.recent.option(this.uid, 'anime4k', [0, 1, 2], 0);
     this.player.preferred = this.recent.option(this.uid, 'codec', [0, 1, 2, 3], 0);
     this.player.defaults(this.recent.option(this.uid, 'quality', QUALITIES, 0), this.recent.option(this.uid, 'rate', RATES, 1));
     this.showDanmaku = this.recent.setting(this.uid, 'showDm', true);
@@ -195,6 +207,8 @@ export struct WatchPage {
     const index = this.video.parts.findIndex((v: Part) => v.cid === this.resumeCid);
     if (index >= 0) { this.part = index; }
     else if (this.resumeCid && this.resumeCid !== this.video.cid) { this.resume = 0; }
+    this.player.loading = (waiting: boolean) => startup.buffering(waiting);
+    this.player.prime();
     this.page.blocksDismiss = () => this.panelLocked();
     this.page.unlockPlayer = () => {
       if (!this.locked) { return false; }
@@ -306,6 +320,7 @@ export struct WatchPage {
     this.segmentRun = new SegmentRun();
     this.player.durationChanged = () => {};
     this.player.confirmed = () => {};
+    this.shot.close();
     this.player.stop();
   }
 
@@ -505,6 +520,8 @@ export struct WatchPage {
   }
 
   private start(): void {
+    this.thumbnail = false;
+    this.shot.reset();
     this.cancelGesture();
     this.reveal();
     this.composer.reset();
@@ -524,8 +541,10 @@ export struct WatchPage {
     }
     this.system.describe(this.currentCid(), this.video.title, episode?.part || this.video.author || 'Lili');
     this.player.start(episode?.bvid || this.video.bvid, this.currentCid(), this.surface.getXComponentSurfaceId(),
-      this.resume, episode?.epId, !this.initialOpen || this.recent.setting(this.uid, 'startPlay', true));
+      this.resume, episode?.epId, !this.initialOpen || this.recent.setting(this.uid, 'startPlay', true),
+      this.initialOpen ? this.page.clicked : 0);
     this.resetSegments();
+    this.page.clicked = 0;
     this.captions.discover();
     this.initialOpen = false;
     this.resume = 0;
@@ -629,6 +648,28 @@ export struct WatchPage {
   }
 
   @Builder
+  capture() {
+    if (this.player.canCapture && !this.changing) {
+      Row() {
+        SaveButton({ icon: SaveIconStyle.FULL_FILLED, buttonType: ButtonType.Circle })
+          .width($r('app.float.hui_size_42')).height($r('app.float.hui_size_42'))
+          .iconSize($r('app.float.hui_icon_size_small')).iconColor(Color.White).backgroundColor(Color.Black)
+          .userCancelEvent(true)
+          .onClick((_event: ClickEvent, result: SaveButtonOnClickResult) => {
+            this.shot.save(this.getUIContext().getHostContext() as common.UIAbilityContext,
+              this.surface.getXComponentSurfaceId(), result);
+          })
+      }.accessibilityGroup(true).accessibilityText('视频截图')
+        .onTouch((event: TouchEvent) => {
+          if (event.type === TouchType.Down) {
+            this.reveal();
+            this.shot.press(this.surface.getXComponentSurfaceId());
+          } else if (event.type === TouchType.Cancel) { this.shot.cancel(); }
+        })
+    }
+  }
+
+  @Builder
   screen() {
     Stack() {
       HuiVideoPlayer({ surfaceKey: 'surface', controller: this.surface,
@@ -672,7 +713,7 @@ export struct WatchPage {
         HuiButton({ theme: this.ui, label: '画中画播放中 · 返回播放器',
           onTap: () => this.system.closeMini() })
       } else if (this.changing) {
-        LoadingProgress().width(32).height(32).color(Color.White)
+        LoadingProgress().width($r('app.float.hui_size_32')).height($r('app.float.hui_size_32')).color(Color.White)
       } else if (this.switchError && !this.locked) {
         HuiButton({ theme: this.ui, label: this.switchError, onTap: () => this.retrySwitch() })
       } else if (this.player.error && !this.locked) {
@@ -713,7 +754,19 @@ export struct WatchPage {
           title: this.video.parts.length > 1 ? (this.video.seasonId ? '' : 'P' + (this.part + 1) + '  ') +
             this.video.parts[this.part].part : this.video.title,
           reveal: () => this.reveal(), change: (delta: number) => this.step(delta),
-          barrageActions: () => { this.danmakuBar() } })
+          capture: () => { this.capture() }, barrageActions: () => { this.danmakuBar() } })
+      }
+      if (this.thumbnail && this.shot.uri && !this.mini && !this.locked && !this.panel) {
+        Row() {
+          Image(this.shot.uri).width($r('app.float.hui_size_80')).height($r('app.float.hui_size_54')).objectFit(ImageFit.Contain)
+            .accessibilityText('预览已保存截图').onClick(() => {
+              this.previewUri = this.shot.preview();
+              this.panel = '截图预览';
+            })
+          IconAction({ label: '关闭缩略图', symbol: $r('sys.symbol.xmark'), overVideo: true,
+            run: () => { this.thumbnail = false; } })
+        }.backgroundColor($r('app.color.hui_overlay_feedback')).borderRadius($r('app.float.hui_radius_media'))
+          .position({ x: this.insets.left + 12, y: '50%' }).translate({ y: '-50%' })
       }
     }.width('100%').height(this.fullscreen ? '100%' : undefined).aspectRatio(this.fullscreen ? undefined : 16 / 9)
       .constraintSize({ maxHeight: this.fullscreen ? '100%' : '55%' })
@@ -1050,6 +1103,21 @@ export struct WatchPage {
           }.width('100%').constraintSize({ maxWidth: this.widthVp }).layoutWeight(1)
         }
       }.width('100%').height('100%').backgroundColor(this.fullscreen ? Color.Black : $r('app.color.start'))
+      if (this.panel === '截图预览') {
+        Stack({ alignContent: Alignment.TopEnd }) {
+          Image(this.previewUri).width('100%').height('100%').objectFit(ImageFit.Contain)
+            .onClick(() => { this.panel = ''; })
+          Row() {
+            IconAction({ label: '分享截图', symbol: $r('sys.symbol.share'), overVideo: true,
+              run: () => {
+                shareFrame(this.getUIContext().getHostContext() as common.UIAbilityContext, this.previewUri)
+                  .catch(() => this.social.toast('分享截图失败'));
+              } })
+            IconAction({ label: '关闭预览', symbol: $r('sys.symbol.xmark'), overVideo: true,
+              run: () => { this.panel = ''; } })
+          }.margin({ top: this.insets.top, right: this.insets.right })
+        }.width('100%').height('100%').backgroundColor(Color.Black)
+      }
       if (this.panel === '评论图片') {
         ActionSheet({ model: this.social, panel: this.$panel, login: this.login })
       }
@@ -1059,7 +1127,7 @@ export struct WatchPage {
       HuiSheet({ theme: this.ui,
         keyboardMode: this.panel === '发弹幕' || this.panel === '发表评论' ?
           SheetKeyboardAvoidMode.RESIZE_ONLY : SheetKeyboardAvoidMode.TRANSLATE_AND_RESIZE,
-        visible: !!this.panel && this.panel !== '评论图片' && this.panel !== '简介', side: this.fullscreen, sideWidth: PANEL_WIDTH,
+        visible: !!this.panel && this.panel !== '截图预览' && this.panel !== '评论图片' && this.panel !== '简介', side: this.fullscreen, sideWidth: PANEL_WIDTH,
         floatingSide: true, sideInsets: this.insets, onBack: this.backFromCaptions,
         initialSize: this.panelHeight(), showClose: false, locked: this.panelLocked(),
         onDismiss: () => { this.panel = ''; } }) {
@@ -1082,6 +1150,13 @@ export struct WatchPage {
               } })
           } else if (this.sheetKind === '播放设置') {
             PlaySheet({ community: !this.video.seasonId && !this.video.parts[this.part]?.epId, panel: this.$panel, plan: this.plan, backgroundPlay: $backgroundPlay,
+              animeMode: this.player.animeMode, fallback: this.player.animeFallback,
+              canChange: this.player.ready && !this.player.switchingAnime && !this.changing,
+              selectAnime: (mode: number) => {
+                if (!this.player.ready || this.player.switchingAnime || this.changing) { return; }
+                this.recent.saveOption(this.uid, 'anime4k', mode);
+                this.player.selectAnime(mode);
+              },
               multiple: this.multiple(), choose: (mode: number) => {
                 this.plan.mode = mode;
                 this.recent.saveMode(this.uid, !!this.video.seasonId, mode);

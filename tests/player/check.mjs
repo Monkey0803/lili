@@ -105,7 +105,7 @@ const connection = {
 const callbacks = [];
 const { Playback, LinkMonitor } = runInNewContext(stripTypeScriptTypes(
   session + '\n' + read('player/LinkMonitor') + '\n' + read('player/Playback')) + '\n({Playback, LinkMonitor})', {
-  connection, setTimeout: schedule, setInterval: schedule,
+  connection, routeId: () => route, setTimeout: schedule, setInterval: schedule,
   clearTimeout: id => timers.delete(id), clearInterval: id => timers.delete(id),
   canIUse: () => true,
   media: { PlaybackSpeed: {}, createAVPlayer: async () => undefined },
@@ -163,14 +163,18 @@ const { VideoUnavailable, checkVideoReply } = runInNewContext(stripTypeScriptTyp
   '\n({ VideoUnavailable, checkVideoReply })');
 let sourceFailure;
 const sources = [];
+const requestedQualities = [];
 const engines = [];
 let backupUrl;
+let adaptiveSource;
+let canUpgrade = false;
 let now = 10000;
 const { Playback: TestPlayer } = runInNewContext(stripTypeScriptTypes(
   session + '\n' + read('player/LinkMonitor') + '\n' + read('player/Playback')) + '\n({Playback})', {
-  connection, setTimeout: schedule, setInterval: schedule,
+  connection, routeId: () => route, setTimeout: schedule, setInterval: schedule,
   clearTimeout: id => timers.delete(id), clearInterval: id => timers.delete(id),
-  VideoUnavailable, CODECS: ['auto', 'AVC'], AGENT: '', REFERER: '', qualityLabel: String,
+  VideoUnavailable, readableTrack: async () => canUpgrade,
+  CODECS: ['auto', 'AVC'], AGENT: '', REFERER: '', qualityLabel: String,
   Date: { now: () => now },
   audio: { InterruptHint: { INTERRUPT_HINT_PAUSE: 2, INTERRUPT_HINT_STOP: 3, INTERRUPT_HINT_RESUME: 1 },
     InterruptForceType: { INTERRUPT_SHARE: 1 } },
@@ -183,6 +187,7 @@ const { Playback: TestPlayer } = runInNewContext(stripTypeScriptTypes(
       const engine = {
         events: [], handlers, duration: 300000,
         on(name, fn) { handlers[name] = fn; },
+        setBitrate(rate) { this.events.push(['bitrate', rate]); },
         async setMediaSource(url) { this.url = url; },
         async setPlaybackRange(start, end, mode) { this.events.push(['range', start, end, mode]); },
         async prepare() { this.events.push('prepare'); },
@@ -195,10 +200,12 @@ const { Playback: TestPlayer } = runInNewContext(stripTypeScriptTypes(
       return engine;
     }
   },
-  stream: async (bv, cid, dash) => {
+  stream: async (bv, cid, dash, quality) => {
+    requestedQualities.push(quality);
     sources.push(dash);
     if (sourceFailure) throw sourceFailure;
     if (!dash) return backupUrl;
+    if (adaptiveSource) return adaptiveSource;
     return { url: 'dash', quality: 32, codec: 1, codecs: [1], choices: [32] };
   }
 });
@@ -212,7 +219,7 @@ const mp4 = { url: 'fallback', quality: 16, codec: 1, codecs: [1], choices: [16]
 async function beginMp4() {
   backupUrl = mp4;
   await begin();
-  advance(1250);
+  advance(650);
   await flush();
   assert.equal(test.format, 'MP4');
   return test.engine;
@@ -229,7 +236,7 @@ await flush();
 primary.handlers.stateChange('prepared');
 await flush();
 assert.deepEqual(primary.events, [['range', 123000, -1, 3], 'prepare', 'play']);
-assert.ok(![...timers.values()].some(t => t.delay === 1250));
+assert.ok(![...timers.values()].some(t => t.delay === 650));
 const confirmed = [];
 test.confirmed = ms => confirmed.push(ms);
 test.seek(30000);
@@ -254,27 +261,27 @@ await flush();
 legacy.handlers.stateChange('prepared');
 await flush();
 assert.deepEqual(legacy.events, ['prepare', ['seek', 123000], 'play']);
-for (const field of ['preferred', 'target', 'retries', 'preview', 'quality', 'epId']) {
+for (const field of ['preferred', 'retries', 'preview', 'quality']) {
   const value = test[field];
-  test[field] = field === 'quality' ? 80 : field === 'epId' ? 0 : 1;
+  test[field] = field === 'quality' ? 0 : 1;
   assert.equal(test.canSwitchEarly(), false);
   test[field] = value;
 }
 backupUrl = { ...mp4, preview: true };
 const protectedDash = await begin();
-advance(1250);
+advance(650);
 await flush();
 assert.equal(test.engine, protectedDash);
 let finishBackup;
 backupUrl = new Promise(resolve => { finishBackup = resolve; });
 const fastDash = await begin();
-advance(1250);
+advance(650);
 fastDash.handlers.stateChange('prepared');
 finishBackup(mp4);
 await flush();
 assert.equal(test.engine, fastDash);
 const slowDash = await begin();
-advance(1250);
+advance(650);
 await flush();
 assert.equal(test.engine.url, 'fallback');
 assert.ok(slowDash.events.includes('release'));
@@ -282,10 +289,10 @@ assert.equal(test.position, 123000);
 test.engine.handlers.error({code: 1});
 await flush();
 assert.equal(test.engine.url, 'dash');
-assert.ok(![...timers.values()].some(t => t.delay === 1250));
+assert.ok(![...timers.values()].some(t => t.delay === 650));
 backupUrl = new Promise(resolve => { finishBackup = resolve; });
 const denied = await begin();
-advance(1250);
+advance(650);
 denied.handlers.error({code: 5411006});
 finishBackup(mp4);
 await flush();
@@ -297,7 +304,7 @@ console.log('PASS resume before prepare, seek fallback, episode deadline, late r
 
 backupUrl = new Promise(resolve => { finishBackup = resolve; });
 await begin();
-advance(1250);
+advance(650);
 test.stop();
 const engineCount = engines.length;
 finishBackup(mp4);
@@ -442,6 +449,126 @@ test.stop();
 assert.equal(timers.size, 0);
 console.log('PASS lock-screen suspension does not consume stall timeout, real stalls still recover');
 
+const { StartupCache, StartupBudget } = runInNewContext(stripTypeScriptTypes(read('data/StartupCache')) +
+  '\n({StartupCache, StartupBudget})', { Date: { now: () => now } });
+const cache = new StartupCache();
+let requests = 0;
+const fetchItem = async () => ++requests;
+const warm = cache.request('a', true, fetchItem);
+assert.equal(cache.request('a', false, fetchItem), warm);
+assert.equal(await warm, 1);
+assert.equal(await cache.request('a', false, fetchItem), 2);
+await cache.request('b', true, fetchItem);
+now += 20000;
+assert.equal(await cache.request('b', false, fetchItem), 4);
+await assert.rejects(cache.request('c', true, async () => { throw Error('offline'); }));
+assert.equal(await cache.request('c', false, fetchItem), 5);
+await cache.request('d', true, fetchItem);
+cache.clear();
+assert.equal(await cache.request('d', false, fetchItem), 7);
+const budget = new StartupBudget();
+assert.equal(budget.count(false), 3);
+for (let i = 0; i < 3; i++) { budget.record(true); budget.speed(1048576, 300); }
+assert.equal(budget.count(false), 6);
+assert.equal(budget.count(true), 1);
+budget.speed(1048576, 3200);
+assert.equal(budget.count(false), 1);
+for (let i = 0; i < 15; i++) assert.equal(budget.reserve(2097152, now), true);
+assert.equal(budget.reserve(524288, now + 299999), false);
+assert.equal(budget.reserve(524288, now + 300000), true);
+console.log('PASS one-shot startup cache, expiry, rejection, identity reset, adaptive limits and rolling quota');
+
+const priorEngines = engines.length;
+test.prime();
+test.start('BV', 33, 'surface');
+await flush();
+assert.equal(engines.length, priorEngines + 1);
+const preparedNormally = test.engine;
+preparedNormally.handlers.stateChange('prepared');
+await flush();
+assert.ok(![...timers.values()].some(t => t.delay === 900));
+test.stop();
+backupUrl = mp4;
+test.start('BV', 33, 'surface');
+await flush();
+advance(900);
+await flush();
+assert.equal(test.engine.url, 'fallback');
+test.stop();
+console.log('PASS early creation handoff and ordinary SD fallback only when preparation is late');
+test.defaults(32, 1);
+backupUrl = mp4;
+const manualSd = await begin();
+advance(650);
+await flush();
+assert.equal(test.engine, manualSd);
+test.stop();
+backupUrl = { ...mp4, quality: 32 };
+await begin();
+advance(650);
+await flush();
+assert.equal(test.engine.url, 'fallback');
+test.stop();
+console.log('PASS manual quality requires an equivalent backup before switching');
+
+adaptiveSource = { url: 'dash', quality: 64, codec: 1, codecs: [1], choices: [32, 64],
+  low: 32, initial: 200, upgrade: 500, verifyUrl: 'https://example.org/v' };
+for (const mode of ['unavailable', 'manual', 'upgrade']) {
+  canUpgrade = mode !== 'unavailable';
+  test.defaults(64, 1);
+  test.start('BV', 33, 'surface');
+  await flush();
+  const current = test.engine;
+  current.handlers.availableBitrates([200, 500]);
+  current.handlers.bitrateDone(200);
+  current.handlers.stateChange('initialized');
+  await flush();
+  current.handlers.stateChange('prepared');
+  await flush();
+  current.handlers.stateChange('playing');
+  current.handlers.startRenderFrame();
+  if (mode === 'manual') { test.selectQuality(32); }
+  const check = timers.get(test.watchdog).fn;
+  for (let i = 1; i <= 4; ++i) {
+    now += 1000;
+    current.handlers.timeUpdate(i * 1000);
+    check();
+  }
+  await flush();
+  assert.equal(test.engine, current);
+  assert.deepEqual(current.events.filter(Array.isArray), mode === 'upgrade' ?
+    [['bitrate', 200], ['bitrate', 500]] : [['bitrate', 200]]);
+  if (mode === 'upgrade') {
+    current.handlers.error({ code: 403 });
+    await flush();
+    assert.equal(requestedQualities.at(-1), 32);
+    assert.equal(test.position, 4000);
+    assert.equal(test.target, 64);
+  }
+  test.stop();
+}
+console.log('PASS adaptive upgrade uses one player and retains the low track on verification failure');
+
+const Timing = runInNewContext(stripTypeScriptTypes(read('player/Playback').split('const routeTiming:')[0]) +
+  '\nRouteTiming', { Date: { now: () => now } });
+const timing = new Timing();
+assert.equal(timing.delay(22, 64, true), 350);
+assert.equal(timing.delay(22, 32, true), 900);
+timing.observe(22, 64, true);
+assert.equal(timing.delay(22, 64), 900);
+timing.observe(22, 64, true);
+assert.equal(timing.delay(22, 64), 200);
+assert.equal(timing.delay(22, 64, true), 100);
+assert.equal(timing.delay(23, 64), 900);
+assert.equal(timing.delay(22, 32), 900);
+now += 120001;
+assert.equal(timing.delay(22, 64), 900);
+timing.observe(22, 64, true);
+timing.observe(22, 64, true);
+timing.observe(22, 64, false);
+assert.equal(timing.delay(22, 64), 900);
+console.log('PASS route-specific HD fallback expires and resets after DASH succeeds');
+
 let unavailableCount = 0;
 test.unavailable = () => unavailableCount++;
 sourceFailure = new Error('timeout');
@@ -567,4 +694,166 @@ sourceFailure = undefined;
   completeRequest(movie('B')); await flush();
   assert.equal(late.currentCid(), 12);
   console.log('PASS collection P order, mode boundaries, page reuse, explicit CID, skip limits, retry and cancellation');
+}
+
+// Use the production scheduler, request guard and preference adapter together.
+{
+  const values = new Map();
+  const prefs = {
+    getSync: (key, fallback) => values.get(key) ?? fallback,
+    putSync: (key, value) => values.set(key, value),
+    flush: async () => {}
+  };
+  let instant = new Date(2026, 11, 22, 12).getTime();
+  class Clock extends Date { static now() { return instant; } }
+  let bearers = [1];
+  let metered = false;
+  const requests = [];
+  const net = {
+    ...connection, NetBearType: { BEARER_CELLULAR: 1, BEARER_WIFI: 2 },
+    getNetCapabilitiesSync: () => ({ bearerTypes: bearers }),
+    isDefaultNetMeteredSync: () => metered
+  };
+  const mobile = runInNewContext(stripTypeScriptTypes([
+    read('data/StartupCache'), read('data/MediaPrefix'), read('personal/Recent'), read('player/Startup')
+  ].join('\n')) + '\n({Recent, StartupBudget, startup, mediaPrefix, prefixRoute})', {
+    connection: net, Date: Clock, preferences: { getPreferencesSync: () => prefs },
+    setTimeout: schedule, clearTimeout: id => timers.delete(id), AGENT: '', REFERER: '', QUALITIES: [],
+    clearStartup() { mobile.mediaPrefix.clear(); },
+    detail: async id => ({ bvid: id, cid: 12, parts: [] }),
+    warmStream: async id => 'https://test.bilivideo.com/' + id,
+    http: { HttpDataType: {}, createHttp: () => ({
+      destroy() {}, async request(url, options) {
+        requests.push([url, options.maxLimit]);
+        return { responseCode: 206, header: { 'content-range': 'bytes 0-1/100' }, result: new ArrayBuffer(2) };
+      }
+    }) }
+  });
+  const { Recent, StartupBudget: Budget, startup, prefixRoute } = mobile;
+  const db = new Recent();
+  assert.equal(await db.reserveMobilePrefix(), false);
+  db.init({});
+  route = 105;
+  startup.bind(db, 'a');
+  const show = async (id, home) => {
+    startup.show(id, true, 0, 0, home);
+    advance(380);
+    await flush();
+    startup.show(id, false);
+  };
+  await show('BV1', false);
+  values.set('a', '[null,{},{"id":"BV2","cid":12,"progress":8}]');
+  assert.equal(db.read('a').length, 1);
+  assert.equal(db.read('b').length, 0);
+  await show('BV2', true);
+  assert.equal(requests.length, 0);
+  await show('BV3', true);
+  assert.deepEqual(requests, [['https://test.bilivideo.com/BV3', 524288]]);
+  const before = prefixRoute();
+  bearers = [1, 2];
+  assert.equal(prefixRoute(), undefined);
+  bearers = [2];
+  assert.equal(before.matches(prefixRoute()), false);
+  const wifi = prefixRoute();
+  metered = true;
+  assert.equal(wifi.matches(prefixRoute()), false);
+  bearers = [1];
+  let finish;
+  prefs.flush = () => new Promise(resolve => { finish = resolve; });
+  startup.show('BV4', true, 0, 0, true);
+  advance(380);
+  await flush();
+  startup.scroll();
+  finish();
+  await flush();
+  advance(380);
+  await flush();
+  bearers = [2];
+  events.netCapabilitiesChange();
+  finish();
+  await flush();
+  startup.dispose();
+  assert.equal(requests.length, 1);
+  assert.equal(values.get('startup.mobileSlots').length, 3);
+  prefs.flush = async () => {};
+  const restart = new Recent();
+  restart.init({});
+  const batch = await Promise.all(Array.from({length: 9}, () => restart.reserveMobilePrefix()));
+  assert.equal(batch.filter(Boolean).length, 7);
+  instant += 299999;
+  assert.equal(await restart.reserveMobilePrefix(), false);
+  instant++;
+  for (let i = 0; i < 50; i++) {
+    if (i && i % 10 === 0) instant += 300000;
+    assert.equal(await restart.reserveMobilePrefix(), true);
+  }
+  instant += 300000;
+  assert.equal(await restart.reserveMobilePrefix(), false);
+  const midnight = new Date(2026, 11, 23).getTime();
+  assert.equal(Budget.mobileSlots(Array(10).fill(midnight - 1), midnight), undefined);
+  instant = midnight;
+  assert.equal(await restart.reserveMobilePrefix(), true);
+  prefs.flush = async () => { throw Error('disk'); };
+  assert.equal(await restart.reserveMobilePrefix(), false);
+  values.set('startup.mobileSlots', 'corrupt');
+  assert.equal(await restart.reserveMobilePrefix(), false);
+  console.log('PASS mobile home scope, resume, cancellation, route, metering, restart, rolling and daily quotas');
+}
+
+{
+  const initial = connection.createNetConnection;
+  connection.createNetConnection = () => ({ ...initial(), register: fn => fn(Error('unavailable')) });
+  const repeated = new LinkMonitor();
+  const seen = [];
+  repeated.start(value => seen.push(value));
+  connection.createNetConnection = initial;
+  repeated.start(value => seen.push(value));
+  for (let i = 0; i < 5; i++) {
+    route = 0;
+    events.netLost();
+    advance(350);
+    route = 120 + i;
+    events.netAvailable();
+    advance(350);
+  }
+  repeated.stop();
+  assert.deepEqual(seen, Array(5).fill([false, true]).flat());
+  console.log('PASS listener registration retry and five disconnect/reconnect cycles');
+}
+
+// Virtual time exercises watchdog and release paths, not physical decoding or thermal load.
+{
+  adaptiveSource = undefined;
+  sourceFailure = undefined;
+  backupUrl = undefined;
+  const soak = new TestPlayer();
+  const first = engines.length;
+  for (let i = 0; i < 181; i++) {
+    soak.start('BV' + i, i + 1, 'surface');
+    await flush();
+    const engine = soak.engine;
+    const seconds = i === 180 ? 3600 : 10;
+    engine.duration = (seconds + 1) * 1000;
+    engine.handlers.stateChange('initialized');
+    await flush();
+    engine.handlers.stateChange('prepared');
+    await flush();
+    engine.handlers.stateChange('playing');
+    engine.handlers.startRenderFrame();
+    const tick = timers.get(soak.watchdog).fn;
+    for (let j = 1; j <= seconds; j++) {
+      now += 1000;
+      engine.handlers.timeUpdate(j * 1000);
+      tick();
+    }
+    assert.equal(soak.position, seconds * 1000);
+    assert.equal(soak.engine, engine);
+    soak.stop();
+    await flush();
+    assert.equal(timers.size, 0);
+    assert.equal(engine.events.filter(x => x === 'release').length, 1);
+    assert.equal(soak.engine, undefined);
+  }
+  assert.equal(engines.length - first, 181);
+  console.log('PASS virtual 180 short sessions and 3600 playback ticks, no outstanding player or timer');
 }

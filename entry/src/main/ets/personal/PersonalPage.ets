@@ -1,3 +1,4 @@
+import { startup } from '../player/Startup';
 import { AppButtonVariant, huiExtent, huiReportScroll } from 'harmony_ui';
 import { HuiScrollBinding } from 'harmony_ui';
 import { PagedList } from '../ui/PagedList';
@@ -437,7 +438,8 @@ export struct PersonalPage {
             Text(item.title).fontWeight(FontWeight.Medium).fontSize($r('app.float.hui_font_size_compact')).fontColor($r('app.color.ink')).maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
             Text(caption(item)).fontSize($r('app.float.hui_font_size_label')).fontColor($r('app.color.secondary')).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
           }.layoutWeight(1).alignItems(HorizontalAlign.Start)
-        }.layoutWeight(1).onClick(() => {
+        }.layoutWeight(1).onVisibleAreaChange([0.65], (show: boolean) => startup.show(item.id, show, item.cid))
+            .onClick(() => {
           if (this.section === FOLLOWING) { this.author(item.id, item.title); }
           else { this.play(item); }
         })

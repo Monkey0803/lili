@@ -21,6 +21,7 @@ export struct PlaybackControls {
   @Prop previousEnabled: boolean = false;
   @Prop nextEnabled: boolean = false;
   @Prop total: number;
+  @BuilderParam capture: () => void;
   @BuilderParam barrageActions: () => void;
   reveal: () => void = () => {};
   change: (delta: number) => void = () => {};
@@ -92,6 +93,7 @@ export struct PlaybackControls {
           Text(this.title)
             .fontSize($r('app.float.hui_font_size_compact')).fontColor(Color.White).maxLines(1).layoutWeight(1).textOverflow({ overflow: TextOverflow.Ellipsis })
           TextClock().format('HH:mm').fontColor(Color.White).fontSize($r('app.float.hui_font_size_caption'))
+          this.capture()
           IconAction({ label: '播放设置', symbol: $r('sys.symbol.gearshape'), overVideo: true, run: () => { this.panel = '播放设置'; } })
         }.linearGradient({ direction: GradientDirection.Bottom, colors: [[$r('app.color.hui_overlay_gradient_top'), 0], ['#00000000', 1]] })
           .padding({ top: this.insets.top, bottom: $r('app.float.hui_space_l'), left: Math.max(28, this.insets.left),
@@ -99,6 +101,7 @@ export struct PlaybackControls {
       } else {
         Row({ space: $r('app.float.hui_space_compact') }) {
           Blank().hitTestBehavior(HitTestMode.None)
+          this.capture()
           this.quickChoices()
         }.width('100%').padding({ right: $r('app.float.hui_space_m') })
           .linearGradient({ direction: GradientDirection.Bottom, colors: [[$r('app.color.hui_overlay_gradient_header'), 0], ['#00000000', 1]] })

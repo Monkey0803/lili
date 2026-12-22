@@ -1,3 +1,4 @@
+import { startup } from '../player/Startup';
 import { CreatorHeader } from './CreatorHeader';
 import { CreatorUploads } from './CreatorUploads';
 import { TITLE_HEIGHT } from '../ui/NavigationStyle';
@@ -65,7 +66,8 @@ export struct DynamicPage {
       Text(item.title).fontSize($r('app.float.hui_font_size_compact')).lineHeight($r('app.float.hui_line_height_section')).fontColor($r('app.color.ink')).layoutWeight(1).maxLines(3)
         .textOverflow({ overflow: TextOverflow.Ellipsis })
     }.width('100%').padding($r('app.float.hui_space_dense')).backgroundColor(this.model.videos ? $r('app.color.surface') : $r('app.color.start'))
-      .borderRadius($r('app.float.hui_radius_media')).onClick(() => this.play(item))
+      .borderRadius($r('app.float.hui_radius_media')).onVisibleAreaChange([0.65], (show: boolean) => startup.show(item.bvid, show))
+            .onClick(() => this.play(item))
   }
 
   @Builder
