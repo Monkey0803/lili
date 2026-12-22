@@ -251,10 +251,9 @@ test.confirmed = () => {};
 const output = [];
 primary.setVolume = value => output.push(value);
 test.segmentMute(true);
-test.setVolume(0.35);
+test.segmentMute(true);
 test.segmentMute(false);
-assert.deepEqual(output, [0,0,0.35]);
-test.setVolume(1);
+assert.deepEqual(output, [0, 1]);
 assert.deepEqual(primary.events.at(-1), ['seek', 30000]);
 const legacy = await beginMp4();
 legacy.setPlaybackRange = async () => { throw Error('unsupported'); };
@@ -908,4 +907,71 @@ sourceFailure = undefined;
   assert.equal(panLevel(0.5, 300, 200), 0);
   assert.equal(panLevel(0.5, -300, 200), 1);
   console.log('PASS watch progress, preview and gesture limits');
+}
+
+{
+  const levels = [], hints = [];
+  let level = 8, max = 15, min = 0;
+  let change, route;
+  const manager = {
+    getVolumeByStream: () => level,
+    getMinVolumeByStream: () => min,
+    getMaxVolumeByStream: () => max,
+    on: (_, usage, cb) => { assert.equal(usage, 1); change = cb; },
+    off: (_, cb) => { assert.equal(cb, change); change = undefined; }
+  };
+  const routing = {
+    on: (_, info, cb) => { assert.equal(info.usage, 1); route = cb; },
+    off: (_, cb) => { assert.equal(cb, route); route = undefined; }
+  };
+  const audio = { StreamUsage: { STREAM_USAGE_MUSIC: 1 },
+    getAudioManager: () => ({ getVolumeManager: () => manager, getRoutingManager: () => routing }) };
+  const MediaVolumeGesture = runInNewContext(stripTypeScriptTypes(
+    read('player/WatchGesture') + '\n' + read('player/MediaVolumeGesture')) + '\nMediaVolumeGesture', { audio, canIUse: () => true });
+  const volume = new MediaVolumeGesture();
+  volume.attach(value => levels.push(value), text => hints.push(text));
+  assert.deepEqual(levels, []);
+  volume.begin();
+  volume.move(40, 150);
+  volume.move(41, 150);
+  assert.deepEqual(levels, [4]);
+  assert.equal(hints.length, 0); // A request isn't evidence that the device applied it.
+  level = 4;
+  change({ volume: 4 });
+  assert.equal(hints.at(-1), '音量 27%');
+  volume.move(150, 150);
+  assert.equal(levels.at(-1), 0);
+  volume.end();
+  level = 0;
+  change({ volume: 0 });
+  assert.equal(hints.at(-1), '音量 0%');
+  level = 3;
+  change({ volume: 3 });
+  assert.equal(levels.at(-1), undefined);
+  volume.begin();
+  volume.move(-20, 150);
+  assert.equal(levels.at(-1), 5);
+  route([]);
+  const count = levels.length;
+  volume.move(-90, 150);
+  assert.equal(levels.length, count);
+  min = 1; max = 10; level = 6;
+  volume.begin();
+  volume.move(-150, 150);
+  assert.equal(levels.at(-1), 10);
+  volume.move(150, 150);
+  assert.equal(levels.at(-1), 1);
+  volume.end();
+  max = min;
+  volume.begin();
+  volume.move(10, 150);
+  assert.match(hints.at(-1), /无法调节/);
+  const stale = change;
+  volume.detach();
+  assert.equal(change, undefined);
+  assert.equal(route, undefined);
+  const last = hints.length;
+  stale({ volume: 1 });
+  assert.equal(hints.length, last);
+  console.log('PASS media volume bounds, readback, keys, route changes and disposal');
 }

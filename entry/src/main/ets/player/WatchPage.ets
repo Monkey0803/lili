@@ -1,3 +1,5 @@
+import { AVVolumePanel } from '@kit.AudioKit';
+import { MediaVolumeGesture } from './MediaVolumeGesture';
 import { SeriesInfo } from './SeriesInfo';
 import { DanmakuBar } from './DanmakuBar';
 import { WatchInfoTabs } from './WatchInfoTabs';
@@ -190,6 +192,9 @@ export struct WatchPage {
   @State pageHeight: number = 0;
   @State widthVp: number = 360;
   @State heightVp: number = 202;
+  private mediaVolume: MediaVolumeGesture = new MediaVolumeGesture();
+  @State volumePanelId: number = 0;
+  @State requestedVolume: number | undefined = undefined;
   private panKind: string = '';
   private initial: number = 0;
 
@@ -198,6 +203,12 @@ export struct WatchPage {
 
   aboutToAppear(): void {
     this.sheetKind = this.panel;
+    this.mediaVolume.attach((level: number | undefined) => {
+      // Updating a mounted AVVolumePanel with undefined or -1 can mute Bluetooth output.
+      // Recreate the panel without a request when its last target becomes stale.
+      if (level === undefined && this.requestedVolume !== undefined) { this.volumePanelId++; }
+      this.requestedVolume = level;
+    }, (text: string) => { if (this.active && !this.mini) { this.feedback(text); } });
     this.shot.saved = () => { this.thumbnail = true; };
     this.shot.notify = (message: string) => this.feedback(message);
     this.player.animeMode = this.recent.option(this.uid, 'anime4k', [0, 1, 2], 0);
@@ -299,6 +310,7 @@ export struct WatchPage {
   }
 
   aboutToDisappear(): void {
+    this.mediaVolume.detach();
     this.cancelSwitch();
     this.page.unlockPlayer = undefined;
     this.page.blocksDismiss = () => false;
@@ -553,6 +565,7 @@ export struct WatchPage {
   }
 
   private cancelGesture(): void {
+    this.mediaVolume.reset();
     this.player.boost(false);
     this.drag = -1;
     this.panKind = '';
@@ -578,7 +591,7 @@ export struct WatchPage {
   }
 
   private updatePan(event: GestureEvent): void {
-    if (this.locked || !this.player.ready || this.panel || this.mini) { return; }
+    if (!this.active || this.locked || !this.player.ready || this.panel || this.mini) { return; }
     if (!this.panKind) {
       if (Math.abs(event.offsetX) > Math.abs(event.offsetY)) {
         this.panKind = '进度';
@@ -588,24 +601,26 @@ export struct WatchPage {
         this.initial = this.displayWindow.brightness;
       } else {
         this.panKind = '音量';
-        this.initial = this.player.volume;
+        this.mediaVolume.begin();
       }
     }
     if (this.panKind === '进度') {
       this.drag = panPosition(this.initial, event.offsetX, this.widthVp, this.player.duration);
       this.feedback(timeLabel(this.drag / 1000) + ' / ' + timeLabel(this.player.duration / 1000));
-    } else {
+    } else if (this.panKind === '亮度') {
       const value = panLevel(this.initial, event.offsetY, this.heightVp);
-      if (this.panKind === '亮度') { this.displayWindow.adjust(value); }
-      else { this.player.setVolume(value); }
-      this.feedback(this.panKind + ' ' + Math.round(value * 100) + '%');
+      this.displayWindow.adjust(value);
+      this.feedback('亮度 ' + Math.round(value * 100) + '%');
+    } else {
+      this.mediaVolume.move(event.offsetY, this.heightVp);
     }
   }
 
   private finishPan(): void {
     if (this.locked || this.panel || !this.panKind) { return; }
     if (this.drag >= 0) { this.player.seek(this.drag); }
-    console.info('Lili gesture ' + this.hint);
+    if (this.panKind === '音量') { this.mediaVolume.end(); }
+    else { console.info('Lili gesture ' + this.hint); }
     this.drag = -1;
     this.panKind = '';
     this.reveal();
@@ -652,6 +667,11 @@ export struct WatchPage {
           } else if (event.type === TouchType.Cancel) { this.shot.cancel(); }
         })
     }
+  }
+
+  @Builder
+  danmakuActions() {
+    DanmakuBar({ showDanmaku: $showDanmaku, fullscreen: this.fullscreen, panel: this.$panel, compose: () => this.compose() })
   }
 
   @Builder
@@ -739,7 +759,7 @@ export struct WatchPage {
           title: this.video.parts.length > 1 ? (this.video.seasonId ? '' : 'P' + (this.part + 1) + '  ') +
             this.video.parts[this.part].part : this.video.title,
           reveal: () => this.reveal(), change: (delta: number) => this.step(delta),
-          capture: () => { this.capture() }, barrageActions: () => { DanmakuBar({ showDanmaku: $showDanmaku, fullscreen: this.fullscreen, panel: this.$panel, compose: () => this.compose() }) } })
+          capture: () => { this.capture() }, barrageActions: () => { this.danmakuActions() } })
       }
       if (this.thumbnail && this.shot.uri && !this.mini && !this.locked && !this.panel) {
         Row() {
@@ -856,7 +876,7 @@ export struct WatchPage {
           }
           this.screen()
           if (!this.fullscreen) {
-            DanmakuBar({ showDanmaku: $showDanmaku, fullscreen: this.fullscreen, panel: this.$panel, compose: () => this.compose() })
+            this.danmakuActions()
             if (this.detailPane) {
               Scroll() {
                 Column({ space: $r('app.float.hui_space_dense') }) {
@@ -892,6 +912,14 @@ export struct WatchPage {
           this.pageHeight = Number(size.height);
           this.detailPane = detailWidth(Number(size.width), this.pageHeight, ui.px2vp(ui.fp2px(16)) / 16);
         })
+      if (this.active && !this.mini) {
+        // The extension captures touches even with HitTestMode.None. Keep its host at the edge.
+        Stack() {
+          ForEach([this.volumePanelId], (_id: number) => {
+            AVVolumePanel({ volumeLevel: this.requestedVolume })
+          }, (id: number) => id.toString())
+        }.width('3%').height('10%').position({ x: 0, y: '45%' }).hitTestBehavior(HitTestMode.None)
+      }
       if (this.panel === '截图预览') {
         Stack({ alignContent: Alignment.TopEnd }) {
           Image(this.previewUri).width('100%').height('100%').objectFit(ImageFit.Contain)

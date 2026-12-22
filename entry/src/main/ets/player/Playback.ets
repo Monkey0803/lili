@@ -26,7 +26,6 @@ export class Playback {
   rate: number = 1;
   private selectedRate: number = 1;
   boosting: boolean = false;
-  volume: number = 1;
   private segmentMuted: boolean = false;
   private seeking: boolean = false;
   private seekResult?: (success: boolean) => void;
@@ -36,7 +35,7 @@ export class Playback {
   segmentMute(value: boolean): void {
     if (this.segmentMuted === value) { return; }
     this.segmentMuted = value;
-    if (this.ready) { this.setVolume(this.volume); }
+    if (this.ready) { this.applySegmentMute(); }
   }
 
   private finishSeek(success: boolean): void {
@@ -322,11 +321,10 @@ export class Playback {
     }
   }
 
-  setVolume(value: number): void {
+  private applySegmentMute(): void {
     if (!this.engine || !this.ready) { return; }
     try {
-      this.engine.setVolume(this.segmentMuted ? 0 : value);
-      this.volume = value;
+      this.engine.setVolume(this.segmentMuted ? 0 : 1);
     } catch (_) { this.notify('音量设置失败'); }
   }
 
@@ -554,7 +552,7 @@ export class Playback {
       }).catch(() => {});
       if (!this.promote && this.target && this.quality !== this.target) { this.notify('所选画质不可用，已切换至 ' + qualityLabel(this.quality)); }
       if (this.rate !== 1) { this.setRate(this.rate); }
-      if (this.segmentMuted || this.volume !== 1) { this.setVolume(this.volume); }
+      if (this.segmentMuted) { this.applySegmentMute(); }
       if (!this.foreground || !this.wanted || this.sleeping) { clearTimeout(this.timeout); }
     } else if (state === 'playing') {
       this.playing = true;
