@@ -1,3 +1,5 @@
+import { RotationSetting } from '../player/RotationSetting';
+import { PHONE_ROTATION } from '../player/PhoneRotation';
 import { READING_WIDTH } from '../ui/Responsive';
 import { HuiScrollBinding } from 'harmony_ui';
 import { SHORT_SCROLL } from '../ui/ScrollNavigation';
@@ -293,6 +295,9 @@ export struct SettingsPage {
               this.preference(CODEC)
               this.note('所选画质不可用或编码不受支持时自动切换。')
               this.preference(RATE)
+              if (PHONE_ROTATION) {
+                RotationSetting({ recent: this.recent, uid: this.uid })
+              }
               this.preference(MODE)
               this.preference(SERIES)
               Divider().color($r('app.color.subtle'))

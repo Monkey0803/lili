@@ -7,6 +7,7 @@ export class PlayerWindow {
   private presentation?: HuiVideoWindow;
   private win?: window.Window;
   private full: boolean = false;
+  private inverted: boolean = false;
   private disposed: boolean = false;
   private backTimer: number = -1;
   private guarded: boolean = false;
@@ -47,18 +48,29 @@ export class PlayerWindow {
       this.originalBrightness = properties.brightness;
       if (properties.brightness >= 0) { this.brightness = properties.brightness; }
       this.win = win;
-      if (this.full) { this.setFull(true); }
+      if (this.full) { this.setFull(true, this.inverted); }
     } catch (_) { console.warn('Lili cannot access player window'); }
   }
 
-  setFull(full: boolean): void {
+  setFull(full: boolean, inverted: boolean = false): void {
+    this.inverted = inverted;
     this.restoreBack();
     this.full = full;
     this.presentation?.setFull(full);
     if (full) {
-      this.presentation?.rotate(true).catch(() => { console.warn('Lili orientation unavailable'); });
+      this.rotate(inverted);
     }
     console.info('Lili fullscreen=' + full);
+  }
+
+  rotate(inverted: boolean): void {
+    this.inverted = inverted;
+    if (!this.full || !this.win || this.disposed) { return; }
+    try {
+      const request = inverted ? this.win.setPreferredOrientation(window.Orientation.LANDSCAPE_INVERTED) :
+        this.presentation?.rotate(true);
+      request?.catch(() => { console.warn('Lili orientation unavailable'); });
+    } catch (_) { console.warn('Lili orientation unavailable'); }
   }
 
   adjust(value: number): void {

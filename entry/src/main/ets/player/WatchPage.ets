@@ -1,3 +1,5 @@
+import { PhoneRotation } from './PhoneRotation';
+import { Pose, rotationMode } from './VideoRotation';
 import { AVVolumePanel } from '@kit.AudioKit';
 import { MediaVolumeGesture } from './MediaVolumeGesture';
 import { SeriesInfo } from './SeriesInfo';
@@ -131,6 +133,7 @@ export struct WatchPage {
   @Prop @Watch('resetSegments') uid: string = '';
 
   resetSegments(): void {
+    this.refreshRotation();
     this.rules = readRules(this.recent, this.uid);
     this.segmentRun = new SegmentRun();
     this.loadClips();
@@ -181,6 +184,9 @@ export struct WatchPage {
   @State controls: boolean = true;
   private surface: XComponentController = new XComponentController();
   private barrage: Barrage = new Barrage();
+  private rotation = new PhoneRotation((pose: Pose) => this.applyPose(pose));
+  private automaticPose?: Pose;
+  private rotationReady: boolean = false;
   private displayWindow: PlayerWindow = new PlayerWindow();
   private timer: number = -1;
   private progressTimer: number = -1;
@@ -277,8 +283,10 @@ export struct WatchPage {
       this.system.sync(force);
     };
     const host = this.getUIContext().getHostContext() as common.UIAbilityContext;
-    this.system.miniChanged = (active: boolean) => { this.cancelGesture(); this.mini = active; };
+    this.system.miniChanged = (active: boolean) => { this.cancelGesture(); this.mini = active; this.refreshRotation(); };
     this.system.attach(host, this.multiple(), this.video.pic);
+    this.rotationReady = true;
+    this.refreshRotation();
     this.sleepTimer = setInterval(() => {
       if (this.plan.expired()) { this.finishTimer(); }
       if (!this.active && this.skip && this.player.playing && !this.player.preview) { this.skipCredits(); }
@@ -310,6 +318,8 @@ export struct WatchPage {
   }
 
   aboutToDisappear(): void {
+    this.rotationReady = false;
+    this.rotation.stop();
     this.mediaVolume.detach();
     this.cancelSwitch();
     this.page.unlockPlayer = undefined;
@@ -343,6 +353,7 @@ export struct WatchPage {
     if (!this.active) { this.displayWindow.restoreBack(); this.cancelGesture(); this.record(); }
     if (this.active) { this.refreshRules(); }
     this.system.visibility(this.active);
+    this.refreshRotation();
   }
 
   allowBackground(): void { this.system.allow(this.backgroundPlay); }
@@ -392,10 +403,32 @@ export struct WatchPage {
     } catch (e) { this.social.toast((e as Error).message); }
     finally { if (this.video === video) { this.queueBusy = false; } }
   }
+  private refreshRotation(): void {
+    if (!this.rotationReady || !this.active || this.mini || this.locked) {
+      this.rotation.stop();
+      return;
+    }
+    const host = this.getUIContext().getHostContext() as common.UIAbilityContext;
+    this.rotation.start(host, rotationMode(this.recent, this.uid));
+  }
+
+  private applyPose(pose: Pose): void {
+    const full = pose !== 'portrait';
+    if (full === this.fullscreen) {
+      if (full) { this.displayWindow.rotate(pose === 'right'); }
+      return;
+    }
+    this.automaticPose = pose;
+    this.fullscreen = full;
+  }
+
   modeChanged(): void {
+    const pose = this.automaticPose;
+    this.automaticPose = undefined;
+    if (!pose) { this.rotation.manual(); }
     this.locked = false;
     this.cancelGesture();
-    this.displayWindow.setFull(this.fullscreen);
+    this.displayWindow.setFull(this.fullscreen, pose === 'right');
     this.reveal();
   }
 
@@ -574,6 +607,7 @@ export struct WatchPage {
   private setLock(value: boolean): void {
     this.cancelGesture();
     this.locked = value;
+    this.refreshRotation();
     this.reveal();
   }
 
@@ -970,7 +1004,8 @@ export struct WatchPage {
                 this.player.seek(ms);
               } })
           } else if (this.sheetKind === '播放设置') {
-            PlaySheet({ community: !this.video.seasonId && !this.video.parts[this.part]?.epId, panel: this.$panel, plan: this.plan, backgroundPlay: $backgroundPlay,
+            PlaySheet({ recent: this.recent, uid: this.uid, rotationChanged: () => this.refreshRotation(),
+              community: !this.video.seasonId && !this.video.parts[this.part]?.epId, panel: this.$panel, plan: this.plan, backgroundPlay: $backgroundPlay,
               animeMode: this.player.animeMode, fallback: this.player.animeFallback,
               canChange: this.player.ready && !this.player.switchingAnime && !this.changing,
               selectAnime: (mode: number) => {

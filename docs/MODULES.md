@@ -9,6 +9,7 @@
 | 导航与返回 | `pages/Index.ets` 持有栈、键盘模式和首页位置。每次入栈创建一个 `NavigationPage` | `pages/NavigationHeader.ets` 组织首页标题、频道及番剧排序。列表页只接收 `ui/ScrollPage.ets`，播放器只依赖 `player/VideoRoute.ets` |
 | 首页与搜索 | `home/FeedCatalog.ets` 为首页和搜索共用网格，维护列数与滚动事件。Index 决定是否允许翻页及恢复位置 | `home/ChannelPicker.ets` 负责频道选择，`search/SearchResults.ets` 负责搜索栏与结果卡片，`data/CoverUrl.ets` 只处理封面地址 |
 | 播放页 | `player/WatchPage.ets` 持有会话、当前视频、面板与全屏状态 | WatchActions、WatchPicker、WatchInfo、WatchInfoTabs、SeriesInfo 和 DanmakuBar 处理展示与事件。WatchGesture 计算手势值，WatchProgress 判断续播分集、进度与完播标记 |
+| 手机旋转 | `player/WatchPage.ets` 在后台、画中画或锁定时停止监听，恢复时重新检查姿态 | RotationSetting 共用账号偏好。PhoneRotation 监听系统设置和重力，VideoRotation 判断姿态与手动优先级，PlayerWindow 应用方向并恢复窗口。运行 `node tests/player/rotation.mjs` 验证策略 |
 | 播放引擎 | `player/Playback.ets` 持有 HuiVideoSession、版本号和释放入口 | PlaybackRecovery 管理重试与卡顿计时。PlaybackOutput 串行关闭旧输出并校验异步回调所属的会话和输出实例 |
 | 个人中心 | `personal/PersonalPage.ets` 处理编辑确认、当前列表和滚动位置 | LibraryListModel 管理分页、分组缓存和请求有效性。LibraryEditor 接收编辑字段。写操作仍复用 Management |
 | 共享数据 | `data/Recent.ets` 保留调用入口，PreferenceStore 打开原有的 `lili_recent` | WatchHistory 读写本地历史，UserPreferences 管理用户选项，LibraryEntry 提供条目与合并规则，WatchLater 调用稍后再看接口。外观接入点在 ui/Appearance |

@@ -418,7 +418,7 @@ assert.notEqual(first.scroller, second.scroller);
 console.log('Navigation scroll and back tests passed');
 
 // A disposed fullscreen player must restore bars even when the page leaves without a back gesture.
-const system = { Orientation: { LANDSCAPE: 1, UNSPECIFIED: 0 }, getLastWindow: async () => win };
+const system = { Orientation: { LANDSCAPE: 1, LANDSCAPE_INVERTED: 4, UNSPECIFIED: 0 }, getLastWindow: async () => win };
 const edgeTimers = new Map();
 let edgeId = 0;
 const PlayerWindow = runInNewContext(stripTypeScriptTypes(
@@ -443,7 +443,16 @@ await player.attach({ getHostContext: () => ({}) });
 player.setFull(true);
 player.dispose();
 assert.deepEqual(changes, ['', 'navigationIndicator=false', 1, 'status,navigation', 'navigationIndicator=true', 2]);
-console.log('Fullscreen restoration passed');
+changes.length = 0;
+const rotated = new PlayerWindow();
+rotated.setFull(true, true);
+await rotated.attach({ getHostContext: () => ({}) });
+rotated.rotate(false);
+rotated.setFull(false);
+rotated.rotate(true);
+rotated.dispose();
+assert.deepEqual(changes, ['', 'navigationIndicator=false', 4, 1, 'status,navigation', 'navigationIndicator=true', 2]);
+console.log('Fullscreen rotation and restoration passed');
 
 const edgeChanges = [];
 let edgeEnabled = true;

@@ -1,3 +1,6 @@
+import { Recent } from '../data/Recent';
+import { RotationSetting } from './RotationSetting';
+import { PHONE_ROTATION } from './PhoneRotation';
 import { ANIME_MODES } from './AnimeOutput';
 import { SHORT_SCROLL } from '../ui/ScrollNavigation';
 import { HuiSheetHeader, HuiTheme, HuiButton, huiMenuOptions, HuiMenu, HuiSettingRow, MenuSpec } from 'harmony_ui';
@@ -9,6 +12,9 @@ import { timeLabel } from '../data/Bili';
 @Component
 export struct PlaySheet {
   @Consume ui: HuiTheme;
+  recent: Recent = new Recent();
+  @Prop uid: string;
+  rotationChanged: () => void = () => {};
   @ObjectLink plan: PlayPlan;
   @Prop community: boolean = false;
   @Prop animeMode: number = 0;
@@ -70,6 +76,9 @@ export struct PlaySheet {
           Divider().color($r('app.color.subtle'))
           this.preference(false)
           this.preference(true)
+          if (PHONE_ROTATION) {
+            RotationSetting({ recent: this.recent, uid: this.uid, changed: this.rotationChanged })
+          }
           Row() {
             HuiSettingRow({ title: 'Anime4K 超分' }) {
               MenuLabel({ label: this.fallback ? '已回退原画' : ANIME_MODES[this.animeMode] })
