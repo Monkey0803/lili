@@ -15,7 +15,8 @@ import { DanmakuSheet } from '../player/DanmakuSheet';
 import { Captions, CaptionStyle, readStyle } from '../player/Captions';
 import { CaptionSheet } from '../player/CaptionSheet';
 
-const MATERIAL: string = '沉浸光感';
+const IMMERSIVE: string = '沉浸光感';
+const MATERIAL: string = '材质等级';
 const QUALITY: string = '默认画质';
 const CODEC: string = '优先编码';
 const RATE: string = '默认倍速';
@@ -31,17 +32,22 @@ export struct SettingsPage {
   @Prop topInset: number = 0;
   @Consume ui: HuiTheme;
   @Consume blue: boolean;
-  private savingMaterial: boolean = false;
+  @State savingMaterial: boolean = false;
 
-  private async chooseMaterial(level: string): Promise<void> {
-    if (this.savingMaterial || level === this.ui.materialLevel) { return; }
+  private async changeMaterial(enabled: boolean, level: string): Promise<void> {
+    const previousEnabled = this.ui.materialEnabled;
+    const previousLevel = this.ui.materialLevel ?? 'adaptive';
+    const toggle = enabled !== previousEnabled;
+    if (this.savingMaterial || (!toggle && (!enabled || level === previousLevel))) { return; }
     this.savingMaterial = true;
     const context = this.getUIContext();
+    this.ui = appearance(this.blue, level, enabled);
     try {
-      await this.recent.saveMaterialLevel(level);
-      this.ui = appearance(this.blue, level);
+      if (toggle) { await this.recent.saveMaterialEnabled(enabled); }
+      else { await this.recent.saveMaterialLevel(level); }
     } catch (_) {
-      Toast.showIn(context, '沉浸光感未保存，请重试');
+      this.ui = appearance(this.blue, previousLevel, previousEnabled);
+      Toast.showIn(context, (toggle ? IMMERSIVE : MATERIAL) + '未保存，请重试');
     } finally {
       this.savingMaterial = false;
     }
@@ -49,7 +55,7 @@ export struct SettingsPage {
 
   private chooseTheme(blue: boolean): void {
     this.blue = blue;
-    this.ui = appearance(blue, this.ui.materialLevel ?? 'adaptive');
+    this.ui = appearance(blue, this.ui.materialLevel ?? 'adaptive', this.ui.materialEnabled);
     const context = this.getUIContext();
     this.recent.saveTheme(blue).catch(() => {
       if (this.blue === blue) { Toast.showIn(context, '主题未保存，请重试'); }
@@ -174,7 +180,7 @@ export struct SettingsPage {
   }
 
   private select(kind: string, index: number): void {
-    if (kind === MATERIAL) { this.chooseMaterial(HuiMaterialCapability.levels[index]); return; }
+    if (kind === MATERIAL) { this.changeMaterial(this.ui.materialEnabled, HuiMaterialCapability.levels[index]); return; }
     if (kind === '外观模式') { this.changeMode(HuiAppearance.modes[index]); return; }
     if (kind === '主题色') { this.chooseTheme(index === 1); return; }
     if (kind === QUALITY) {
@@ -206,6 +212,8 @@ export struct SettingsPage {
         MenuLabel({ label: this.labels(kind)[this.current(kind)] }).constraintSize({ maxWidth: PREFERENCE_VALUE_MAX })
       }
     }.width('100%').accessibilityGroup(true).accessibilityRole(AccessibilityRoleType.BUTTON)
+      .enabled(kind !== MATERIAL || (this.ui.materialEnabled && !this.savingMaterial))
+      .opacity(kind === MATERIAL && !this.ui.materialEnabled ? 0.4 : 1)
       .bindMenu(this.options(kind), huiMenuOptions(this.ui, { placement: Placement.BottomRight }))
   }
 
@@ -262,6 +270,11 @@ export struct SettingsPage {
             HuiCard({ theme: this.ui, surface: $r('app.color.surface') }) {
               this.preference('外观模式')
               this.preference('主题色')
+              HuiSettingRow({ title: IMMERSIVE }) {
+                SwitchControl({ label: IMMERSIVE, checked: this.ui.materialEnabled,
+                  change: (value: boolean) => this.changeMaterial(value, this.ui.materialLevel ?? 'adaptive') })
+                  .enabled(!this.savingMaterial)
+              }
               this.preference(MATERIAL)
               HuiSettingRow({ title: '上滑时隐藏顶部导航栏' }) {
                 SwitchControl({ label: '上滑时隐藏顶部导航栏', checked: this.autoTop,

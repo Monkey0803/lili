@@ -1,10 +1,11 @@
 import { HuiMaterialCapability, HuiTheme, HuiToggle, HuiIconButton } from 'harmony_ui';
 
-export function appearance(blue: boolean, level: string): HuiTheme {
-  const effects = HuiMaterialCapability.effects(level);
+export function appearance(blue: boolean, level: string, enabled: boolean = true): HuiTheme {
+  const effects = HuiMaterialCapability.effects(level, enabled);
   const theme = new HuiTheme(blue ? $r('app.color.blue') : $r('app.color.rose'),
     blue ? $r('app.color.blue_fill') : $r('app.color.rose_fill'),
     blue ? $r('app.color.blue_tint') : $r('app.color.rose_tint'), effects.immersive, effects.light, effects.point);
+  theme.materialEnabled = enabled;
   theme.materialLevel = level;
   return theme;
 }

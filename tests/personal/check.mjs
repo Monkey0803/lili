@@ -206,12 +206,16 @@ for (const level of HuiMaterialCapability.levels) {
   assert.equal(db.materialLevel(), level);
 }
 await db.saveTheme(true);
+assert.equal(db.materialEnabled(), true);
+await db.saveMaterialEnabled(false);
+assert.equal(db.materialLevel(), 'smooth');
 const afterRestart = new app.Recent();
 afterRestart.init({});
 assert.equal(afterRestart.blueTheme(), true);
 for (const uid of ['', 'a', 'b']) {
   afterRestart.clear(uid);
   assert.equal(afterRestart.materialLevel(), 'smooth');
+  assert.equal(afterRestart.materialEnabled(), false);
   assert.equal(afterRestart.blueTheme(), true);
 }
 await afterRestart.saveTheme(false);
@@ -219,10 +223,15 @@ assert.equal(db.blueTheme(), false);
 await assert.rejects(new app.Recent().saveTheme(true), /外观设置不可用/);
 const flush = prefs.flush;
 prefs.flush = async () => { throw new Error('write failed'); };
+await assert.rejects(db.saveMaterialEnabled(true), /write failed/);
+assert.equal(db.materialEnabled(), false);
 await assert.rejects(db.saveMaterialLevel('gentle'), /write failed/);
 assert.equal(db.materialLevel(), 'smooth');
 await assert.rejects(db.saveTheme(true), /write failed/);
 prefs.flush = flush;
+await db.saveMaterialEnabled(true);
+assert.equal(db.materialEnabled(), true);
+assert.equal(db.materialLevel(), 'smooth');
 console.log('PASS global theme defaults, restart, invalid value, account cleanup and write failure');
 
 // Exercise the real header menu definitions without rendering ArkUI or performing account writes.

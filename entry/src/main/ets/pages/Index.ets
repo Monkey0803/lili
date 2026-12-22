@@ -180,7 +180,7 @@ struct Index {
       this.autoBottom = this.recent.autoHide(false);
     }
     HuiMaterialCapability.refreshMaterialState();
-    this.ui = appearance(this.blue, this.recent.materialLevel());
+    this.ui = appearance(this.blue, this.recent.materialLevel(), this.recent.materialEnabled());
     this.accounts.removed = (uid: string) => this.recent.clear(uid);
     this.accounts.changed = () => {
       this.updates.bind(this.accounts.current, this.recent);
@@ -215,7 +215,7 @@ struct Index {
   onPageShow(): void {
     this.safeArea.refresh();
     HuiMaterialCapability.refreshMaterialState();
-    const next = appearance(this.blue, this.ui.materialLevel ?? 'adaptive');
+    const next = appearance(this.blue, this.ui.materialLevel ?? 'adaptive', this.ui.materialEnabled);
     if (this.ui.immersive !== next.immersive || this.ui.light !== next.light || this.ui.point !== next.point) {
       this.ui = next;
     }

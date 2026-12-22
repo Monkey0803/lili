@@ -53,17 +53,29 @@ export class Recent implements RankStore {
     } catch (_) { return 'adaptive'; }
   }
 
-  async saveMaterialLevel(level: string): Promise<void> {
+  materialEnabled(): boolean {
+    try { return this.store?.getSync('appearance.materialEnabled', true) !== false; }
+    catch (_) { return true; }
+  }
+
+  saveMaterialEnabled(enabled: boolean): Promise<void> {
+    return this.saveMaterialPreference('appearance.materialEnabled', enabled, this.materialEnabled());
+  }
+
+  saveMaterialLevel(level: string): Promise<void> {
+    return this.saveMaterialPreference('appearance.materialLevel', HuiMaterialCapability.normalizeLevel(level),
+      this.materialLevel());
+  }
+
+  private async saveMaterialPreference(key: string, value: string | boolean, previous: string | boolean): Promise<void> {
     if (!this.store) { throw new Error('外观设置不可用'); }
-    const key = 'appearance.materialLevel';
-    const previous = this.materialLevel();
     try {
-      this.store.putSync(key, HuiMaterialCapability.normalizeLevel(level));
+      this.store.putSync(key, value);
       await this.store.flush();
     } catch (error) {
       // flush 失败后也要恢复 Preferences 的内存值，避免后续写入意外提交。
       try { this.store.putSync(key, previous); }
-      catch (_) { console.error('Recent.materialLevel rollback failed'); }
+      catch (_) { console.error('Recent.materialPreference rollback failed'); }
       throw error as Error;
     }
   }
