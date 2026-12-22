@@ -22,7 +22,7 @@ export struct CreatorUploads {
   aboutToDisappear(): void { this.positions.cancel(); }
 
   private resize(width: number): void {
-    const columns = Math.max(2, huiMediaColumns(width));
+    const columns = huiMediaColumns(width);
     if (columns === this.columns) { return; }
     // Items keep their order when the column count changes, only their row changes.
     const pages = this.list.pagination;

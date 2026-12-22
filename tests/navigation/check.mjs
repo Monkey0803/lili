@@ -83,14 +83,16 @@ assert.equal(resolved[1].path, 'view/web/season?season_id=7');
 assert.equal(videoRequests.length, 3);
 
 // A rotation can change the first Grid row while preserving its intra-row offset.
+const homeFrames = [];
 const Home = runInNewContext(stripTypeScriptTypes(
   'class Home {\n' + ['homeItem', 'play', 'videoReady', 'restoreHomePosition'].map(method).join('\n') + '\n}\nHome'),
-  { startup: { open() {} }, NavigationPage: class { static next = 0; id = ++this.constructor.next; }, ScrollAlign: { START: 'start' }, LengthMetrics: { vp: n => n } });
+  { FeedTab: { Ranking: 2, Channel: 3 }, RestoreFrame: class { constructor(fn) { this.onFrame = fn; } }, startup: { open() {} }, NavigationPage: class { static next = 0; id = ++this.constructor.next; }, ScrollAlign: { START: 'start' }, LengthMetrics: { vp: n => n } });
 const jumps = [];
 let depth = 0;
 let opened;
 let rect = { y: -20, height: 160 };
 const home = Object.assign(new Home(), {
+  getUIContext: () => ({ postFrameCallback: f => homeFrames.push(f) }),
   edges: { top: 40 }, playerId: -1, tab: 0, homeFirst: 15, homeWidth: 400, rootVisible: true, rootGridInset: () => 80,
   feed: { source: { version: 1 } }, paths: { size: () => depth }, push: (route, page) => { assert.equal(route, 'player'); opened = page; depth++; },
   scroller: { getItemRect: () => rect, scrollToIndex: (...args) => jumps.push(args) }
@@ -129,6 +131,8 @@ home.rootVisible = true;
 home.restoreHomePosition();
 assert.equal(jumps.length, 0);
 home.homeWidth = 400;
+homeFrames.shift().onFrame();
+assert.equal(jumps.length, 0);
 home.restoreHomePosition();
 home.restoreHomePosition();
 assert.equal(jumps.length, 1);
@@ -163,6 +167,33 @@ for (let i = 0; i < 20; i++) {
   assert.equal(jumps.at(-1)[3].extraOffset, 80 + i);
 }
 assert.equal(jumps.length, 21);
+home.play({ bvid: 'target' }, undefined, -1, 43);
+depth = 0;
+home.playerId = -1;
+home.homeWidth = 720;
+home.restoreHomePosition();
+home.restoreHomePosition();
+assert.equal(homeFrames.length, 1);
+homeFrames.shift().onFrame();
+assert.deepEqual(jumps.at(-1), [43, false, 'start']);
+// A destination may cover the grid between scheduling and the next frame.
+home.homeWidth = 820;
+home.restoreHomePosition();
+depth = 1;
+homeFrames.shift().onFrame();
+assert.equal(jumps.length, 22);
+depth = 0;
+home.restoreHomePosition();
+assert.equal(homeFrames.length, 1);
+homeFrames.shift().onFrame();
+assert.equal(jumps.length, 23);
+home.restoreHomePosition();
+assert.equal(homeFrames.length, 0);
+home.homeWidth = 830;
+home.restoreHomePosition();
+home.homePosition = undefined;
+homeFrames.shift().onFrame();
+assert.equal(jumps.length, 23);
 home.scroller.getItemRect = () => { throw new Error('detached'); };
 const seasonVideo = { bvid: 'season' };
 home.play({ bvid: 'season', cid: 11 }, seasonVideo);
@@ -486,6 +517,7 @@ assert.equal(listeners.size, 0);
 const Layout = runInNewContext(stripTypeScriptTypes('class Layout {\n' +
   ['titleInset', 'rootGridInset', 'tabClearance', 'pageClearance', 'destinationInset', 'destinationPadding'].map(method).join('\n') + '\n}\nLayout'),
   { huiClearance, TITLE_HEIGHT: 56, $r: key => key, huiExtent: (_, key) => {
+    if (key === 'app.float.hui_space_dense') return 10;
     assert.equal(key, 'app.float.hui_space_l');
     return 16;
   } });
@@ -635,3 +667,22 @@ console.log('PASS pagination threshold, fill budget, drag direction and reverse 
   assert.equal(positions.restoring, false);
   console.log('PASS list anchor, inset, rapid switches, cancelled restore and refresh reset');
 }
+
+const responsive = runInNewContext(stripTypeScriptTypes(read('ui/Responsive').replace(/^export /gm, '')) +
+  '\n({ posterCount, tileCount, detailWidth, separateSeek })');
+assert.equal(responsive.posterCount(307, 10, 1), 2);
+assert.equal(responsive.posterCount(308, 10, 1), 3);
+assert.equal(responsive.posterCount(308, 10, 1.75), 1);
+assert.equal(responsive.tileCount(0, 64, 8), 1);
+assert.equal(responsive.detailWidth(691, 600, 1), 0);
+assert.equal(responsive.detailWidth(692, 347, 1), 320);
+assert.equal(responsive.detailWidth(900, 346, 1), 0);
+assert.equal(responsive.detailWidth(707, 600, 1.75), 0);
+for (let w = 240; w <= 2400; w++) {
+  const pane = responsive.detailWidth(w, 800, 1);
+  if (pane) assert.ok(pane >= 320 && pane <= 720 && w - pane - 12 >= 360);
+}
+assert.equal(responsive.separateSeek(360, 2, 80), false);
+assert.equal(responsive.separateSeek(280, 2, 100), true);
+assert.equal(responsive.separateSeek(360, 4, 80), true);
+console.log('PASS poster, split pane and seek bar boundaries');

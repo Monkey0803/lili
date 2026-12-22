@@ -1,3 +1,4 @@
+import { READING_WIDTH } from '../ui/Responsive';
 import { HuiScrollBinding } from 'harmony_ui';
 import { SHORT_SCROLL } from '../ui/ScrollNavigation';
 import { HuiAppearance, HuiMaterialCapability } from 'harmony_ui';
@@ -321,7 +322,7 @@ export struct SettingsPage {
             HuiCard({ theme: this.ui, surface: $r('app.color.surface') }) {
               this.line(ABOUT, () => 'Lili', () => { this.panel = ABOUT; })
             }
-          }.padding({ top: this.topInset, bottom: this.clearance }).width('100%').constraintSize({ maxWidth: 720 })
+          }.padding({ top: this.topInset, bottom: this.clearance }).width('100%').constraintSize({ maxWidth: READING_WIDTH })
         }.layoutWeight(1).width('100%').scrollBar(BarState.Off)
           .edgeEffect(EdgeEffect.Spring, SHORT_SCROLL)
           .attributeModifier(new HuiScrollBinding(this.list, this.scroll))

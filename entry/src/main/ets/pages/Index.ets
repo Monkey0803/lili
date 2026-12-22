@@ -1,5 +1,6 @@
 import { startup } from '../player/Startup';
-import { ListPositions } from '../ui/ListPositions';
+import { tileCount } from '../ui/Responsive';
+import { RestoreFrame, ListPositions } from '../ui/ListPositions';
 import { huiExtent, huiMediaColumns, huiReportScroll, huiIsUserScroll } from 'harmony_ui';
 import { KeyboardAvoidMode, LengthMetrics } from '@kit.ArkUI';
 import { SafeArea, emptyEdges } from '../ui/SafeArea';
@@ -49,7 +50,15 @@ const TAB_GAP: number = 2;
 const TAB_PADDING: number = 4;
 
 interface CatalogOptions { model: Feed; controller: Scroller; home: boolean }
-interface HomePosition { width: number; index: number; top: number; version: number }
+interface HomePosition {
+  width: number;
+  index: number;
+  top: number;
+  version: number;
+  target: number;
+  pendingWidth?: number;
+  appliedWidth?: number;
+}
 interface CategoryOptions { label: string; selected: boolean; dropdown: boolean; weight: number; pick: () => void }
 interface FeedOptions { model: Feed }
 
@@ -95,6 +104,8 @@ struct Index {
   @State feed: Feed = new Feed();
   @State discovery: Discovery = new Discovery();
   @State draft: string = '';
+  @State channelColumns: number = 4;
+  @State searchColumns: number = 2;
   @State columns: number = 2;
   @State channelsVisible: boolean = false;
   @State atEnd: boolean = false;
@@ -124,7 +135,7 @@ struct Index {
   }
 
   private rootGridInset(): number {
-    return this.titleInset() + 10;
+    return this.titleInset() + huiExtent(this.getUIContext(), $r('app.float.hui_space_dense'));
   }
 
   private tabClearance(): number {
@@ -406,7 +417,7 @@ struct Index {
     const home = model === this.feed;
     if (!home && (model !== this.results || this.searchPositions.restoring)) { return; }
     if (home ? this.tab !== 0 || this.paths.size() > 0 : this.discovery.visible || this.route() !== 'search') { return; }
-    const columns = model.filters.kind ? 1 : this.columns;
+    const columns = model.filters.kind ? 1 : (home ? this.columns : this.searchColumns);
     const header = !home || (model.section === FeedTab.Ranking || model.section === FeedTab.Channel || model.fallback);
     if (!this.restoring && this.playerId < 0 && !model.error && model.size && model.more && !model.busy &&
       model.pagination.take(model.size + (header ? 1 : 0), columns * 2 - 1)) {
@@ -423,14 +434,16 @@ struct Index {
     }
   }
 
-  private play(target: VideoTarget, info?: VideoInfo, fromId: number = -1): void {
+  private play(target: VideoTarget, info?: VideoInfo, fromId: number = -1, sourceIndex: number = -1): void {
     // Only the current source can push a player, including nested recommendations.
     if (this.playerId !== fromId) { return; }
     if (fromId === -1) { this.playerSourceTop = this.edges.top; }
     if (this.tab === 0 && !this.paths.size()) {
       const item = this.homeItem(this.homeFirst);
       this.homePosition = item && item.height > 0 ? { width: this.homeWidth, index: this.homeFirst,
-        top: item.y, version: this.feed.source.version } : undefined;
+        top: item.y, version: this.feed.source.version,
+        target: sourceIndex < 0 ? this.homeFirst : sourceIndex +
+          (this.feed.section === FeedTab.Ranking || this.feed.section === FeedTab.Channel || this.feed.fallback ? 1 : 0) } : undefined;
     }
     const page = new NavigationPage();
     page.clicked = Date.now();
@@ -459,7 +472,21 @@ struct Index {
       return;
     }
     // The navigation bar can reappear before the window has rotated back.
-    if (this.homeWidth !== saved.width) { return; }
+    if (this.homeWidth !== saved.width) {
+      // Preserve the original pixel anchor if rotation returns to its starting width.
+      const width = this.homeWidth;
+      if (width <= 0 || saved.appliedWidth === width || saved.pendingWidth === width) { return; }
+      saved.pendingWidth = width;
+      this.getUIContext().postFrameCallback(new RestoreFrame(() => {
+        if (this.homePosition !== saved || saved.pendingWidth !== width) { return; }
+        saved.pendingWidth = undefined;
+        if (this.homeWidth !== width || this.paths.size() ||
+          !this.rootVisible || this.tab !== 0 || saved.version !== this.feed.source.version) { return; }
+        this.scroller.scrollToIndex(saved.target, false, ScrollAlign.START);
+        saved.appliedWidth = width;
+      }));
+      return;
+    }
     const item = this.homeItem(saved.index);
     if (!item) { return; }
     this.homePosition = undefined;
@@ -481,7 +508,7 @@ struct Index {
       }.width('100%')
     }.alignItems(HorizontalAlign.Start)
       .onVisibleAreaChange([0.65], (show: boolean) => startup.show(v.bvid, show, 0, 0, recommend))
-      .onClick(() => this.play({ bvid: v.bvid, title: v.title, pic: v.pic }))
+      .onClick(() => this.play({ bvid: v.bvid, title: v.title, pic: v.pic }, undefined, -1, index))
   }
 
   private chooseChannel(index: number): void {
@@ -498,7 +525,7 @@ struct Index {
     Column() {
       HuiSheetHeader({ theme: this.ui, title: '全部频道', close: () => { this.channelsVisible = false; } })
       Scroll() {
-        GridRow({ columns: 4, gutter: 8 }) {
+        GridRow({ columns: this.channelColumns, gutter: 8 }) {
           ForEach(CHANNELS, (item: Channel, index: number) => {
             GridCol() {
               HuiChoiceChip({ theme: this.ui, label: item.name, block: true,
@@ -507,6 +534,10 @@ struct Index {
             }
           }, (item: Channel) => String(item.id))
         }.padding({ top: $r('app.float.hui_space_compact'), bottom: $r('app.float.hui_space_l') })
+          .onSizeChange((_old: SizeOptions, size: SizeOptions) => {
+            const ui = this.getUIContext();
+            this.channelColumns = Math.min(4, tileCount(Number(size.width), ui.px2vp(ui.fp2px(48)) + 16, 8));
+          })
       }.scrollBar(BarState.Off).layoutWeight(1).align(Alignment.Top)
         .edgeEffect(EdgeEffect.Spring, SHORT_SCROLL)
     }.width('100%').height('100%').padding({ left: $r('app.float.hui_space_l'), right: $r('app.float.hui_space_l') })
@@ -517,13 +548,14 @@ struct Index {
     Column({ space: $r('app.float.hui_space_xs') }) {
       Row() {
         Text($$.label)
-          .maxLines(1).maxFontSize($$.selected ? $r('app.float.hui_font_size_title') : $r('app.float.hui_font_size_body')).minFontSize($r('app.float.hui_font_size_label'))
+          .maxLines(1).maxFontSize($$.selected ? $r('app.float.hui_font_size_title') : $r('app.float.hui_font_size_body')).minFontSize($r('app.float.category_min_font'))
+          .flexShrink(1)
           .fontWeight($$.selected ? FontWeight.Bold : FontWeight.Medium)
           .fontColor($$.selected ? $r('app.color.ink') : $r('app.color.secondary'))
         if ($$.dropdown) {
           SymbolGlyph($r('sys.symbol.chevron_down')).fontSize($r('app.float.hui_icon_12')).fontColor([$r('app.color.secondary')])
         }
-      }.height($r('app.float.hui_size_26'))
+      }.height($r('app.float.hui_size_26')).padding({ left: 2, right: 2 })
       Row().width($r('app.float.hui_size_20')).height($r('app.float.hui_indicator_height')).borderRadius($r('app.float.hui_radius_indicator')).backgroundColor($$.selected ? this.ui.accent : Color.Transparent)
     }.height($r('app.float.hui_tap_target_size')).justifyContent(FlexAlign.Center).layoutWeight($$.weight)
       .accessibilityGroup(true).accessibilityRole(AccessibilityRoleType.BUTTON).accessibilitySelected($$.selected)
@@ -605,7 +637,7 @@ struct Index {
         if (!$$.home) {
           GridItem() {
             SearchFilters({ feed: this.results, apply: (q: Query) => this.search(this.results.query, q) })
-          }.columnStart(0).columnEnd($$.model.filters.kind ? 0 : this.columns - 1)
+          }.columnStart(0).columnEnd($$.model.filters.kind ? 0 : this.searchColumns - 1)
         }
         if ($$.home && (this.feed.section === FeedTab.Ranking || this.feed.section === FeedTab.Channel || this.feed.fallback)) {
           GridItem() { this.feedNotice() }.columnStart(0).columnEnd(this.columns - 1)
@@ -620,7 +652,7 @@ struct Index {
               $$.home && $$.model.section === FeedTab.Recommend) }
           }, (v: VideoInfo) => $$.model.source.key(v))
         }
-      }.columnsTemplate($$.model.filters.kind ? '1fr' : '1fr '.repeat(this.columns).trim()).rowsGap($r('app.float.hui_space_xl')).columnsGap($r('app.float.hui_space_m'))
+      }.columnsTemplate($$.model.filters.kind ? '1fr' : '1fr '.repeat($$.home ? this.columns : this.searchColumns).trim()).rowsGap($r('app.float.hui_space_xl')).columnsGap($r('app.float.hui_space_m'))
         .width('100%').height('100%').cachedCount(2).scrollBar(BarState.Off)
         .edgeEffect(EdgeEffect.Spring, SHORT_SCROLL)
         .contentStartOffset($$.home ? this.rootGridInset() : this.titleInset())
@@ -629,8 +661,10 @@ struct Index {
         })
         .contentEndOffset($$.home ? this.tabClearance() : this.pageClearance())
         .onWillScroll((_delta: number, _state: ScrollState, source: ScrollSource) => {
-          if ($$.home) { this.manualHome = huiIsUserScroll(source); }
-          else { this.manualSearch = huiIsUserScroll(source); }
+          if ($$.home) {
+            this.manualHome = huiIsUserScroll(source);
+            if (this.manualHome) { this.homePosition = undefined; }
+          } else { this.manualSearch = huiIsUserScroll(source); }
         })
         .onDidScroll((delta: number, state: ScrollState) => {
           if (!($$.home ? this.manualHome : this.manualSearch)) { return; }
@@ -655,11 +689,11 @@ struct Index {
         })
         .onAreaChange((_old: Area, area: Area) => {
           const columns = huiMediaColumns(Number(area.width));
-          if (this.columns !== columns) { this.columns = columns; }
           if ($$.home) {
+            this.columns = columns;
             this.homeWidth = Number(area.width);
             this.restoreHomePosition();
-          }
+          } else { this.searchColumns = columns; }
         })
     }.width('100%').layoutWeight(1).onRefreshing(() => $$.model.load(Load.Refresh))
     if ($$.model.error) {
@@ -803,6 +837,7 @@ struct Index {
   }
 
   private selectTab(index: number): void {
+    if (index !== 0) { this.homePosition = undefined; }
     if (this.tab === index) { return; }
     this.seriesOrderVisible = false;
     this.channelsVisible = false;

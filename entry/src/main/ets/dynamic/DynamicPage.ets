@@ -1,3 +1,4 @@
+import { READING_WIDTH } from '../ui/Responsive';
 import { startup } from '../player/Startup';
 import { CreatorHeader } from './CreatorHeader';
 import { CreatorUploads } from './CreatorUploads';
@@ -100,7 +101,7 @@ export struct DynamicPage {
         } else {
           Row({ space: $r('app.float.hui_space_xs') }) {
             ForEach(item.pictures.slice(0, 3), (pic: string) => {
-              Image(pic).layoutWeight(1).height(item.pictures.length === 1 ? 166 : 95)
+              Image(pic).layoutWeight(1).aspectRatio(item.pictures.length === 1 ? 16 / 9 : 1)
                 .objectFit(ImageFit.Cover).borderRadius($r('app.float.hui_radius_thumbnail')).backgroundColor($r('app.color.subtle'))
             })
           }.width('100%')
@@ -119,8 +120,12 @@ export struct DynamicPage {
       }
       if (!this.model.uid) { Divider().color($r('app.color.subtle')) }
       Row() {
-        Text('转发 ' + count(item.shares) + '     评论 ' + count(item.replies) + '     赞 ' + count(item.likes))
-          .fontColor($r('app.color.secondary')).fontSize($r('app.float.hui_font_size_caption')).layoutWeight(1)
+        Flex({ wrap: FlexWrap.Wrap }) {
+          ForEach(['转发 ' + count(item.shares), '评论 ' + count(item.replies), '赞 ' + count(item.likes)], (stat: string) => {
+            Text(stat).fontColor($r('app.color.secondary')).fontSize($r('app.float.hui_font_size_caption'))
+              .margin({ right: $r('app.float.hui_space_m') })
+          }, (stat: string) => stat)
+        }.layoutWeight(1)
         if (!full) { Text('详情').fontSize($r('app.float.hui_font_size_caption')).fontColor(this.ui.accent).height($r('app.float.hui_size_32')) }
       }.width('100%')
     }.padding($r('app.float.hui_space_m')).width('100%').borderRadius(this.model.uid ? 0 : $r('app.float.hui_radius_card')).backgroundColor($r('app.color.surface'))
@@ -150,7 +155,7 @@ export struct DynamicPage {
           if (!this.model.videos) { this.model.load(!!this.list.next); }
         } })
       }
-    }.scrollBar(BarState.Off).width('100%').height('100%').contentStartOffset(this.model.uid ? 0 : this.topInset).contentEndOffset(this.clearance)
+    }.scrollBar(BarState.Off).width('100%').constraintSize({ maxWidth: READING_WIDTH }).height('100%').contentStartOffset(this.model.uid ? 0 : this.topInset).contentEndOffset(this.clearance)
       .edgeEffect(EdgeEffect.Spring, SHORT_SCROLL)
       .nestedScroll({ scrollForward: this.model.uid ? NestedScrollMode.PARENT_FIRST : NestedScrollMode.SELF_ONLY,
         scrollBackward: this.model.uid ? NestedScrollMode.SELF_FIRST : NestedScrollMode.SELF_ONLY })

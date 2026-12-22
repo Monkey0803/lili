@@ -6,7 +6,7 @@ interface Anchor {
   top: number;
 }
 
-class RestoreFrame extends FrameCallback {
+export class RestoreFrame extends FrameCallback {
   private restore: () => void;
 
   constructor(restore: () => void) {

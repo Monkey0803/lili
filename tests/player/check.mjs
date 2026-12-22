@@ -857,3 +857,24 @@ sourceFailure = undefined;
   assert.equal(engines.length - first, 181);
   console.log('PASS virtual 180 short sessions and 3600 playback ticks, no outstanding player or timer');
 }
+
+// A longer timestamp must not move the slider to a different subtree mid-gesture.
+{
+  const controls = read('player/PlaybackControls');
+  const methods = controls.match(/^  private (?:splitSeek|previewSeek)\([^)]*\)[^{]*\{[\s\S]*?^  \}/gm);
+  const Bar = runInNewContext(stripTypeScriptTypes(read('ui/Responsive') +
+    '\nclass Bar {\n' + methods.join('\n') + '\n}\nBar'));
+  const bar = Object.assign(new Bar(), { barWidth: 320, labelWidth: 90, drag: -1 });
+  assert.equal(bar.splitSeek(), false);
+  bar.previewSeek(5999000);
+  bar.labelWidth = 105;
+  bar.previewSeek(6000000);
+  assert.equal(bar.splitSeek(), false);
+  bar.previewSeek(-1);
+  assert.equal(bar.splitSeek(), true);
+  bar.previewSeek(6000000);
+  bar.labelWidth = 90;
+  assert.equal(bar.splitSeek(), true);
+  bar.previewSeek(-1);
+  assert.equal(bar.splitSeek(), false);
+}

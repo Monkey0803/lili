@@ -1,3 +1,4 @@
+import { READING_WIDTH } from '../ui/Responsive';
 import { startup } from '../player/Startup';
 import { AppButtonVariant, huiExtent, huiReportScroll } from 'harmony_ui';
 import { HuiScrollBinding } from 'harmony_ui';
@@ -401,7 +402,7 @@ export struct PersonalPage {
         }
         Column({ space: $r('app.float.hui_space_compact') }) {
           Text(this.user()?.name ?? '游客').fontSize($r('app.float.hui_font_size_dialog')).fontWeight(FontWeight.Bold).fontColor($r('app.color.ink'))
-            .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+            .maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
           Text(this.accounts.current ? 'UID ' + this.accounts.current : '登录后查看云端内容').fontSize($r('app.float.hui_font_size_caption')).fontColor($r('app.color.secondary'))
         }.layoutWeight(1).alignItems(HorizontalAlign.Start)
       }.width('60%').flexGrow(1).padding({ right: $r('app.float.hui_space_s') })
@@ -532,7 +533,7 @@ export struct PersonalPage {
             Column() { this.entries() }.layoutWeight(1).width('100%')
           }
         }
-      }.padding({ left: $r('app.float.hui_space_l'), right: $r('app.float.hui_space_l') }).height('100%').width('100%').backgroundColor($r('app.color.start'))
+      }.padding({ left: $r('app.float.hui_space_l'), right: $r('app.float.hui_space_l') }).height('100%').width('100%').constraintSize({ maxWidth: READING_WIDTH }).backgroundColor($r('app.color.start'))
       HuiSheet({ theme: this.ui, visible: this.editing,
         initialSize: this.naming() ? EDITOR_SHEET_HEIGHT : SheetSize.FIT_CONTENT, showClose: false,
         locked: !!this.controls.removing, onDismiss: () => { this.editing = false; } }) {

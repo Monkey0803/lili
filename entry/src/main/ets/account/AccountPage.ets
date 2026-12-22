@@ -1,3 +1,4 @@
+import { READING_WIDTH } from '../ui/Responsive';
 import { HuiScrollBinding } from 'harmony_ui';
 import { SHORT_SCROLL } from '../ui/ScrollNavigation';
 import { huiMenuOptions, HuiMenu, MenuSpec, MenuItemSpec, HuiButton, AppButtonVariant, HuiTheme, huiConfirmDialog } from 'harmony_ui';
@@ -119,7 +120,7 @@ export struct AccountPage {
       Column() {
         if (this.accounts.scanning) { this.scanner() }
         else { this.accountList() }
-      }.width('100%').padding({ top: this.topInset, bottom: this.clearance })
+      }.width('100%').constraintSize({ maxWidth: READING_WIDTH }).padding({ top: this.topInset, bottom: this.clearance })
     }.padding({ left: $r('app.float.hui_space_l'), right: $r('app.float.hui_space_l') }).width('100%').height('100%')
       .edgeEffect(EdgeEffect.Spring, SHORT_SCROLL)
       .attributeModifier(new HuiScrollBinding(this.list, this.scroll))

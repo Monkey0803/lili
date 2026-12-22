@@ -1,3 +1,4 @@
+import { posterCount } from '../ui/Responsive';
 import { EpisodePreview, EpisodePanel } from './EpisodePicker';
 import { ListPositions } from '../ui/ListPositions';
 import { SeriesIndex } from './SeriesIndex';
@@ -16,6 +17,7 @@ import { CATEGORIES, isFollowList, Poster, Season, ORDERS, toVideo } from './Ser
 
 @Component
 export struct SeriesPage {
+  @State columns: number = 3;
   private manualScroll: boolean = false;
   private positions: ListPositions = new ListPositions();
   private indexes: Map<number, SeriesIndex> = new Map<number, SeriesIndex>();
@@ -120,7 +122,7 @@ export struct SeriesPage {
 
   private prefetch(): void {
     if (!this.positions.restoring && !this.listing.error && !this.listing.busy && this.listing.more && this.listing.items.length &&
-      this.listing.pagination.take(this.listing.items.length + (this.updates.pending.length || this.updates.error ? 1 : 0), 5)) {
+      this.listing.pagination.take(this.listing.items.length + (this.updates.pending.length || this.updates.error ? 1 : 0), this.columns * 2 - 1)) {
       this.next();
     }
   }
@@ -141,6 +143,18 @@ export struct SeriesPage {
       if (token === this.version) { this.error = (e as Error).message; }
     } finally {
       if (token === this.version) { this.busy = false; }
+    }
+  }
+
+  private resizePosters(width: number): void {
+    const ui = this.getUIContext();
+    const columns = posterCount(width, huiExtent(ui, $r('app.float.hui_space_dense')), ui.px2vp(ui.fp2px(16)) / 16);
+    if (columns === this.columns || width <= 0) { return; }
+    const pages = this.listing.pagination;
+    this.positions.save(this.navigation.scroller, pages);
+    this.columns = columns;
+    if (this.listing.items.length) {
+      this.positions.restore(ui, this.navigation.scroller, pages, this.topInset);
     }
   }
 
@@ -166,13 +180,13 @@ export struct SeriesPage {
               RetryAction({ message: this.updates.error, label: '重新检查更新', run: () => this.updates.check(true) })
             }
           }.width('100%')
-        }.columnStart(0).columnEnd(2)
+        }.columnStart(0).columnEnd(this.columns - 1)
       }
       if (isFollowList(this.kind) && !this.uid) {
         GridItem() {
           HuiButton({ theme: this.ui, label: '登录查看' + CATEGORIES[this.kind],
             immersive: this.ui.immersive, onTap: this.login }).margin($r('app.float.hui_space_section'))
-        }.columnStart(0).columnEnd(2)
+        }.columnStart(0).columnEnd(this.columns - 1)
       } else {
         ForEach(this.listing.items, (p: Poster) => {
           GridItem() {
@@ -191,7 +205,9 @@ export struct SeriesPage {
           }
         }, (p: Poster) => String(p.season_id))
       }
-    }.columnsTemplate('1fr 1fr 1fr').columnsGap($r('app.float.hui_space_dense')).rowsGap($r('app.float.hui_space_l')).layoutWeight(1)
+    }.columnsTemplate('1fr '.repeat(this.columns).trim()).columnsGap($r('app.float.hui_space_dense'))
+      .onSizeChange((_old: SizeOptions, size: SizeOptions) => this.resizePosters(Number(size.width)))
+      .rowsGap($r('app.float.hui_space_l')).layoutWeight(1)
       .width('100%').scrollBar(BarState.Off)
       .edgeEffect(EdgeEffect.Spring, SHORT_SCROLL)
       .contentStartOffset(this.topInset)

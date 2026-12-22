@@ -1,5 +1,24 @@
 # lili 外观与组件接入验证
 
+## 2026-12-22 响应式布局与播放连续性
+
+基于 `57d3dab` 的工作区改动。按华为[布局基础](https://developer.huawei.com/consumer/cn/doc/design-guides/design-layout-basics-0000001795579413/)和[响应式布局方法](https://developer.huawei.com/consumer/cn/doc/design-guides/design-responsive-layout-method-0000001795698449/)核查。仅使用 HarmonyOS 7.0 API 26 模拟器。下列数值是项目布局决策与观察结果。
+
+- **窗口逻辑。** 播放页在可用宽度满足 360vp 视频、12vp 栏间距、至少 320vp 详情，且高度能容纳 16:9 视频和 144vp 下方操作区时启用双栏。默认字号下限 692 × 346.5vp。大字号增加详情栏最小宽度。小窗口保持单栏。测量基于页面容器，视频手势仍按实际画面尺寸处理。
+- **构建与检查。** `bash scripts/build.sh`、`bash tests/account/build-fixture.sh`、12 组 `node tests/<模块>/check.mjs`、共享库 `node --test ../HAR/harmony-ui/tests/core.test.cjs` 的 28 项测试及 `git diff --check` 通过。主包仍有 VideoShot.ets 的 WRITE_IMAGEVIDEO 警告。离线包补齐 SystemPlayer.updateArtwork 空实现，不启动系统媒体服务。
+
+| 设备与窗口 | 测试内容和观察结果 |
+| --- | --- |
+| 手机 Codex_Compose_QA，1080 × 2340 px，360 × 780vp | 账号离线包验证首页、单栏播放、返回和私信键盘。输入框与发送按钮位于键盘上方，未发送消息。独立临时包通过应用级 setFontSizeScale(2) 验证排行榜完整、频道弹层两列、账号操作换行。临时图片占位数据验证单图 16:9、多图正方形和统计整项换行。未修改系统字号。 |
+| 折叠屏 WeilanFoldQA，1080 × 2444 与 2210 × 2416 px，约 346 × 782 与 707 × 773vp | 公开内容包验证视频播放中展开后进度继续。暂停后展开、进入全屏、收起、退全屏，进度均为 47924ms。评论保持选中。滚动首页后从第二列打开视频，展开后返回，原视频在新网格中可见。番剧外屏三列、内屏六列，切到第 2 集后收起，集数保留并可播放。搜索视频按宽度三列切两列，用户筛选和关键词保留。 |
+| 平板 WeilanPadQA，2880 × 1920 px，1440 × 960vp | 账号离线包验证个人中心、账号页、动态阅读宽度与作者投稿。拖动系统分屏分隔条，约 716、478、956vp 的应用窗口依次为双栏、单栏、双栏。退出分屏恢复双栏。离线视频用于验证布局，解码结论仅来自折叠屏公开内容包。 |
+
+**复验。** 用 `uitest dumpLayout` 保存对应场景的 JSON，运行 `node tests/visual/verify.mjs <目录> --responsive`。本轮采集检查通过。离线评论依次采集 foldNarrow、foldOpen、foldBack，平板分屏采集 splitHalf、splitSmall、splitLarge。公开视频暂停后采集 paused、pausedOpen、full、fullClose、fullExit。另从首页打开带标题的视频，展开采集 crossWide，返回稳定后采集 crossStable。截图与布局树保存在本次会话的 lili-layout 目录，未将视频、评论或个人数据提交到仓库。
+
+**提交前复核。** 补测首页跨宽度恢复被导航中断后同宽重试、用户取消恢复，以及拖动跨过 100 分钟时保持滑块布局。两项修复后重新构建主包和离线包，重跑项目与共享库检查，布局检查复用本轮已采集的 JSON。
+
+**验证边界。** 分阶段采集，最后的标题字号、个人资料与统计换行微调后重建两种包，复查对应页面。未在最终包重跑全部场景。未连接实体设备，未复测折痕遮挡、画中画、字幕与弹幕全组合、小时级视频实际拖动、真实账号写入或 88 轮返回。跨栏仅验证进度与可见状态，未统计底层播放器创建次数。
+
 ## 2026-12-21 键盘展开时滚动到底
 
 PLR-AL00 真机竖屏，旧包热搜末项为第 31 项，弹出键盘后只能完整看到第 24 项。修复后保持搜索焦点，末行位于 1439–1582 px，键盘上沿为 1728 px。收起键盘后列表恢复至屏幕底部，再次聚焦仍可滚到末行。

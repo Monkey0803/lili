@@ -1,3 +1,4 @@
+import { READING_WIDTH } from '../ui/Responsive';
 import { PagedList } from '../ui/PagedList';
 import { SHORT_SCROLL } from '../ui/ScrollNavigation';
 import { huiExtent, huiReportScroll } from 'harmony_ui';
@@ -190,6 +191,6 @@ export struct MessagePage {
           }.width('100%').margin({ bottom: $r('app.float.hui_space_dense') })
         }
       }
-    }.width('100%').height('100%').padding({ left: $r('app.float.hui_space_l'), right: $r('app.float.hui_space_l') }).backgroundColor($r('app.color.start'))
+    }.width('100%').constraintSize({ maxWidth: READING_WIDTH }).height('100%').padding({ left: $r('app.float.hui_space_l'), right: $r('app.float.hui_space_l') }).backgroundColor($r('app.color.start'))
   }
 }

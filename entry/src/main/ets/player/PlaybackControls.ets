@@ -1,3 +1,4 @@
+import { separateSeek } from '../ui/Responsive';
 import { HuiMotion } from 'harmony_ui';
 import { HuiEdges, HuiVideoSeekBar, HuiTheme } from 'harmony_ui';
 import { IconAction } from '../ui/Appearance';
@@ -32,8 +33,50 @@ export struct PlaybackControls {
       .accessibilityRole(AccessibilityRoleType.BUTTON).height($r('app.float.hui_control_compact')).padding({ left: $r('app.float.hui_space_xs'), right: $r('app.float.hui_space_xs') }).onClick(() => { this.reveal(); callback(); })
   }
 
+  @State barWidth: number = 0;
+  @State labelWidth: number = 0;
+
+  private dragSplit?: boolean;
+
+  private previewSeek(value: number): void {
+    // Keep the active slider mounted until End or Cancel, even when the time label grows.
+    if (value < 0) { this.dragSplit = undefined; }
+    else if (this.drag < 0) { this.dragSplit = this.splitSeek(); }
+    this.drag = value;
+  }
+
+  private splitSeek(): boolean {
+    if (this.drag >= 0 && this.dragSplit !== undefined) { return this.dragSplit; }
+    return this.barWidth > 0 && separateSeek(this.barWidth, this.fullscreen && this.multiple ? 4 : 2, this.labelWidth);
+  }
+
+  @Builder
+  seekTrack() {
+    Stack() {
+      HuiVideoSeekBar({ theme: this.ui, preview: this.drag, currentTime: this.player.ready ? this.player.position : 0,
+      duration: this.player.duration, config: { selectedColor: this.ui.accent, trackColor: $r('app.color.hui_overlay_track'),
+        blockColor: Color.White, immersive: this.ui.immersive, enabled: this.player.ready && this.player.duration > 0 },
+      onPreview: (value: number) => { this.previewSeek(value); },
+      onSeek: (value: number) => { this.player.seek(value); this.reveal(); } })
+      if (this.player.duration > 0 && this.markers.length) {
+        Stack({ alignContent: Alignment.Start }) {
+          ForEach(this.markers, (c: Clip) => {
+            if (c.action !== 'full') {
+              Row().height(c.action === 'poi' ? 7 : 3).borderRadius($r('app.float.hui_radius_indicator'))
+                .width(c.action === 'poi' ? 3 : (c.end - c.start) * 100 / this.player.duration + '%')
+                .constraintSize({ minWidth: 2 }).backgroundColor(CLIP_COLORS[c.kind])
+                .position({ x: c.start * 100 / this.player.duration + '%', y: 0 })
+            }
+          }, (c: Clip) => c.key + ':' + c.end)
+        }.height($r('app.float.hui_space_s')).width('100%').padding({ left: 10, right: 10 }).translate({ y: 7 })
+          .hitTestBehavior(HitTestMode.None)
+      }
+    }.width('100%')
+  }
+
   @Builder
   timeBar() {
+    if (this.splitSeek()) { this.seekTrack() }
     Row({ space: $r('app.float.hui_space_xs') }) {
       if (this.fullscreen && this.multiple) {
         IconAction({ label: '上一集', symbol: $r('sys.symbol.backward_end_fill'), overVideo: true,
@@ -46,32 +89,19 @@ export struct PlaybackControls {
         IconAction({ label: '下一集', symbol: $r('sys.symbol.forward_end_fill'), overVideo: true,
           disabled: !this.nextEnabled, run: () => { this.reveal(); this.change(1); } })
       }
-      Stack() {
-        HuiVideoSeekBar({ theme: this.ui, preview: this.drag, currentTime: this.player.ready ? this.player.position : 0,
-        duration: this.player.duration, config: { selectedColor: this.ui.accent, trackColor: $r('app.color.hui_overlay_track'),
-          blockColor: Color.White, immersive: this.ui.immersive, enabled: this.player.ready && this.player.duration > 0 },
-        onPreview: (value: number) => { this.drag = value; },
-        onSeek: (value: number) => { this.player.seek(value); this.reveal(); } })
-        if (this.player.duration > 0 && this.markers.length) {
-          Stack({ alignContent: Alignment.Start }) {
-            ForEach(this.markers, (c: Clip) => {
-              if (c.action !== 'full') {
-                Row().height(c.action === 'poi' ? 7 : 3).borderRadius($r('app.float.hui_radius_indicator'))
-                  .width(c.action === 'poi' ? 3 : (c.end - c.start) * 100 / this.player.duration + '%')
-                  .constraintSize({ minWidth: 2 }).backgroundColor(CLIP_COLORS[c.kind])
-                  .position({ x: c.start * 100 / this.player.duration + '%', y: 0 })
-              }
-            }, (c: Clip) => c.key + ':' + c.end)
-          }.height($r('app.float.hui_space_s')).width('100%').padding({ left: 10, right: 10 }).translate({ y: 7 })
-            .hitTestBehavior(HitTestMode.None)
-        }
-      }.layoutWeight(1)
+      if (!this.splitSeek()) {
+        Column() { this.seekTrack() }.layoutWeight(1)
+      } else {
+        Blank()
+      }
       Text(timeLabel((this.drag >= 0 ? this.drag : this.player.position) / 1000) + ' / ' +
         timeLabel(this.player.duration / 1000)).fontSize($r('app.float.hui_font_size_metadata')).fontColor(Color.White)
+        .onSizeChange((_old: SizeOptions, size: SizeOptions) => { this.labelWidth = Number(size.width); })
       IconAction({ label: this.fullscreen ? '退出全屏' : '全屏', overVideo: true,
         symbol: this.fullscreen ? $r('sys.symbol.arrow_down_right_and_arrow_up_left') : $r('sys.symbol.arrow_up_left_and_arrow_down_right'),
         run: () => { this.reveal(); this.fullscreen = !this.fullscreen; } })
     }.padding({ left: $r('app.float.hui_space_dense'), right: $r('app.float.hui_space_dense') }).width('100%')
+      .onSizeChange((_old: SizeOptions, size: SizeOptions) => { this.barWidth = Number(size.width); })
   }
 
   @Builder

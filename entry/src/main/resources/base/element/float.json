@@ -1,6 +1,10 @@
 {
   "float": [
     {
+      "name": "category_min_font",
+      "value": "12vp"
+    },
+    {
       "name": "series_cover_width",
       "value": "102vp"
     },

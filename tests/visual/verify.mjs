@@ -20,6 +20,41 @@ function layoutFrom(directory, page) {
   return nodes;
 }
 
+// Capture the same player before and after folding, plus the tablet split-window sweep.
+if (process.argv[3] === '--responsive') {
+  function player(page, wide) {
+    const nodes = layout(page);
+    const surfaces = nodes.filter(n => n.type === 'XComponent');
+    assert.equal(surfaces.length, 1, page);
+    const video = surfaces[0];
+    const comments = nodes.find(n => n.type === 'Text' && /^评论\s/.test(n.text));
+    assert.ok(comments, page);
+    if (wide) {
+      assert.ok(comments.left > video.right && comments.top < video.bottom, page);
+    } else {
+      assert.ok(comments.top >= video.bottom, page);
+    }
+    return nodes;
+  }
+  for (const [page, wide] of [['foldNarrow', false], ['foldOpen', true], ['foldBack', false]]) {
+    assert.ok(player(page, wide).some(n => n.text === '模拟评论'), page);
+  }
+  for (const [page, wide] of [['splitHalf', true], ['splitSmall', false], ['splitLarge', true]]) {
+    player(page, wide);
+  }
+  const progress = ['paused', 'pausedOpen', 'full', 'fullClose', 'fullExit'].map(page =>
+    Number(layout(page).find(n => n.type === 'Slider').text));
+  assert.ok(progress[0] > 0 && progress.every(value => value === progress[0]), progress.join(','));
+  const wide = player('crossWide', true);
+  const surface = wide.find(n => n.type === 'XComponent');
+  const title = wide.find(n => n.type === 'Row' && n.text && n.right <= surface.right &&
+    n.top >= surface.bottom && n.width > surface.width / 2);
+  assert.ok(title && layout('crossStable').some(n => n.type === 'Text' && n.text === title.text),
+    'Source card should remain visible after returning at a different width');
+  console.log('PASS fold, split, paused progress and return across widths');
+  process.exit(0);
+}
+
 // Scroll hot searches to the end, dismiss the keyboard, refocus and scroll to the end again.
 if (process.argv[3] === '--search-keyboard') {
   const closed = layout('searchClosed');
