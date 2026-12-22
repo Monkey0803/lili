@@ -460,9 +460,10 @@ struct Index {
     }
     // The navigation bar can reappear before the window has rotated back.
     if (this.homeWidth !== saved.width) { return; }
-    this.homePosition = undefined;
     const item = this.homeItem(saved.index);
-    if (item && (!item.height || Math.abs(item.y - saved.top) > 0.5)) {
+    if (!item) { return; }
+    this.homePosition = undefined;
+    if (!item.height || Math.abs(item.y - saved.top) > 0.5) {
       this.scroller.scrollToIndex(saved.index, false, ScrollAlign.START,
         { extraOffset: LengthMetrics.vp(this.rootGridInset() - saved.top) });
     }
@@ -639,7 +640,7 @@ struct Index {
         })
         .onReachStart(() => { if ($$.home && this.tab === 0) { this.chrome(false); } })
         .onScrollIndex((first: number, last: number) => {
-          if ($$.home) { this.homeFirst = first; }
+          if ($$.home) { this.homeFirst = first; this.restoreHomePosition(); }
           if ($$.home && last < $$.model.size - 1) { this.atEnd = false; }
           $$.model.pagination.range(first, last);
           this.next($$.model);

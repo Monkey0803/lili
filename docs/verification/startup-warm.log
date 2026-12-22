@@ -1,0 +1,257 @@
+12-21 15:58:08.394 Lili probe wifi=148 step=1
+12-21 15:58:08.848 Lili prefix bytes=524288
+12-21 15:58:08.848 Lili surfaceMs=0
+12-21 15:58:08.849 Lili open cid=44523063872 target=0 resume=0 play=true
+12-21 15:58:08.857 Lili cached=true adaptive=false
+12-21 15:58:08.857 Lili codec AVC available=1,2,3 quality=32 sourceMs=8
+12-21 15:58:09.247 Lili DASH state=prepared ms=0
+12-21 15:58:09.253 Lili tracks video/avc,audio/mp4a-latm
+12-21 15:58:09.261 Lili clickToFrameMs=413 quality=32
+12-21 15:58:09.261 Lili frame DASH 852x480 firstMs=412 actualMs=0
+12-21 15:58:09.288 Lili DASH state=playing ms=0
+12-21 15:58:13.851 Lili servedPrefixBytes=405890
+12-21 15:58:13.852 Lili probe wifi=148 step=2
+12-21 15:58:14.185 Lili prefix bytes=524288
+12-21 15:58:14.186 Lili surfaceMs=0
+12-21 15:58:14.187 Lili open cid=44523063872 target=0 resume=0 play=true
+12-21 15:58:14.209 Lili cached=true adaptive=false
+12-21 15:58:14.209 Lili codec AVC available=1,2,3 quality=32 sourceMs=22
+12-21 15:58:14.646 Lili DASH state=prepared ms=0
+12-21 15:58:14.649 Lili tracks video/avc,audio/mp4a-latm
+12-21 15:58:14.651 Lili clickToFrameMs=464 quality=32
+12-21 15:58:14.651 Lili frame DASH 852x480 firstMs=464 actualMs=0
+12-21 15:58:14.680 Lili DASH state=playing ms=0
+12-21 15:58:19.191 Lili servedPrefixBytes=405890
+12-21 15:58:19.192 Lili probe wifi=148 step=3
+12-21 15:58:19.537 Lili prefix bytes=524288
+12-21 15:58:19.538 Lili surfaceMs=0
+12-21 15:58:19.539 Lili open cid=44523063872 target=0 resume=0 play=true
+12-21 15:58:19.571 Lili cached=true adaptive=false
+12-21 15:58:19.571 Lili codec AVC available=1,2,3 quality=32 sourceMs=32
+12-21 15:58:20.069 Lili DASH state=prepared ms=0
+12-21 15:58:20.072 Lili tracks video/avc,audio/mp4a-latm
+12-21 15:58:20.074 Lili clickToFrameMs=536 quality=32
+12-21 15:58:20.074 Lili frame DASH 852x480 firstMs=535 actualMs=0
+12-21 15:58:20.099 Lili DASH state=playing ms=0
+12-21 15:58:24.543 Lili servedPrefixBytes=405890
+12-21 15:58:24.544 Lili probe wifi=148 step=4
+12-21 15:58:24.892 Lili prefix bytes=524288
+12-21 15:58:24.893 Lili surfaceMs=0
+12-21 15:58:24.894 Lili open cid=44523063872 target=0 resume=0 play=true
+12-21 15:58:24.914 Lili cached=true adaptive=false
+12-21 15:58:24.914 Lili codec AVC available=1,2,3 quality=32 sourceMs=21
+12-21 15:58:25.406 Lili DASH state=prepared ms=0
+12-21 15:58:25.410 Lili tracks video/avc,audio/mp4a-latm
+12-21 15:58:25.413 Lili clickToFrameMs=520 quality=32
+12-21 15:58:25.413 Lili frame DASH 852x480 firstMs=520 actualMs=0
+12-21 15:58:25.438 Lili DASH state=playing ms=0
+12-21 15:58:29.898 Lili servedPrefixBytes=405890
+12-21 15:58:29.900 Lili probe wifi=148 step=5
+12-21 15:58:30.427 Lili prefix bytes=524288
+12-21 15:58:30.428 Lili surfaceMs=0
+12-21 15:58:30.429 Lili open cid=202978442 target=0 resume=0 play=true
+12-21 15:58:30.452 Lili cached=true adaptive=false
+12-21 15:58:30.452 Lili codec AVC available=1,2,3 quality=32 sourceMs=23
+12-21 15:58:31.220 Lili fallback elapsedMs=791
+12-21 15:58:31.222 Lili servedPrefixBytes=0
+12-21 15:58:31.222 Lili open cid=202978442 target=0 resume=0 play=true
+12-21 15:58:31.245 Lili cached=false adaptive=false
+12-21 15:58:31.245 Lili codec AVC available=1 quality=16 sourceMs=816
+12-21 15:58:32.492 Lili MP4 state=prepared ms=0
+12-21 15:58:32.496 Lili tracks video/avc,audio/mp4a-latm
+12-21 15:58:32.500 Lili clickToFrameMs=2072 quality=16
+12-21 15:58:32.500 Lili frame MP4 480x360 firstMs=2071 actualMs=0
+12-21 15:58:32.533 Lili MP4 state=playing ms=0
+12-21 15:58:35.433 Lili probe wifi=148 step=6
+12-21 15:58:35.782 Lili prefix bytes=524288
+12-21 15:58:35.783 Lili surfaceMs=0
+12-21 15:58:35.783 Lili open cid=44523063872 target=0 resume=0 play=true
+12-21 15:58:35.809 Lili cached=true adaptive=false
+12-21 15:58:35.809 Lili codec AVC available=1,2,3 quality=32 sourceMs=26
+12-21 15:58:36.288 Lili DASH state=prepared ms=0
+12-21 15:58:36.291 Lili tracks video/avc,audio/mp4a-latm
+12-21 15:58:36.292 Lili clickToFrameMs=509 quality=32
+12-21 15:58:36.293 Lili frame DASH 852x480 firstMs=510 actualMs=0
+12-21 15:58:36.318 Lili DASH state=playing ms=0
+12-21 15:58:40.787 Lili servedPrefixBytes=405890
+12-21 15:58:40.788 Lili probe wifi=148 step=7
+12-21 15:58:41.122 Lili prefix bytes=524288
+12-21 15:58:41.123 Lili surfaceMs=0
+12-21 15:58:41.124 Lili open cid=44523063872 target=0 resume=0 play=true
+12-21 15:58:41.147 Lili cached=true adaptive=false
+12-21 15:58:41.148 Lili codec AVC available=1,2,3 quality=32 sourceMs=24
+12-21 15:58:41.639 Lili DASH state=prepared ms=0
+12-21 15:58:41.644 Lili tracks video/avc,audio/mp4a-latm
+12-21 15:58:41.646 Lili clickToFrameMs=523 quality=32
+12-21 15:58:41.646 Lili frame DASH 852x480 firstMs=522 actualMs=0
+12-21 15:58:41.680 Lili DASH state=playing ms=0
+12-21 15:58:46.129 Lili servedPrefixBytes=405890
+12-21 15:58:46.130 Lili probe wifi=148 step=8
+12-21 15:58:46.489 Lili prefix bytes=524288
+12-21 15:58:46.490 Lili surfaceMs=0
+12-21 15:58:46.491 Lili open cid=44523063872 target=0 resume=0 play=true
+12-21 15:58:46.519 Lili cached=true adaptive=false
+12-21 15:58:46.519 Lili codec AVC available=1,2,3 quality=32 sourceMs=28
+12-21 15:58:46.996 Lili DASH state=prepared ms=0
+12-21 15:58:47.002 Lili tracks video/avc,audio/mp4a-latm
+12-21 15:58:47.005 Lili clickToFrameMs=515 quality=32
+12-21 15:58:47.005 Lili frame DASH 852x480 firstMs=514 actualMs=0
+12-21 15:58:47.031 Lili DASH state=playing ms=0
+12-21 15:58:51.495 Lili servedPrefixBytes=405890
+12-21 15:58:51.498 Lili probe wifi=148 step=9
+12-21 15:58:51.857 Lili prefix bytes=524288
+12-21 15:58:51.858 Lili surfaceMs=0
+12-21 15:58:51.859 Lili open cid=44523063872 target=0 resume=0 play=true
+12-21 15:58:51.887 Lili cached=true adaptive=false
+12-21 15:58:51.887 Lili codec AVC available=1,2,3 quality=32 sourceMs=28
+12-21 15:58:52.371 Lili DASH state=prepared ms=0
+12-21 15:58:52.376 Lili tracks video/avc,audio/mp4a-latm
+12-21 15:58:52.381 Lili clickToFrameMs=523 quality=32
+12-21 15:58:52.381 Lili frame DASH 852x480 firstMs=522 actualMs=0
+12-21 15:58:52.409 Lili DASH state=playing ms=0
+12-21 15:58:56.863 Lili servedPrefixBytes=405890
+12-21 15:58:56.864 Lili probe wifi=148 step=10
+12-21 15:58:57.338 Lili prefix bytes=524288
+12-21 15:58:57.339 Lili surfaceMs=0
+12-21 15:58:57.340 Lili open cid=202978442 target=0 resume=0 play=true
+12-21 15:58:57.368 Lili cached=true adaptive=false
+12-21 15:58:57.368 Lili codec AVC available=1,2,3 quality=32 sourceMs=28
+12-21 15:58:58.127 Lili fallback elapsedMs=787
+12-21 15:58:58.130 Lili servedPrefixBytes=0
+12-21 15:58:58.130 Lili open cid=202978442 target=0 resume=0 play=true
+12-21 15:58:58.161 Lili cached=false adaptive=false
+12-21 15:58:58.161 Lili codec AVC available=1 quality=16 sourceMs=821
+12-21 15:58:59.704 Lili MP4 state=prepared ms=0
+12-21 15:58:59.707 Lili tracks video/avc,audio/mp4a-latm
+12-21 15:58:59.709 Lili clickToFrameMs=2370 quality=16
+12-21 15:58:59.709 Lili frame MP4 480x360 firstMs=2369 actualMs=0
+12-21 15:58:59.747 Lili MP4 state=playing ms=0
+12-21 15:59:02.346 Lili probe wifi=148 step=11
+12-21 15:59:02.741 Lili prefix bytes=524288
+12-21 15:59:02.743 Lili surfaceMs=1
+12-21 15:59:02.744 Lili open cid=44523063872 target=0 resume=0 play=true
+12-21 15:59:02.776 Lili cached=true adaptive=false
+12-21 15:59:02.777 Lili codec AVC available=1,2,3 quality=32 sourceMs=33
+12-21 15:59:03.295 Lili DASH state=prepared ms=0
+12-21 15:59:03.301 Lili tracks video/avc,audio/mp4a-latm
+12-21 15:59:03.304 Lili clickToFrameMs=562 quality=32
+12-21 15:59:03.304 Lili frame DASH 852x480 firstMs=560 actualMs=0
+12-21 15:59:03.332 Lili DASH state=playing ms=0
+12-21 15:59:07.749 Lili servedPrefixBytes=405890
+12-21 15:59:07.752 Lili probe wifi=148 step=12
+12-21 15:59:08.122 Lili prefix bytes=524288
+12-21 15:59:08.122 Lili surfaceMs=0
+12-21 15:59:08.123 Lili open cid=44523063872 target=0 resume=0 play=true
+12-21 15:59:08.147 Lili cached=true adaptive=false
+12-21 15:59:08.147 Lili codec AVC available=1,2,3 quality=32 sourceMs=24
+12-21 15:59:08.623 Lili DASH state=prepared ms=0
+12-21 15:59:08.626 Lili tracks video/avc,audio/mp4a-latm
+12-21 15:59:08.629 Lili clickToFrameMs=507 quality=32
+12-21 15:59:08.629 Lili frame DASH 852x480 firstMs=506 actualMs=0
+12-21 15:59:08.662 Lili DASH state=playing ms=0
+12-21 15:59:13.126 Lili servedPrefixBytes=405890
+12-21 15:59:13.128 Lili probe wifi=148 step=13
+12-21 15:59:13.500 Lili prefix bytes=524288
+12-21 15:59:13.501 Lili surfaceMs=0
+12-21 15:59:13.501 Lili open cid=44523063872 target=0 resume=0 play=true
+12-21 15:59:13.524 Lili cached=true adaptive=false
+12-21 15:59:13.524 Lili codec AVC available=1,2,3 quality=32 sourceMs=23
+12-21 15:59:14.083 Lili DASH state=prepared ms=0
+12-21 15:59:14.086 Lili tracks video/avc,audio/mp4a-latm
+12-21 15:59:14.089 Lili clickToFrameMs=588 quality=32
+12-21 15:59:14.089 Lili frame DASH 852x480 firstMs=588 actualMs=0
+12-21 15:59:14.121 Lili DASH state=playing ms=0
+12-21 15:59:18.505 Lili servedPrefixBytes=405890
+12-21 15:59:18.507 Lili probe wifi=148 step=14
+12-21 15:59:18.868 Lili prefix bytes=524288
+12-21 15:59:18.868 Lili surfaceMs=0
+12-21 15:59:18.869 Lili open cid=44523063872 target=0 resume=0 play=true
+12-21 15:59:18.893 Lili cached=true adaptive=false
+12-21 15:59:18.893 Lili codec AVC available=1,2,3 quality=32 sourceMs=24
+12-21 15:59:19.375 Lili DASH state=prepared ms=0
+12-21 15:59:19.381 Lili tracks video/avc,audio/mp4a-latm
+12-21 15:59:19.384 Lili clickToFrameMs=516 quality=32
+12-21 15:59:19.384 Lili frame DASH 852x480 firstMs=515 actualMs=0
+12-21 15:59:19.424 Lili DASH state=playing ms=0
+12-21 15:59:23.872 Lili servedPrefixBytes=405890
+12-21 15:59:23.875 Lili probe wifi=148 step=15
+12-21 15:59:24.371 Lili prefix bytes=524288
+12-21 15:59:24.372 Lili surfaceMs=0
+12-21 15:59:24.373 Lili open cid=202978442 target=0 resume=0 play=true
+12-21 15:59:24.402 Lili cached=true adaptive=false
+12-21 15:59:24.402 Lili codec AVC available=1,2,3 quality=32 sourceMs=29
+12-21 15:59:25.174 Lili fallback elapsedMs=801
+12-21 15:59:25.177 Lili servedPrefixBytes=0
+12-21 15:59:25.177 Lili open cid=202978442 target=0 resume=0 play=true
+12-21 15:59:25.207 Lili cached=false adaptive=false
+12-21 15:59:25.207 Lili codec AVC available=1 quality=16 sourceMs=834
+12-21 15:59:26.844 Lili MP4 state=prepared ms=0
+12-21 15:59:26.847 Lili tracks video/avc,audio/mp4a-latm
+12-21 15:59:26.850 Lili clickToFrameMs=2478 quality=16
+12-21 15:59:26.850 Lili frame MP4 480x360 firstMs=2477 actualMs=0
+12-21 15:59:26.879 Lili MP4 state=playing ms=0
+12-21 15:59:29.378 Lili probe wifi=148 step=16
+12-21 15:59:29.788 Lili prefix bytes=524288
+12-21 15:59:29.789 Lili surfaceMs=0
+12-21 15:59:29.790 Lili open cid=44523063872 target=0 resume=0 play=true
+12-21 15:59:29.819 Lili cached=true adaptive=false
+12-21 15:59:29.820 Lili codec AVC available=1,2,3 quality=32 sourceMs=30
+12-21 15:59:30.386 Lili DASH state=prepared ms=0
+12-21 15:59:30.389 Lili tracks video/avc,audio/mp4a-latm
+12-21 15:59:30.391 Lili clickToFrameMs=602 quality=32
+12-21 15:59:30.391 Lili frame DASH 852x480 firstMs=601 actualMs=0
+12-21 15:59:30.421 Lili DASH state=playing ms=0
+12-21 15:59:34.795 Lili servedPrefixBytes=405890
+12-21 15:59:34.796 Lili probe wifi=148 step=17
+12-21 15:59:35.145 Lili prefix bytes=524288
+12-21 15:59:35.146 Lili surfaceMs=0
+12-21 15:59:35.147 Lili open cid=44523063872 target=0 resume=0 play=true
+12-21 15:59:35.182 Lili cached=true adaptive=false
+12-21 15:59:35.182 Lili codec AVC available=1,2,3 quality=32 sourceMs=35
+12-21 15:59:36.108 Lili DASH state=prepared ms=0
+12-21 15:59:36.112 Lili tracks video/avc,audio/mp4a-latm
+12-21 15:59:36.116 Lili clickToFrameMs=970 quality=32
+12-21 15:59:36.116 Lili frame DASH 852x480 firstMs=969 actualMs=0
+12-21 15:59:36.158 Lili DASH state=playing ms=0
+12-21 15:59:40.151 Lili servedPrefixBytes=405890
+12-21 15:59:40.151 Lili probe wifi=148 step=18
+12-21 15:59:40.717 Lili prefix bytes=524288
+12-21 15:59:40.718 Lili surfaceMs=0
+12-21 15:59:40.718 Lili open cid=44523063872 target=0 resume=0 play=true
+12-21 15:59:40.747 Lili cached=true adaptive=false
+12-21 15:59:40.747 Lili codec AVC available=1,2,3 quality=32 sourceMs=29
+12-21 15:59:41.190 Lili DASH state=prepared ms=0
+12-21 15:59:41.193 Lili tracks video/avc,audio/mp4a-latm
+12-21 15:59:41.196 Lili clickToFrameMs=479 quality=32
+12-21 15:59:41.196 Lili frame DASH 852x480 firstMs=478 actualMs=0
+12-21 15:59:41.223 Lili DASH state=playing ms=0
+12-21 15:59:45.725 Lili servedPrefixBytes=405890
+12-21 15:59:45.728 Lili probe wifi=148 step=19
+12-21 15:59:46.091 Lili prefix bytes=524288
+12-21 15:59:46.092 Lili surfaceMs=0
+12-21 15:59:46.093 Lili open cid=44523063872 target=0 resume=0 play=true
+12-21 15:59:46.125 Lili cached=true adaptive=false
+12-21 15:59:46.125 Lili codec AVC available=1,2,3 quality=32 sourceMs=32
+12-21 15:59:46.594 Lili DASH state=prepared ms=0
+12-21 15:59:46.599 Lili tracks video/avc,audio/mp4a-latm
+12-21 15:59:46.603 Lili clickToFrameMs=511 quality=32
+12-21 15:59:46.603 Lili frame DASH 852x480 firstMs=510 actualMs=0
+12-21 15:59:46.639 Lili DASH state=playing ms=0
+12-21 15:59:51.097 Lili servedPrefixBytes=405890
+12-21 15:59:51.098 Lili probe wifi=148 step=20
+12-21 15:59:51.623 Lili prefix bytes=524288
+12-21 15:59:51.624 Lili surfaceMs=1
+12-21 15:59:51.625 Lili open cid=202978442 target=0 resume=0 play=true
+12-21 15:59:51.655 Lili cached=true adaptive=false
+12-21 15:59:51.655 Lili codec AVC available=1,2,3 quality=32 sourceMs=31
+12-21 15:59:52.416 Lili fallback elapsedMs=792
+12-21 15:59:52.418 Lili servedPrefixBytes=0
+12-21 15:59:52.418 Lili open cid=202978442 target=0 resume=0 play=true
+12-21 15:59:52.458 Lili cached=false adaptive=false
+12-21 15:59:52.458 Lili codec AVC available=1 quality=16 sourceMs=834
+12-21 15:59:53.991 Lili MP4 state=prepared ms=0
+12-21 15:59:53.997 Lili tracks video/avc,audio/mp4a-latm
+12-21 15:59:54.003 Lili clickToFrameMs=2380 quality=16
+12-21 15:59:54.004 Lili frame MP4 480x360 firstMs=2380 actualMs=0
+12-21 15:59:54.041 Lili MP4 state=playing ms=0
+12-21 15:59:56.627 Lili probe done

@@ -1,0 +1,44 @@
+12-21 16:04:14.827 Lili click prefetched=false
+12-21 16:04:14.848 Lili pageMs=21
+12-21 16:04:14.893 Lili detailMs=66
+12-21 16:04:14.948 Lili surfaceMs=121
+12-21 16:04:15.040 Lili cached=false adaptive=true
+12-21 16:04:15.041 Lili codec AVC available=1,2,3 quality=64 sourceMs=93
+12-21 16:04:16.045 Lili fallback elapsedMs=1097
+12-21 16:04:16.073 Lili cached=false adaptive=false
+12-21 16:04:16.073 Lili codec AVC available=1 quality=64 sourceMs=1125
+12-21 16:04:17.428 Lili clickToFrameMs=2601 quality=64
+12-21 16:04:17.428 Lili frame MP4 1280x720 firstMs=2480 actualMs=0
+12-21 16:04:32.726 Lili click prefetched=false
+12-21 16:04:32.741 Lili pageMs=15
+12-21 16:04:32.810 Lili detailMs=84
+12-21 16:04:32.850 Lili surfaceMs=124
+12-21 16:04:32.947 Lili cached=false adaptive=true
+12-21 16:04:32.947 Lili codec AVC available=1,2,3 quality=64 sourceMs=97
+12-21 16:04:33.936 Lili fallback elapsedMs=1086
+12-21 16:04:33.955 Lili cached=false adaptive=false
+12-21 16:04:33.955 Lili codec AVC available=1 quality=64 sourceMs=1105
+12-21 16:04:36.015 Lili clickToFrameMs=3289 quality=64
+12-21 16:04:36.015 Lili frame MP4 1280x720 firstMs=3165 actualMs=0
+12-21 16:06:14.031 Lili click prefetched=true
+12-21 16:06:14.043 Lili detailMs=13
+12-21 16:06:14.046 Lili pageMs=16
+12-21 16:06:14.089 Lili surfaceMs=59
+12-21 16:06:14.107 Lili cached=false adaptive=false
+12-21 16:06:14.107 Lili codec AVC available=1,2,3 quality=64 sourceMs=18
+12-21 16:06:15.088 Lili fallback elapsedMs=999
+12-21 16:06:15.111 Lili cached=false adaptive=false
+12-21 16:06:15.111 Lili codec AVC available=1 quality=64 sourceMs=1022
+12-21 16:06:16.271 Lili clickToFrameMs=2241 quality=64
+12-21 16:06:16.271 Lili frame MP4 1280x720 firstMs=2182 actualMs=12000
+12-21 16:06:45.275 Lili click prefetched=false
+12-21 16:06:45.289 Lili pageMs=15
+12-21 16:06:45.442 Lili detailMs=168
+12-21 16:06:45.479 Lili surfaceMs=205
+12-21 16:06:45.588 Lili cached=false adaptive=true
+12-21 16:06:45.588 Lili codec AVC available=1,2,3 quality=64 sourceMs=108
+12-21 16:06:46.587 Lili fallback elapsedMs=1107
+12-21 16:06:46.609 Lili cached=false adaptive=false
+12-21 16:06:46.609 Lili codec AVC available=1 quality=64 sourceMs=1129
+12-21 16:06:48.135 Lili clickToFrameMs=2861 quality=64
+12-21 16:06:48.135 Lili frame MP4 1280x720 firstMs=2655 actualMs=0

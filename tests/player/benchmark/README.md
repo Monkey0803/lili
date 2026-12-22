@@ -21,3 +21,14 @@ node tests/player/benchmark/compare.mjs \
   docs/verification/resume-phone-before-1.log docs/verification/resume-phone-mp4.log \
   docs/verification/resume-phone-before-2.log docs/verification/resume-phone-mp4-2.log
 ```
+
+## 列表预热与连续播放
+
+在相同的工程副本中改用本目录的 `WarmStart.ets` 作为测试入口。它使用游客身份，每五次中四次播普通视频、一次播番剧，合计 20 次。每次先申请播放信息，在 Wi-Fi 上尝试预取 512 KiB 视频开头，再创建播放器，从零开始播放 5 秒。低清番剧在实测中没有消费前缀，正式策略跳过该部分。测试会消耗网络流量。
+
+- `prefix bytes` 是已接收的媒体字节数，`servedPrefixBytes` 是本地实际响应的字节总数，重复区间也会计入。后者为零时未证明复用。
+- `firstMs` 从本轮取流开始。这里测试入口已经完成预热，没有实际点击。正式页面的 `clickToFrameMs` 才能用于点击到首帧统计，包含重试与回退。
+- 真机正式页面再观察至少 10 秒，结合 `bitrate`、`startupStalls`、`failed` 和播放位置判断有无升档中断。关闭自动播放、切账号、切网、后台及快速返回需另外测试。
+- 固定续播的 `compare.mjs` 要求相同规格。出现 MP4 回退时分开报告不同格式及失败等待，不把不同规格的样本当成同画质提速证据。
+
+[真机起播测试记录](../../../docs/STARTUP_PERFORMANCE.md)

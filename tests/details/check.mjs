@@ -162,3 +162,50 @@ assert.ok(short.pagination.take(short.size));
 await short.load(auto.Load.More);
 assert.equal(short.size, 2);
 assert.deepEqual(fetchedPages, [1, 2, 3, 4]);
+
+// Retry retains the original page and account changes invalidate pending completions.
+{
+  const pending = [];
+  const { Feed, Load } = runInNewContext(stripTypeScriptTypes([
+    read('ui/Pagination'), read('data/Feed').replace(/^@Observed$/gm, ''), '({ Feed, Load })'
+  ].join('\n'), { mode: 'transform' }), {
+    Query: class {}, FeedTab: { Recommend: 0, Search: 1, Channel: 2, Ranking: 3 },
+    RANK_RESTRICTED: 'restricted',
+    browse: (_section, _query, _rid, page) => new Promise((resolve, reject) => {
+      pending.push({ page, resolve, reject });
+    })
+  });
+  const model = new Feed();
+  const initial = model.load(Load.Initial);
+  pending.shift().reject(Error('offline'));
+  await initial;
+  assert.ok(model.error);
+  model.retry();
+  model.retry();
+  assert.equal(pending.length, 1);
+  pending.shift().resolve({ videos: [item], hasMore: true });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(model.size, 1);
+  const more = model.load(Load.More);
+  pending.shift().reject(Error('offline'));
+  await more;
+  assert.equal(model.source.getData(0), item);
+  model.retry();
+  assert.equal(pending[0].page, 2);
+  const previous = pending.shift();
+  const refresh = model.load(Load.Refresh);
+  pending.shift().resolve({ videos: [other], hasMore: true });
+  await refresh;
+  previous.resolve({ videos: [item], hasMore: true });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(model.source.getData(0), other);
+  assert.equal(model.size, 1);
+  const oldAccount = model.load(Load.Refresh);
+  model.clearAccount();
+  assert.equal(model.busy || model.refreshing, false);
+  pending.shift().resolve({ videos: [item], hasMore: true });
+  await oldAccount;
+  assert.equal(model.size, 0);
+  assert.equal(model.source.totalCount(), 0);
+  console.log('PASS feed errors, retry deduplication, stale pagination and account invalidation');
+}

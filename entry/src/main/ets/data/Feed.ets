@@ -83,6 +83,12 @@ export class Feed {
 
   clearAccount(): void {
     this.generation++;
+    this.pagination.reset();
+    this.busy = false;
+    this.refreshing = false;
+    this.hits = [];
+    this.error = '';
+    this.retryMode = Load.Initial;
     this.history.clear();
     this.current = new Timeline();
     this.source.replace([]);
@@ -122,7 +128,7 @@ export class Feed {
 
   async load(mode: Load): Promise<void> {
     const append = mode === Load.More;
-    if ((append && (!this.more || this.busy)) || this.refreshing) { return; }
+    if ((append && !this.more) || (this.busy && mode !== Load.Refresh) || this.refreshing) { return; }
     if (!append) { this.pagination.reset(); }
     const token = ++this.generation;
     const timeline = this.current;

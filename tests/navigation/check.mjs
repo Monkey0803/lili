@@ -147,6 +147,22 @@ rect = { y: 0, height: 0 };
 home.restoreHomePosition();
 assert.equal(home.homePosition, undefined);
 assert.equal(jumps.length, 1);
+for (let i = 0; i < 20; i++) {
+  rect = { y: -i, height: 160 };
+  home.homeFirst = 2 * i;
+  home.play({ bvid: 'BV' + i });
+  depth = 0;
+  home.playerId = -1;
+  rect = undefined;
+  home.restoreHomePosition();
+  assert.ok(home.homePosition);
+  rect = { y: 100, height: 160 };
+  home.restoreHomePosition();
+  home.restoreHomePosition();
+  assert.equal(jumps.at(-1)[0], 2 * i);
+  assert.equal(jumps.at(-1)[3].extraOffset, 80 + i);
+}
+assert.equal(jumps.length, 21);
 home.scroller.getItemRect = () => { throw new Error('detached'); };
 const seasonVideo = { bvid: 'season' };
 home.play({ bvid: 'season', cid: 11 }, seasonVideo);
