@@ -3,6 +3,7 @@ import { isFollowList, Poster, posters } from './Series';
 
 @Observed
 export class SeriesIndex {
+  entrance: number = 0;
   readonly pagination: Pagination = new Pagination();
   items: Poster[] = [];
   busy: boolean = false;
@@ -23,6 +24,7 @@ export class SeriesIndex {
         return true;
       });
       this.items = this.items.concat(rows);
+      if (!this.page && rows.length) { this.entrance++; }
       this.page++;
       this.more = rows.length > 0 && (data.has_next !== undefined ? !!data.has_next : this.page * 18 < (data.total ?? 0));
     } catch (e) {

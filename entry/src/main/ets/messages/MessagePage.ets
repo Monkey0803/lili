@@ -1,3 +1,5 @@
+import { Motion, MotionStyle, Tempo } from 'harmony_motion';
+import { FirstBatch } from '../motion/FirstBatch';
 import { READING_WIDTH } from '../ui/Responsive';
 import { PagedList } from '../ui/PagedList';
 import { SHORT_SCROLL } from '../ui/ScrollNavigation';
@@ -35,7 +37,12 @@ export struct MessagePage {
   @Consume ui: HuiTheme;
   private symbols: Resource[] = [$r('sys.symbol.message'), $r('sys.symbol.at'), $r('sys.symbol.hand_thumbsup'),
     $r('sys.symbol.bell'), $r('sys.symbol.envelope')];
-  @ObjectLink model: Inbox;
+  @State entrance: FirstBatch = new FirstBatch();
+  private batchChanged(): void {
+    this.entrance.show(this.getUIContext(), this.model.pagination, this.model.entrance);
+  }
+
+  @ObjectLink @Watch('batchChanged') model: Inbox;
   enter: (kind: number, session?: Message) => void = () => {};
   login: () => void = () => {};
   author: (uid: string, name: string) => void = () => {};
@@ -54,6 +61,7 @@ export struct MessagePage {
     };
   }
   aboutToDisappear(): void {
+    this.entrance.stop();
     clearTimeout(this.timer);
     this.model.scroll = () => {};
   }
@@ -61,7 +69,7 @@ export struct MessagePage {
   @Builder
   badge(value: number) {
     if (value > 0) {
-      Text(value > 99 ? '99+' : String(value)).fontColor(Color.White).fontSize($r('app.float.hui_font_size_label'))
+      Text(value > 99 ? '99+' : String(value)).transition(Motion.state(MotionStyle.Quick)).fontColor(Color.White).fontSize($r('app.float.hui_font_size_label'))
         .height($r('app.float.hui_size_21')).padding({ left: $r('app.float.hui_space_s'), right: $r('app.float.hui_space_s') }).borderRadius($r('app.float.hui_radius_round_11')).backgroundColor(this.ui.fill)
     }
   }
@@ -173,6 +181,11 @@ export struct MessagePage {
           if (!this.model.peer) { ListItem() { this.footer() } }
         }.scrollBar(BarState.Off).layoutWeight(1).width('100%').contentStartOffset(this.topInset)
           .edgeEffect(EdgeEffect.Spring, SHORT_SCROLL)
+          .opacity(0.55 + 0.45 * this.entrance.progress)
+          .translate({ y: 6 * (1 - this.entrance.progress) })
+          .onVisibleAreaChange([0], (visible: boolean) => this.entrance.visibility(visible))
+          .onScrollStart(() => this.entrance.stop())
+          .onTouch((event: TouchEvent) => { if (event.type === TouchType.Down) { this.entrance.stop(); } })
           .attributeModifier(new PagedList(this.model.pagination, () => this.prefetch(), !!this.model.peer,
             (delta: number) => {
               huiReportScroll(this.list, delta, this.scroll);

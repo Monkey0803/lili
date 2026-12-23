@@ -117,6 +117,7 @@ export class Community {
   amount: number = 1;
   uid: string = '';
   creator: number = 0;
+  confirmVisible: (message: string, control: string) => void = (message: string) => this.toast(message);
   toast: (message: string) => void = () => {};
   sheet: (name: string) => void = () => {};
   private aid: number = 0;
@@ -145,6 +146,7 @@ export class Community {
 
   dispose(): void {
     this.disposed = true;
+    this.confirmVisible = () => {};
     this.hot.reset();
     this.latest.reset();
     this.folderEpoch++;
@@ -185,9 +187,10 @@ export class Community {
     if (!this.allowed(true)) { return; }
     this.submit(async () => {
       await api.like(this.aid, !this.liked);
+      if (this.disposed) { return; }
       this.liked = !this.liked;
       this.likes = Math.max(0, this.likes + (this.liked ? 1 : -1));
-      this.toast(this.liked ? '已点赞' : '已取消点赞');
+      this.confirmVisible(this.liked ? '已点赞' : '已取消点赞', 'counts');
     });
   }
 
@@ -201,9 +204,10 @@ export class Community {
     if (!this.allowed(true) || this.followed === value) { return; }
     this.submit(async () => {
       await api.follow(this.creator, value);
+      if (this.disposed) { return; }
       this.followed = value;
       if (!value) { this.sheet(''); }
-      this.toast(value ? '已关注' : '已取消关注');
+      this.confirmVisible(value ? '已关注' : '已取消关注', 'follow');
     });
   }
 
@@ -221,6 +225,7 @@ export class Community {
     this.submit(async () => {
       try {
         await api.coin(this.aid, n);
+        if (this.disposed) { return; }
         this.donated += n;
         this.coins += n;
         this.toast('已投 ' + n + ' 枚硬币');
@@ -265,11 +270,14 @@ export class Community {
     if (!add.length && !remove.length) { this.sheet(''); return; }
     this.submit(async () => {
       await api.saveFolders(this.aid, add, remove);
+      if (this.disposed) { return; }
       const now = this.selected.length > 0;
       if (this.favorite !== now) { this.favorites = Math.max(0, this.favorites + (now ? 1 : -1)); }
+      const changed = this.favorite !== now;
       this.favorite = now;
       this.sheet('');
-      this.toast('已更新收藏夹');
+      if (changed) { this.confirmVisible(now ? '已收藏' : '已取消收藏', 'counts'); }
+      else { this.toast('已更新收藏夹'); }
     });
   }
 

@@ -1,3 +1,4 @@
+import { Motion, MotionStyle, Tempo } from 'harmony_motion';
 import { READING_WIDTH } from '../ui/Responsive';
 import { HuiScrollBinding } from 'harmony_ui';
 import { SHORT_SCROLL } from '../ui/ScrollNavigation';
@@ -65,7 +66,7 @@ export struct AccountPage {
             compact: true, variant: AppButtonVariant.ACCENT_SOFT, immersive: this.ui.immersive,
             onTap: () => { this.accounts.choose(''); } })
         } else {
-          Text('使用中').fontSize($r('app.float.hui_font_size_section')).fontColor(this.ui.accent)
+          Text('使用中').transition(Motion.fade(MotionStyle.Quick)).fontSize($r('app.float.hui_font_size_section')).fontColor(this.ui.accent)
         }
       }.padding($r('app.float.hui_space_l')).width('100%').borderRadius($r('app.float.hui_radius_card')).backgroundColor($r('app.color.surface'))
       ForEach(this.accounts.profiles, (profile: Identity) => {
@@ -77,7 +78,7 @@ export struct AccountPage {
               Text('UID ' + profile.uid).fontSize($r('app.float.hui_font_size_label')).fontColor($r('app.color.secondary'))
             }.alignItems(HorizontalAlign.Start).layoutWeight(1)
             if (this.accounts.current === profile.uid) {
-              Text('使用中').fontSize($r('app.float.hui_font_size_section')).fontColor(this.ui.accent)
+              Text('使用中').transition(Motion.fade(MotionStyle.Quick)).fontSize($r('app.float.hui_font_size_section')).fontColor(this.ui.accent)
             } else {
               HuiButton({ theme: this.ui, label: '切换',
                 compact: true, variant: AppButtonVariant.ACCENT_SOFT, immersive: this.ui.immersive,

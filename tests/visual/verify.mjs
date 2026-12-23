@@ -20,6 +20,30 @@ function layoutFrom(directory, page) {
   return nodes;
 }
 
+// Fullscreen after saving a screenshot, after tapping lock, then after Back.
+if (process.argv[3] === '--motion-controls') {
+  const preview = layout('previewControls');
+  const locked = layout('locked');
+  const unlocked = layout('unlocked');
+  const surface = nodes => {
+    const players = nodes.filter(n => n.type === 'XComponent');
+    assert.equal(players.length, 1);
+    return players[0].bounds;
+  };
+  const bounds = surface(preview);
+  const button = preview.find(n => n.text === '锁定');
+  assert.ok(button);
+  const images = preview.filter(n => n.type === 'Image' && n.top < button.bottom && n.bottom > button.top);
+  assert.ok(images.length, 'capture while the screenshot preview is visible');
+  assert.ok(images.every(n => n.left > button.right), 'preview overlaps lock');
+  assert.equal(surface(locked), bounds);
+  assert.equal(locked.find(n => n.text === '解锁')?.bounds, button.bounds);
+  assert.equal(surface(unlocked), bounds);
+  assert.equal(unlocked.find(n => n.text === '锁定')?.bounds, button.bounds);
+  console.log('PASS screenshot preview clears lock, Back unlocks in place');
+  process.exit(0);
+}
+
 if (process.argv[3] === '--motion') {
   const tiles = page => layout(page).filter(n => n.key?.startsWith('lili-tile-') && n.type === 'Stack');
   const first = tiles('before')[0];

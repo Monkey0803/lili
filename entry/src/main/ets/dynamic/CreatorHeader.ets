@@ -1,3 +1,4 @@
+import { SelectionPulse } from '../motion/Feedback';
 import { HuiTheme, HuiButton, AppButtonVariant, huiConfirmDialog } from 'harmony_ui';
 import { Toast } from 'toast_kit';
 import { IconAction, RetryAction } from '../ui/Appearance';
@@ -23,9 +24,11 @@ struct CreatorFollow {
 
   build() {
     if (this.model.profile && this.model.user !== this.model.uid) {
-      HuiButton({ theme: this.ui, label: this.model.following ? '已关注' : '关注',
-        compact: true, variant: this.model.following ? AppButtonVariant.SECONDARY : AppButtonVariant.PRIMARY,
-        disabled: this.model.writing, immersive: this.ui.immersive, onTap: () => this.changeFollow() })
+      SelectionPulse({ selected: this.model.following }) {
+        HuiButton({ theme: this.ui, label: this.model.following ? '已关注' : '关注',
+          compact: true, variant: this.model.following ? AppButtonVariant.SECONDARY : AppButtonVariant.PRIMARY,
+          disabled: this.model.writing, immersive: this.ui.immersive, onTap: () => this.changeFollow() })
+      }
     }
   }
 }

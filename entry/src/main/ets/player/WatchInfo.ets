@@ -1,3 +1,4 @@
+import { SelectionPulse } from '../motion/Feedback';
 import { HuiTheme, HuiButton, AppButtonVariant } from 'harmony_ui';
 import { CountAction, RetryAction } from '../ui/Appearance';
 import { Community } from '../social/Community';
@@ -18,6 +19,7 @@ export struct WatchInfo {
   @Link panel: string;
   author: (uid: string, name: string) => void = () => {};
   retry: () => void = () => {};
+  visibleResult: (type: string, shown: boolean) => void = () => {};
   @BuilderParam links: () => void;
 
   build() {
@@ -29,9 +31,12 @@ export struct WatchInfo {
           Text(this.video.author).constraintSize({ minHeight: $r('app.float.hui_tap_target_size') }).onClick(() => this.author(String(this.video.creator), this.video.author)).fontSize($r('app.float.hui_font_size_compact')).fontColor(this.ui.accent).fontWeight(FontWeight.Medium)
             .layoutWeight(1).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
           if (this.uid !== String(this.video.creator)) {
-            HuiButton({ theme: this.ui, label: this.social.followed ? '已关注' : '关注',
-              compact: true, variant: this.social.followed ? AppButtonVariant.SECONDARY : AppButtonVariant.PRIMARY,
-              disabled: this.social.writing, immersive: this.ui.immersive, onTap: () => this.social.follow() })
+            SelectionPulse({ selected: this.social.followed }) {
+              HuiButton({ theme: this.ui, label: this.social.followed ? '已关注' : '关注',
+                compact: true, variant: this.social.followed ? AppButtonVariant.SECONDARY : AppButtonVariant.PRIMARY,
+                disabled: this.social.writing, immersive: this.ui.immersive, onTap: () => this.social.follow() })
+                .onVisibleAreaChange([0.5], (shown: boolean) => this.visibleResult('follow', shown))
+            }
           }
         }
         Row({ space: $r('app.float.hui_space_dense') }) {
@@ -53,6 +58,7 @@ export struct WatchInfo {
             symbol: this.social.favorite ? $r('sys.symbol.star_fill') : $r('sys.symbol.star'),
             active: this.social.favorite, run: () => this.social.openFolders() }).layoutWeight(1)
         }.width('100%').enabled(!this.social.writing)
+          .onVisibleAreaChange([0.5], (shown: boolean) => this.visibleResult('counts', shown))
       }
       if (!this.wide) { this.links() }
       if ((this.wide || !this.detailPane) && this.uid && !this.social.ready && !this.social.checking) {

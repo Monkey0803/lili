@@ -3,6 +3,7 @@ import { badges, CATEGORIES, Message, messages, sendText } from './Service';
 
 @Observed
 export class Inbox {
+  entrance: number = 0;
   readonly pagination: Pagination = new Pagination();
   uid: string = '';
   kind: number = -1;
@@ -68,6 +69,7 @@ export class Inbox {
         return true;
       });
       this.rows = this.peer ? incoming.concat(existing) : existing.concat(incoming);
+      if (!more && !this.peer && this.rows.length) { this.entrance++; }
       this.next = page.next === cursor ? '' : page.next;
       this.sentError = '';
       if (!more) { this.scroll(!!this.peer); }

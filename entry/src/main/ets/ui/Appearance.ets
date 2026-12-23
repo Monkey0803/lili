@@ -1,3 +1,5 @@
+import { SelectionPulse, countChange } from '../motion/Feedback';
+import { Motion, MotionStyle, Tempo } from 'harmony_motion';
 import { preferences } from '@kit.ArkData';
 import { PreferenceStore } from '../data/PreferenceStore';
 import { HuiModeStore, HuiAppearance, HuiMaterialCapability, HuiTheme, HuiToggle, HuiIconButton } from 'harmony_ui';
@@ -46,6 +48,7 @@ export struct IconAction {
           .fontColor([this.overVideo ? Color.White : this.disabled ? $r('app.color.secondary') : this.ui.accent])
           .backgroundColor(this.selected && this.overVideo ? this.ui.accent : Color.Transparent)
           .borderRadius($r('app.float.hui_radius_badge'))
+          .transition(Motion.state(MotionStyle.Quick))
       }
     }
   }
@@ -81,14 +84,24 @@ export struct CountAction {
 
   build() {
     Row({ space: $r('app.float.hui_space_compact') }) {
-      SymbolGlyph(this.symbol).fontSize($r('app.float.hui_icon_20'))
-        .fontColor([this.active ? this.ui.accent : $r('app.color.secondary')])
+      SelectionPulse({ selected: this.active }) {
+        SymbolGlyph(this.symbol).fontSize($r('app.float.hui_icon_20'))
+          .fontColor([this.active ? this.ui.accent : $r('app.color.secondary')])
+      }
       if (this.marked) {
         SymbolGlyph($r('sys.symbol.checkmark')).fontSize($r('app.float.hui_icon_12')).fontColor([this.ui.accent])
       }
-      Text(this.count).fontSize($r('app.float.hui_font_size_caption')).maxLines(1).fontColor(this.active ? this.ui.accent : $r('app.color.secondary'))
+      Stack() {
+        ForEach([this.count], (value: string) => {
+          Text(value).fontSize($r('app.float.hui_font_size_caption')).maxLines(1)
+            .fontColor(this.active ? this.ui.accent : $r('app.color.secondary'))
+            .transition(countChange())
+        }, (value: string) => value)
+      }.clip(true)
     }.height($r('app.float.hui_control_small')).justifyContent(FlexAlign.Center)
       .accessibilityGroup(true).accessibilityRole(AccessibilityRoleType.BUTTON)
+      .attributeModifier(Motion.press(0.96, MotionStyle.Quick))
+      .animation(Motion.options(Tempo.Press, MotionStyle.Quick))
       .accessibilityText(this.label + ' ' + this.count).accessibilitySelected(this.active)
       .onClick(this.run)
   }

@@ -6,6 +6,7 @@ let sequence: number = 0;
 
 @Observed
 export class TimelineList {
+  entrance: number = 0;
   readonly pagination: Pagination = new Pagination();
   rows: Post[] = [];
   partial: boolean = false;
@@ -100,6 +101,7 @@ export class Timeline {
         return true;
       }));
       list.next = page.next;
+      if (!more && list.rows.length) { list.entrance++; }
       list.partial = page.partial;
       console.info('Lili dynamic ' + (videos ? 'videos' : this.uid ? 'space' : 'feed') +
         ' count=' + list.rows.length + ' partial=' + list.partial);

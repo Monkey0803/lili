@@ -1,3 +1,6 @@
+import { Motion, MotionStyle, Tempo } from 'harmony_motion';
+import { FirstBatch } from '../motion/FirstBatch';
+import { tileId } from '../motion/HomeTransition';
 import { LibraryList, LibraryListModel } from './LibraryListModel';
 import { LibraryEditor } from './LibraryEditor';
 import { EntryItem, merge } from '../data/LibraryEntry';
@@ -24,7 +27,12 @@ import { HISTORY, LATER, FAVORITES, FOLLOWING, PROFILE, caption } from './Librar
 
 @Component
 export struct PersonalPage {
-  @State listing: LibraryList = new LibraryList();
+  @State entrance: FirstBatch = new FirstBatch();
+  private batchChanged(): void {
+    this.entrance.show(this.getUIContext(), this.listing.pagination, this.listing.entrance);
+  }
+
+  @State @Watch('batchChanged') listing: LibraryList = new LibraryList();
   private positions: ListPositions = new ListPositions();
   @Prop @Watch('clearanceChanged') clearance: number = 0;
   private keepBottom: boolean = false;
@@ -40,7 +48,7 @@ export struct PersonalPage {
   page: ScrollPage = new ScrollPage();
   messages: () => void = () => {};
   manage: () => void = () => {};
-  play: (v: EntryItem) => void = () => {};
+  play: (v: EntryItem, anchor: string) => void = () => {};
   author: (uid: string, name: string) => void = () => {};
   private options: string[] = [HISTORY, LATER, FAVORITES, FOLLOWING, PROFILE];
   enter: (section: string, folder?: string, title?: string) => void = () => {};
@@ -56,7 +64,7 @@ export struct PersonalPage {
   private readonly model: LibraryListModel = new LibraryListModel();
 
   aboutToAppear(): void {
-    this.page.refresh = () => this.load();
+    this.page.refresh = () => this.refreshList();
     this.controls.shown = () => {
       if (this.section === FOLLOWING && this.model.revision !== followingRevision()) { this.load(); }
     };
@@ -83,6 +91,7 @@ export struct PersonalPage {
     return this.accounts.profiles.find((v: Identity) => v.uid === this.accounts.current);
   }
   aboutToDisappear(): void {
+    this.entrance.stop();
     this.model.stamp++;
     this.positions.cancel();
     this.model.groups.clear();
@@ -108,7 +117,7 @@ export struct PersonalPage {
 
   async load(more: boolean = false, switching: boolean = false): Promise<void> {
     await this.model.load({
-      controls: this.controls, section: this.section, folder: this.folder, recent: this.recent,
+      refreshing: this.refreshing, controls: this.controls, section: this.section, folder: this.folder, recent: this.recent,
       currentUid: () => this.accounts.current, currentList: () => this.listing,
       reset: () => this.positions.reset(this.listing.pagination),
       scrollTop: (): void => { this.page.scroller.scrollEdge(Edge.Top); },
@@ -159,7 +168,11 @@ export struct PersonalPage {
       const id = this.model.stamp;
       await removeVideo(section, item, this.folder, uid);
       if (section === HISTORY) { await this.recent.removeHistory(uid, item.id); }
-      if (this.valid(id, uid)) { this.listing.rows = this.listing.rows.filter((v: EntryItem) => v.id !== item.id); }
+      if (this.valid(id, uid)) {
+        this.getUIContext().animateTo(Motion.options(Tempo.Feedback), () => {
+          this.listing.rows = this.listing.rows.filter((v: EntryItem) => v.id !== item.id);
+        });
+      }
     }, false);
   }
 
@@ -297,6 +310,10 @@ export struct PersonalPage {
       }
     }
   }
+  private entryKey(item: EntryItem): string {
+    return this.getUniqueId() + ':' + this.section + ':' + this.folder + ':' + item.id + ':' + item.cid;
+  }
+
   @Builder
   entry(item: EntryItem) {
     if (this.section === PROFILE) {
@@ -311,7 +328,7 @@ export struct PersonalPage {
     } else {
       Row({ space: $r('app.float.hui_space_dense') }) {
         Row({ space: $r('app.float.hui_space_dense') }) {
-          Image(item.cover).width(this.section === FOLLOWING ? 46 : 108).height(this.section === FOLLOWING ? 46 : 64)
+          Image(item.cover).id(tileId(this.entryKey(item))).width(this.section === FOLLOWING ? 46 : 108).height(this.section === FOLLOWING ? 46 : 64)
             .backgroundColor($r('app.color.subtle')).borderRadius(this.section === FOLLOWING ? '50%' : $r('app.float.hui_radius_thumbnail')).objectFit(ImageFit.Cover)
           Column({ space: $r('app.float.hui_space_compact') }) {
             Text(item.title).fontWeight(FontWeight.Medium).fontSize($r('app.float.hui_font_size_compact')).fontColor($r('app.color.ink')).maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
@@ -320,7 +337,7 @@ export struct PersonalPage {
         }.layoutWeight(1).onVisibleAreaChange([0.65], (show: boolean) => startup.show(item.id, show, item.cid))
             .onClick(() => {
           if (this.section === FOLLOWING) { this.author(item.id, item.title); }
-          else { this.play(item); }
+          else { this.play(item, this.entryKey(item)); }
         })
         if (this.section === FOLLOWING) {
           if (this.controls.groups.some((g: Group) => g.tagid > 0)) {
@@ -350,7 +367,9 @@ export struct PersonalPage {
     List({ scroller: this.page.scroller }) {
       if (this.section === PROFILE) { ListItem() { this.identity() } }
       ForEach(this.listing.rows, (item: EntryItem) => {
-        ListItem() { this.entry(item) }.backgroundColor($r('app.color.surface')).borderRadius($r('app.float.hui_radius_card'))
+        ListItem() { this.entry(item) }
+          .transition(TransitionEffect.asymmetric(TransitionEffect.IDENTITY, Motion.fade(MotionStyle.Quick)))
+          .backgroundColor($r('app.color.surface')).borderRadius($r('app.float.hui_radius_card'))
       }, (item: EntryItem) => JSON.stringify(item))
       if (!this.refreshing && (this.controls.busy || this.listing.error || !this.listing.rows.length)) {
         ListItem() {
@@ -367,6 +386,11 @@ export struct PersonalPage {
       }
     }.scrollBar(BarState.Off).contentStartOffset(this.topInset).contentEndOffset(this.clearance)
       .edgeEffect(EdgeEffect.Spring, SHORT_SCROLL)
+      .opacity(0.55 + 0.45 * this.entrance.progress)
+      .translate({ y: 6 * (1 - this.entrance.progress) })
+      .onVisibleAreaChange([0], (visible: boolean) => this.entrance.visibility(visible))
+      .onScrollStart(() => this.entrance.stop())
+      .onTouch((event: TouchEvent) => { if (event.type === TouchType.Down) { this.entrance.stop(); } })
       .attributeModifier(new PagedList(this.listing.pagination, () => this.prefetch(), false, (delta: number) => {
         if (!this.positions.restoring && !this.refreshing) {
           huiReportScroll(this.page.scroller, delta, this.scroll);

@@ -1,3 +1,6 @@
+import { Motion, MotionStyle, Tempo } from 'harmony_motion';
+import { SelectionPulse } from '../motion/Feedback';
+import { MotionPreferences } from '../motion/Preferences';
 import { reloadMotion } from '../motion/Presets';
 import { ChannelPicker } from '../home/ChannelPicker';
 import { HomeTransition, FlyingCover, screenId } from '../motion/HomeTransition';
@@ -108,6 +111,7 @@ struct Index {
   private restoring: boolean = false;
   private authTimer: number = -1;
   private restoreTimer: number = -1;
+  private preferences: MotionPreferences = new MotionPreferences();
   @State private coverMotion: HomeTransition = new HomeTransition();
   @State playerId: number = -1;
   @State fullscreen: boolean = false;
@@ -168,11 +172,23 @@ struct Index {
   private push(name: string, param: NavigationPage): void {
     this.getUIContext().getFocusController().clearFocus();
     this.chrome(false);
-    if (this.coverMotion.image) { this.coverMotion.reveal(this.playerId); }
-    const target = param.target;
-    const shared = name === 'player' && param.homeCover && target && target.pic &&
-      this.coverMotion.begin(this.getUIContext(), param.id, this.feed.source.version, target.bvid,
-        target.pic, huiExtent(this.getUIContext(), $r('app.float.hui_radius_media')));
+    this.coverMotion.interrupt();
+    const key = param.target?.anchor ?? param.posterAnchor;
+    const pic = param.target?.pic ?? param.poster;
+    let shared = false;
+    if (key && pic) {
+      const flight = new HomeTransition();
+      const revision = param.coverFeed === undefined ? 0 :
+        (param.coverFeed ? this.feed : this.results).source.version;
+      const image = param.coverFeed !== undefined ? pic + '@640w_360h_1c.webp' : pic;
+      const radius = huiExtent(this.getUIContext(), param.coverFeed !== undefined || param.poster ?
+        $r('app.float.hui_radius_media') : $r('app.float.hui_radius_thumbnail'));
+      shared = flight.begin(this.getUIContext(), param.id, revision, key, image, radius, !!param.poster);
+      if (shared) {
+        param.cover = flight;
+        this.coverMotion = flight;
+      }
+    }
     this.paths.pushPath({ name: name, param: param }, !shared);
   }
 
@@ -193,6 +209,7 @@ struct Index {
     this.ui = appearance(this.blue, this.recent.materialLevel(), this.recent.materialEnabled());
     this.accounts.removed = (uid: string) => this.recent.clear(uid);
     this.accounts.changed = () => {
+      this.coverMotion.reset();
       startup.bind(this.recent, this.accounts.current);
       this.updates.bind(this.accounts.current, this.recent);
       this.discovery.bind(this.recent, this.accounts.current);
@@ -215,6 +232,7 @@ struct Index {
     this.accounts.restore();
   }
   aboutToDisappear(): void {
+    this.preferences.detach();
     this.coverMotion.reset();
     startup.dispose();
     this.clearResults();
@@ -226,6 +244,7 @@ struct Index {
     clearTimeout(this.restoreTimer);
   }
   onPageShow(): void {
+    this.preferences.attach(() => this.coverMotion.reset());
     startup.foreground(true);
     const dir = this.getUIContext().getHostContext()?.filesDir;
     if (dir) { reloadMotion(dir); }
@@ -240,7 +259,7 @@ struct Index {
     if (this.initialized) { this.accounts.resume(); }
   }
   onPageHide(): void {
-    this.coverMotion.reveal(this.playerId);
+    this.coverMotion.reset();
     startup.foreground(false);
     this.active = false;
     if (this.accounts.scanning && !this.accounts.busy) { this.accounts.cancel(); }
@@ -277,10 +296,29 @@ struct Index {
   }
 
   private popPage(): void {
-    const leaving = this.route() === 'player' ? this.currentPage() : undefined;
-    const shared = leaving?.homeCover && this.coverMotion.back(this.getUIContext(), leaving.id,
-      this.feed.source.version, leaving.target?.bvid ?? '', leaving.target?.pic ?? '');
+    const leaving = this.currentPage();
+    let shared = false;
+    if (!leaving?.cover) { this.coverMotion.interrupt(); }
+    if (leaving?.cover) {
+      if (this.coverMotion !== leaving.cover) {
+        this.coverMotion.interrupt();
+        this.coverMotion = leaving.cover;
+      }
+      const revision = leaving.coverFeed === undefined ? 0 :
+        (leaving.coverFeed ? this.feed : this.results).source.version;
+      shared = leaving.cover.back(this.getUIContext(), leaving.id, revision,
+        leaving.target?.anchor ?? leaving.posterAnchor, leaving.target?.pic ?? leaving.poster,
+        leaving.remountsSource);
+    }
     this.paths.pop(!shared);
+    if (shared && leaving?.cover && leaving.remountsSource) {
+      const returning = leaving.cover;
+      const ui = this.getUIContext();
+      // First layout mounts the restored list; its offset is applied in the next layout.
+      ui.postFrameCallback(new RestoreFrame(() => {
+        ui.postFrameCallback(new RestoreFrame(() => returning.finishReturn(ui)));
+      }));
+    }
     const player = this.route() === 'player' ? this.currentPage() : undefined;
     this.playerId = player?.id ?? -1;
     this.pendingPlayerId = player?.target && !player.video ? player.id : -1;
@@ -374,14 +412,16 @@ struct Index {
     this.searchScroll.scrollEdge(Edge.Top);
   }
 
-  private openSeries(id: number): void {
+  private openSeries(id: number, anchor: string = '', pic: string = ''): void {
     const page = new NavigationPage('剧集详情');
     page.season = id;
+    page.posterAnchor = anchor;
+    page.poster = pic;
     this.push('season', page);
   }
 
-  private async openHit(hit: Hit): Promise<void> {
-    if (hit.season) { this.openSeries(Number(hit.id)); return; }
+  private async openHit(hit: Hit, key: string): Promise<void> {
+    if (hit.season) { this.openSeries(Number(hit.id), key, hit.image); return; }
     if (!hit.link) { this.timeline(hit.id, hit.title); return; }
     await this.openWeb(hit.link);
   }
@@ -435,7 +475,8 @@ struct Index {
           (this.feed.section === FeedTab.Ranking || this.feed.section === FeedTab.Channel || this.feed.fallback ? 1 : 0) } : undefined;
     }
     const page = new NavigationPage();
-    page.homeCover = sourceIndex >= 0 && this.tab === 0 && !this.paths.size() && !!target.pic;
+    page.remountsSource = fromId >= 0 && !!target.anchor;
+    if (sourceIndex >= 0) { page.coverFeed = this.tab === 0 && !this.paths.size(); }
     page.clicked = Date.now();
     startup.open(target, info, page.clicked);
     page.video = info;
@@ -510,9 +551,9 @@ struct Index {
     FeedCatalog({ model: $$.model, controller: $$.controller, home: $$.home, atEnd: $atEnd,
       topInset: $$.home ? this.rootGridInset() : this.titleInset(),
       clearance: $$.home ? this.tabClearance() : this.pageClearance(),
-      play: (v: VideoInfo, index: number) => this.play({ bvid: v.bvid, title: v.title, pic: v.pic,
+      play: (v: VideoInfo, index: number, anchor: string) => this.play({ bvid: v.bvid, anchor: anchor, title: v.title, pic: v.pic,
         hintCid: v.cid }, undefined, -1, index),
-      openHit: (hit: Hit) => this.openHit(hit), search: (value: string, q: Query) => this.search(value, q),
+      openHit: (hit: Hit, key: string) => this.openHit(hit, key), search: (value: string, q: Query) => this.search(value, q),
       openWeb: (url: string) => this.openWeb(url), next: (home: boolean, columns: number) => this.next(home, columns),
       catalogScroll: (home: boolean, delta: number) => this.catalogScroll(home, delta),
       cancelRestore: () => { this.homePosition = undefined; },
@@ -563,6 +604,7 @@ struct Index {
         }.width('100%').height('100%').visibility(this.discovery.visible ? Visibility.Hidden : Visibility.Visible)
         if (this.discovery.visible) {
           SearchPanel({ list: this.suggestions, topInset: this.titleInset(), clearance: this.pageClearance(), model: this.discovery, text: this.draft, submit: (term: string) => this.search(term) })
+            .transition(Motion.fade(MotionStyle.Quick))
         } else {
           this.empty({ model: this.results, home: false })
         }
@@ -574,7 +616,7 @@ struct Index {
   wall(model: Timeline, root: boolean, page: NavigationPage) {
     DynamicPage({ model: model, page: page, back: () => { this.onBackPress(); }, topInset: this.titleInset(), clearance: root ? this.tabClearance() : this.pageClearance(),
       scroll: (delta: number, offset: number) => { if (root) { this.scroll(2, delta, offset); } else { this.destinationScroll(page, delta, offset); } },
-      login: () => this.openLogin(), play: (item: Post) => this.play({ bvid: item.bvid, title: item.title, pic: item.cover }),
+      login: () => this.openLogin(), play: (item: Post, anchor: string) => this.play({ bvid: item.bvid, anchor: anchor, title: item.title, pic: item.cover }),
       author: (uid: string, name: string) => this.timeline(uid, name),
       open: (item: Post) => this.timeline('', '', item)
     })
@@ -584,7 +626,8 @@ struct Index {
   seriesPage(id: number, page: NavigationPage) {
     SeriesPage({ kind: id ? 0 : this.seriesKind, order: id ? 0 : this.seriesOrder,
       updates: this.updates, recent: this.recent, watching: this.playerId >= 0, seasonId: id,
-      uid: this.accounts.current, choose: (value: number) => this.openSeries(value),
+      uid: this.accounts.current, choose: (value: number, key: string, pic: string) => this.openSeries(value, key, pic),
+      posterId: screenId(page.id), posterReady: () => this.coverMotion.layout(this.getUIContext(), page.id, 0),
       revision: this.revision, invalidate: () => { this.revision++; },
       navigation: page, topInset: id ? this.titleInset() : this.rootGridInset(), clearance: id ? this.pageClearance() : this.tabClearance(),
       scroll: (delta: number, offset: number) => {
@@ -642,7 +685,7 @@ struct Index {
         this.push('library', child);
       },
       messages: () => this.openInbox(), settings: () => this.push('settings', new NavigationPage('设置')),
-      manage: () => this.openLogin(), play: (v: EntryItem) => this.play({ bvid: v.id, title: v.title,
+      manage: () => this.openLogin(), play: (v: EntryItem, anchor: string) => this.play({ bvid: v.id, anchor: anchor, title: v.title,
         pic: v.cover, cid: v.cid, progress: v.progress, seasonId: v.seasonId }),
       author: (uid: string, name: string) => this.timeline(uid, name) })
   }
@@ -650,6 +693,7 @@ struct Index {
   private selectTab(index: number): void {
     if (index !== 0) { this.homePosition = undefined; }
     if (this.tab === index) { return; }
+    this.coverMotion.reset();
     this.seriesOrderVisible = false;
     this.channelsVisible = false;
     this.chrome(false);
@@ -659,10 +703,13 @@ struct Index {
   @Builder
   tabItem(index: number, icon: Resource, label: string) {
     Column({ space: TAB_GAP }) {
-      SymbolGlyph(icon).fontSize(TAB_ICON.toString() + 'vp').height(TAB_ICON)
-        .fontColor([this.tab === index ? this.ui.accent : $r('app.color.secondary')])
+      SelectionPulse({ selected: this.tab === index }) {
+        SymbolGlyph(icon).fontSize(TAB_ICON.toString() + 'vp').height(TAB_ICON)
+          .fontColor([this.tab === index ? this.ui.accent : $r('app.color.secondary')])
+      }
       Text(label).fontSize($r('app.float.hui_font_size_metadata')).maxLines(1)
         .fontColor(this.tab === index ? this.ui.accent : $r('app.color.secondary'))
+        .animation(Motion.options(Tempo.Feedback, MotionStyle.Quick))
         .onAreaChange((_old: Area, area: Area) => {
           // Measure the label independently of the fixed HDS bar so the bar can shrink again.
           const height = Number(area.height);

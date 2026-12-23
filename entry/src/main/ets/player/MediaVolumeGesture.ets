@@ -7,7 +7,7 @@ export class MediaVolumeGesture {
   private manager?: audio.AudioVolumeManager;
   private routing?: audio.AudioRoutingManager;
   private request: (value: number | undefined) => void = () => {};
-  private feedback: (text: string) => void = () => {};
+  private feedback: (text: string, percent?: number) => void = () => {};
   private min: number = 0;
   private max: number = 0;
   private start: number = 0;
@@ -21,7 +21,8 @@ export class MediaVolumeGesture {
       const level = this.manager.getVolumeByStream(this.music);
       if (this.pending && level === this.last) {
         this.pending = false;
-        this.feedback('音量 ' + Math.round(100 * (level - this.min) / (this.max - this.min)) + '%');
+        const percent = Math.round(100 * (level - this.min) / (this.max - this.min));
+        this.feedback('音量 ' + percent + '%', percent);
       } else if (!this.dragging && level !== this.last) {
         // An external change must not replay an earlier request on the next swipe.
         this.reset();
@@ -33,7 +34,7 @@ export class MediaVolumeGesture {
     if (this.manager) { this.reset(); }
   };
 
-  attach(request: (value: number | undefined) => void, feedback: (text: string) => void): void {
+  attach(request: (value: number | undefined) => void, feedback: (text: string, percent?: number) => void): void {
     this.request = request;
     this.feedback = feedback;
     try {

@@ -288,3 +288,35 @@ assert.equal(slow.latest.items[0].liked, true);
 assert.equal(slow.latest.items[0].children, 3);
 assert.equal(slow.latest.items[0].preview[0], 'me：ok');
 assert.equal(slow.total, 3);
+
+// Successful state changes may use inline feedback. Errors always use the
+// existing notification path, and a late completion must not touch a dead page.
+const feedbackApi = { relation: api.relation, like: async () => {} };
+const { Community: FeedbackModel } = compile('social/Community', 'Community', { api: feedbackApi, Pagination });
+const feedback = new FeedbackModel();
+const confirmations = [];
+const notices = [];
+feedback.confirmVisible = (message, control) => confirmations.push([message, control]);
+feedback.toast = message => notices.push(message);
+feedback.init({ ...video, likes: 12 }, '10001');
+await settle();
+feedback.toggleLike();
+feedback.toggleLike();
+await settle();
+assert.equal(feedback.likes, 13);
+assert.deepEqual(confirmations, [['已点赞', 'counts']]);
+assert.deepEqual(notices, []);
+feedbackApi.like = async () => { throw new Error('offline'); };
+feedback.toggleLike();
+await settle();
+assert.deepEqual(notices, ['offline']);
+assert.equal(feedback.likes, 13);
+let finishLike;
+feedbackApi.like = () => new Promise(resolve => { finishLike = resolve; });
+feedback.toggleLike();
+feedback.dispose();
+finishLike();
+await settle();
+assert.equal(feedback.likes, 13);
+assert.equal(confirmations.length, 1);
+console.log('PASS inline confirmation, double tap, error notification and disposed page');

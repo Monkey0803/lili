@@ -1,3 +1,5 @@
+import { FirstBatch } from '../motion/FirstBatch';
+import { tileId } from '../motion/HomeTransition';
 import { READING_WIDTH } from '../ui/Responsive';
 import { startup } from '../player/Startup';
 import { CreatorHeader } from './CreatorHeader';
@@ -19,7 +21,12 @@ export struct DynamicPage {
   @Prop clearance: number = 0;
   scroll: (delta: number, offset: number) => void = () => {};
   @ObjectLink model: Timeline;
-  @State list: TimelineList = new TimelineList();
+  @State entrance: FirstBatch = new FirstBatch();
+  private batchChanged(): void {
+    this.entrance.show(this.getUIContext(), this.list.pagination, this.list.entrance);
+  }
+
+  @State @Watch('batchChanged') list: TimelineList = new TimelineList();
   @State submissions: TimelineList = new TimelineList();
   @State compact: boolean = false;
   @State progress: number = 0;
@@ -30,7 +37,7 @@ export struct DynamicPage {
   back: () => void = () => {};
   page: ScrollPage = new ScrollPage();
   login: () => void = () => {};
-  play: (item: Post) => void = () => {};
+  play: (item: Post, anchor: string) => void = () => {};
   author: (uid: string, name: string) => void = () => {};
   open: (post: Post) => void = () => {};
 
@@ -53,26 +60,27 @@ export struct DynamicPage {
   }
 
   aboutToDisappear(): void {
+    this.entrance.stop();
     this.page.refresh = () => {};
     this.model.dispose();
   }
 
   @Builder
-  mediaCard(item: Post) {
+  mediaCard(item: Post, key: string) {
     Row({ space: $r('app.float.hui_space_dense') }) {
       Stack({ alignContent: Alignment.BottomEnd }) {
-        Image(item.cover).width($r('app.float.result_cover_width')).height($r('app.float.hui_size_72')).objectFit(ImageFit.Cover).backgroundColor($r('app.color.subtle')).borderRadius($r('app.float.hui_radius_thumbnail'))
+        Image(item.cover).id(tileId(key)).width($r('app.float.result_cover_width')).height($r('app.float.hui_size_72')).objectFit(ImageFit.Cover).backgroundColor($r('app.color.subtle')).borderRadius($r('app.float.hui_radius_thumbnail'))
         HuiMediaBadge({ label: item.duration || '播放' })
       }
       Text(item.title).fontSize($r('app.float.hui_font_size_compact')).lineHeight($r('app.float.hui_line_height_section')).fontColor($r('app.color.ink')).layoutWeight(1).maxLines(3)
         .textOverflow({ overflow: TextOverflow.Ellipsis })
     }.width('100%').padding($r('app.float.hui_space_dense')).backgroundColor(this.model.videos ? $r('app.color.surface') : $r('app.color.start'))
       .borderRadius($r('app.float.hui_radius_media')).onVisibleAreaChange([0.65], (show: boolean) => startup.show(item.bvid, show))
-            .onClick(() => this.play(item))
+            .onClick(() => this.play(item, key))
   }
 
   @Builder
-  body(item: Post, full: boolean, original: boolean = false) {
+  body(item: Post, full: boolean, original: boolean = false, outerPost: string = '') {
     Column({ space: $r('app.float.hui_space_dense') }) {
       if (!original && this.model.uid && item.uid === this.model.uid) {
         Text(item.time).fontSize($r('app.float.hui_font_size_label')).fontColor($r('app.color.secondary'))
@@ -92,7 +100,7 @@ export struct DynamicPage {
         Text(item.text).width('100%').fontColor($r('app.color.ink')).fontSize($r('app.float.hui_font_size_compact')).lineHeight($r('app.float.hui_line_height_body')).maxLines(full ? 10000 : 5)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
       }
-      if (item.bvid) { this.mediaCard(item) }
+      if (item.bvid) { this.mediaCard(item, this.getUniqueId() + ':' + outerPost + ':' + item.id + ':' + item.bvid) }
       if (item.pictures.length) {
         if (full) {
           ForEach(item.pictures, (pic: string) => {
@@ -115,7 +123,7 @@ export struct DynamicPage {
     Column({ space: $r('app.float.hui_space_dense') }) {
       this.body(item, full)
       if (item.original) {
-        Column() { this.body(item.original, full, true) }.padding($r('app.float.hui_space_m')).width('100%').backgroundColor($r('app.color.start')).borderRadius($r('app.float.hui_radius_media'))
+        Column() { this.body(item.original, full, true, item.id) }.padding($r('app.float.hui_space_m')).width('100%').backgroundColor($r('app.color.start')).borderRadius($r('app.float.hui_radius_media'))
           .onClick(() => { if (item.original?.id) { this.open(item.original); } })
       }
       if (!this.model.uid) { Divider().color($r('app.color.subtle')) }
@@ -160,6 +168,11 @@ export struct DynamicPage {
       .nestedScroll({ scrollForward: this.model.uid ? NestedScrollMode.PARENT_FIRST : NestedScrollMode.SELF_ONLY,
         scrollBackward: this.model.uid ? NestedScrollMode.SELF_FIRST : NestedScrollMode.SELF_ONLY })
       .divider(this.model.uid ? { strokeWidth: 1, color: $r('app.color.subtle'), startMargin: 12, endMargin: 12 } : null)
+      .opacity(0.55 + 0.45 * this.entrance.progress)
+      .translate({ y: 6 * (1 - this.entrance.progress) })
+      .onVisibleAreaChange([0], (visible: boolean) => this.entrance.visibility(visible))
+      .onScrollStart(() => this.entrance.stop())
+      .onTouch((event: TouchEvent) => { if (event.type === TouchType.Down) { this.entrance.stop(); } })
       .attributeModifier(new PagedList(this.list.pagination, () => this.prefetch(), false, (delta: number) => {
         if (!this.model.uid) { huiReportScroll(this.page.scroller, delta, this.scroll); }
       }))

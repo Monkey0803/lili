@@ -1,3 +1,5 @@
+import { FirstBatch } from '../motion/FirstBatch';
+import { tileId } from '../motion/HomeTransition';
 import { posterCount } from '../ui/Responsive';
 import { EpisodePreview, EpisodePanel } from './EpisodePicker';
 import { ListPositions } from '../ui/ListPositions';
@@ -21,12 +23,19 @@ export struct SeriesPage {
   private manualScroll: boolean = false;
   private positions: ListPositions = new ListPositions();
   private indexes: Map<number, SeriesIndex> = new Map<number, SeriesIndex>();
-  @State listing: SeriesIndex = new SeriesIndex();
+  @State entrance: FirstBatch = new FirstBatch();
+  private batchChanged(): void {
+    this.entrance.show(this.getUIContext(), this.listing.pagination, this.listing.entrance);
+  }
+
+  @State @Watch('batchChanged') listing: SeriesIndex = new SeriesIndex();
   @Consume ui: HuiTheme;
   @Prop topInset: number = 0;
   @Prop clearance: number = 0;
   scroll: (delta: number, offset: number) => void = () => {};
-  choose: (id: number) => void = () => {};
+  posterId: string = '';
+  posterReady: () => void = () => {};
+  choose: (id: number, key: string, pic: string) => void = () => {};
   invalidate: () => void = () => {};
   @Prop @Watch('reloadLibrary') revision: number = 0;
   reloadLibrary(): void {
@@ -74,7 +83,7 @@ export struct SeriesPage {
     };
     this.changed();
   }
-  aboutToDisappear(): void { this.version++; this.positions.cancel(); this.indexes.clear(); }
+  aboutToDisappear(): void { this.entrance.stop(); this.version++; this.positions.cancel(); this.indexes.clear(); }
 
   accountChanged(): void {
     this.indexes.clear();
@@ -170,7 +179,7 @@ export struct SeriesPage {
                   ForEach(this.updates.pending, (p: Poster) => {
                     Text('追番更新  ·  ' + p.title + '  ' + (p.new_ep?.index_show || p.new_ep?.title || ''))
                       .fontSize($r('app.float.hui_font_size_section')).fontColor(this.ui.accent).backgroundColor(this.ui.tint).padding($r('app.float.hui_space_dense')).borderRadius($r('app.float.hui_radius_media'))
-                      .onClick(() => { this.choose(p.season_id); })
+                      .onClick(() => { this.choose(p.season_id, '', ''); })
                   }, (p: Poster) => p.season_id + ':' + p.new_ep?.id)
                 }
               }.width('100%').align(Alignment.Start).scrollable(ScrollDirection.Horizontal).scrollBar(BarState.Off)
@@ -193,7 +202,7 @@ export struct SeriesPage {
             Column({ space: $r('app.float.hui_space_xs') }) {
               Stack({ alignContent: Alignment.TopEnd }) {
                 Image(p.cover.replace('http:', 'https:') + '@320w_426h_1c.webp')
-                  .width('100%').aspectRatio(0.75).borderRadius($r('app.float.hui_radius_media')).backgroundColor($r('app.color.subtle'))
+                  .id(tileId(this.getUniqueId() + ':' + p.season_id)).width('100%').aspectRatio(0.75).borderRadius($r('app.float.hui_radius_media')).backgroundColor($r('app.color.subtle'))
                 if (p.badge) {
                   HuiMediaBadge({ label: p.badge, fill: this.ui.fill })
                 }
@@ -201,11 +210,18 @@ export struct SeriesPage {
               Text(p.title).lineHeight($r('app.float.hui_line_height_dense')).fontSize($r('app.float.hui_font_size_section')).fontWeight(FontWeight.Medium).fontColor($r('app.color.ink'))
                 .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
               Text(p.index_show || p.new_ep?.index_show || p.order || '').fontSize($r('app.float.hui_font_size_label')).fontColor($r('app.color.secondary')).maxLines(1)
-            }.alignItems(HorizontalAlign.Start).onClick(() => { this.choose(p.season_id); })
+            }.alignItems(HorizontalAlign.Start).onClick(() => {
+              this.choose(p.season_id, this.getUniqueId() + ':' + p.season_id, p.cover.replace('http:', 'https:') + '@320w_426h_1c.webp');
+            })
           }
         }, (p: Poster) => String(p.season_id))
       }
-    }.columnsTemplate('1fr '.repeat(this.columns).trim()).columnsGap($r('app.float.hui_space_dense'))
+    }.opacity(0.55 + 0.45 * this.entrance.progress)
+      .translate({ y: 6 * (1 - this.entrance.progress) })
+      .onVisibleAreaChange([0], (visible: boolean) => this.entrance.visibility(visible))
+      .onScrollStart(() => this.entrance.stop())
+      .onTouch((event: TouchEvent) => { if (event.type === TouchType.Down) { this.entrance.stop(); } })
+      .columnsTemplate('1fr '.repeat(this.columns).trim()).columnsGap($r('app.float.hui_space_dense'))
       .onSizeChange((_old: SizeOptions, size: SizeOptions) => this.resizePosters(Number(size.width)))
       .rowsGap($r('app.float.hui_space_l')).layoutWeight(1)
       .width('100%').scrollBar(BarState.Off)
@@ -241,7 +257,7 @@ export struct SeriesPage {
       ListItem() {
         Column({ space: $r('app.float.hui_space_m') }) {
           Row({ space: $r('app.float.hui_space_m') }) {
-            Image(v.pic).width($r('app.float.series_cover_width')).height($r('app.float.series_cover_height')).borderRadius($r('app.float.hui_radius_media')).backgroundColor($r('app.color.subtle'))
+            Image(v.pic).id(this.posterId).onAreaChange(() => this.posterReady()).width($r('app.float.series_cover_width')).height($r('app.float.series_cover_height')).borderRadius($r('app.float.hui_radius_media')).backgroundColor($r('app.color.subtle'))
             Column({ space: $r('app.float.hui_space_s') }) {
               Text(v.title).fontSize($r('app.float.hui_font_size_dialog')).fontWeight(FontWeight.Bold).fontColor($r('app.color.ink'))
               Text((s.styles ?? []).join(' · ')).fontSize($r('app.float.hui_font_size_caption')).fontColor($r('app.color.secondary')).maxLines(2)

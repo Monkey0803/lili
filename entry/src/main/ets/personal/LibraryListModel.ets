@@ -8,6 +8,7 @@ import { HISTORY, FOLLOWING, library } from './Library';
 
 @Observed
 export class LibraryList {
+  entrance: number = 0;
   readonly pagination: Pagination = new Pagination();
   rows: EntryItem[] = [];
   next: string = '';
@@ -17,6 +18,7 @@ export class LibraryList {
 }
 
 interface LibraryRequest {
+  refreshing?: boolean;
   controls: LibraryControls;
   section: string;
   folder: string;
@@ -81,6 +83,7 @@ export class LibraryListModel {
       const base = ctx.section === HISTORY && !more ? ctx.recent.read(uid) : list.rows;
       list.rows = merge(more || ctx.section === HISTORY ? base : [], page.rows);
       list.next = page.next;
+      if (!more && list.rows.length && (!list.entrance || ctx.refreshing)) { list.entrance++; }
       console.info('Lili personal ' + ctx.section + ' folder=' + !!ctx.folder + ' count=' + list.rows.length);
     } catch (e) {
       if (this.valid(id, uid, ctx.currentUid())) {

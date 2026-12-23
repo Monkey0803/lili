@@ -1,3 +1,4 @@
+import { Motion, MotionStyle, Tempo } from 'harmony_motion';
 import { SHORT_SCROLL } from '../ui/ScrollNavigation';
 import { HuiChoiceChip, HuiSheetHeader, HuiTheme, huiExtent } from 'harmony_ui';
 import { Part, timeLabel, VideoInfo } from '../data/Bili';
@@ -41,7 +42,8 @@ struct EpisodeRow {
       }
     }.layoutWeight(1).height($r('app.float.hui_tap_target_size'))
       .padding({ left: $r('app.float.hui_space_xs'), right: $r('app.float.hui_space_xs') })
-      .backgroundColor(active ? this.ui.tint : $r('app.color.subtle')).borderRadius($r('app.float.hui_radius_media'))
+      .backgroundColor(active ? this.ui.tint : $r('app.color.subtle'))
+      .animation(Motion.options(Tempo.Feedback, MotionStyle.Quick)).borderRadius($r('app.float.hui_radius_media'))
       .accessibilityGroup(true).accessibilityText(part.part + ' ' + progress).accessibilityRole(AccessibilityRoleType.BUTTON)
       .onVisibleAreaChange([0.65], (visible: boolean) => {
         if (this.preview) { startup.show(part.bvid || this.bvid, visible, part.cid, part.epId); }

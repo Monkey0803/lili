@@ -61,6 +61,7 @@ export enum Load { Initial, Refresh, More }
 
 @Observed
 export class Feed {
+  entrance: number = 0;
   readonly pagination: Pagination = new Pagination();
   rankStore?: RankStore;
   cachedRank: boolean = false;
@@ -154,6 +155,7 @@ export class Feed {
         timeline.page = page;
         this.more = result.more && result.rows.length > 0;
         this.size = this.hits.length;
+        if (!append && this.size) { this.entrance++; }
         console.info('Lili category kind=' + this.filters.kind + ' page=' + page + ' total=' + this.size);
         return;
       }
@@ -185,6 +187,7 @@ export class Feed {
           timeline.seen = ids;
           timeline.items = batch;
           this.source.replace(timeline.items);
+          if (batch.length) { this.entrance++; }
         }
         this.sync();
         if (ranking && this.rankStore && batch.length) {

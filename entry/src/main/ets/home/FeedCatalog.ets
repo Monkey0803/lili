@@ -1,3 +1,4 @@
+import { FirstBatch } from '../motion/FirstBatch';
 import { tileId } from '../motion/HomeTransition';
 import { SearchHitCard } from '../search/SearchResults';
 import { startup } from '../player/Startup';
@@ -15,7 +16,13 @@ import { FeedTab, count, RANK_RESTRICTED, VideoInfo } from '../data/Bili';
 @Component
 export struct FeedCatalog {
   @Consume ui: HuiTheme;
-  @ObjectLink model: Feed;
+  @State entrance: FirstBatch = new FirstBatch();
+  aboutToDisappear(): void { this.entrance.stop(); }
+  private batchChanged(): void {
+    this.entrance.show(this.getUIContext(), this.model.pagination, this.model.entrance);
+  }
+
+  @ObjectLink @Watch('batchChanged') model: Feed;
   @Prop topInset: number;
   @Prop clearance: number;
   @State columns: number = 2;
@@ -23,9 +30,9 @@ export struct FeedCatalog {
   home: boolean = false;
   controller: Scroller = new Scroller();
   private manual: boolean = false;
-  openHit: (hit: Hit) => void = () => {};
+  openHit: (hit: Hit, key: string) => void = () => {};
   search: (value: string, filters: Query) => void = () => {};
-  play: (video: VideoInfo, index: number) => void = () => {};
+  play: (video: VideoInfo, index: number, anchor: string) => void = () => {};
   openWeb: (url: string) => void = () => {};
   next: (home: boolean, columns: number) => void = () => {};
   catalogScroll: (home: boolean, delta: number) => void = () => {};
@@ -37,7 +44,7 @@ export struct FeedCatalog {
   @Builder
   card(v: VideoInfo, index: number, ranking: boolean, recommend: boolean) {
     Column({ space: $r('app.float.hui_space_s') }) {
-      VideoTile({ anchorId: this.home ? tileId(v.bvid) : '', cover: v.pic + '@640w_360h_1c.webp', title: v.title, duration: v.duration,
+      VideoTile({ anchorId: tileId(this.getUniqueId() + ':' + this.model.source.key(v)), cover: v.pic + '@640w_360h_1c.webp', title: v.title, duration: v.duration,
         rank: ranking ? index + 1 : 0, highlight: this.ui.fill })
       Row({ space: $r('app.float.hui_space_xs') }) {
         Text(v.author).fontSize($r('app.float.hui_font_size_metadata')).fontColor($r('app.color.secondary')).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).layoutWeight(1)
@@ -50,7 +57,7 @@ export struct FeedCatalog {
         if (event.type === TouchType.Down && event.touches.length === 1) { startup.press(v); }
         else if (event.type === TouchType.Cancel || event.touches.length > 1) { startup.cancelPress(); }
       })
-      .onClick(() => this.play(v, index))
+      .onClick(() => this.play(v, index, this.getUniqueId() + ':' + this.model.source.key(v)))
   }
 
   @Builder
@@ -89,10 +96,15 @@ export struct FeedCatalog {
           }, (v: VideoInfo) => this.model.source.key(v))
         }
       }.columnsTemplate(this.model.filters.kind ? '1fr' : '1fr '.repeat(this.columns).trim()).rowsGap($r('app.float.hui_space_xl')).columnsGap($r('app.float.hui_space_m'))
+        .opacity(0.55 + 0.45 * this.entrance.progress)
+        .translate({ y: 6 * (1 - this.entrance.progress) })
+        .onVisibleAreaChange([0], (visible: boolean) => this.entrance.visibility(visible))
+        .onScrollStart(() => this.entrance.stop())
         .width('100%').height('100%').cachedCount(2).scrollBar(BarState.Off)
         .edgeEffect(EdgeEffect.Spring, SHORT_SCROLL)
         .contentStartOffset(this.topInset)
         .onTouch((event: TouchEvent) => {
+          if (event.type === TouchType.Down) { this.entrance.stop(); }
           if (this.home && event.type === TouchType.Down) { this.cancelRestore(); }
         })
         .contentEndOffset(this.clearance)

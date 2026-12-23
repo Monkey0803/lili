@@ -1,3 +1,4 @@
+import { tileId } from '../motion/HomeTransition';
 import { startup } from '../player/Startup';
 import { SHORT_SCROLL } from '../ui/ScrollNavigation';
 import { HuiEmptyState, HuiMediaBadge, huiExtent } from 'harmony_ui';
@@ -12,12 +13,15 @@ export struct Recommendations {
   @Consume ui: HuiTheme;
   @ObjectLink data: Suggestions;
   @Prop bvid: string;
-  open: (video: VideoInfo) => void = () => {};
+  scope: string = '';
+  savedOffset: number = 0;
+  private list: Scroller = new Scroller();
+  open: (video: VideoInfo, anchor: string, offset: number) => void = () => {};
 
   @BuilderParam intro: () => void;
 
   build() {
-    List({ space: huiExtent(this.getUIContext(), $r('app.float.hui_space_m')) }) {
+    List({ scroller: this.list, space: huiExtent(this.getUIContext(), $r('app.float.hui_space_m')) }) {
       ListItem() { this.intro() }
       ListItem() {
         Text('相关推荐').fontSize($r('app.float.hui_font_size_body')).fontWeight(FontWeight.Bold).fontColor($r('app.color.ink'))
@@ -42,7 +46,7 @@ export struct Recommendations {
                 if (v.duration) {
                   HuiMediaBadge({ label: v.duration })
                 }
-              }.width('39%').constraintSize({ maxWidth: 190 }).aspectRatio(16 / 9).borderRadius($r('app.float.hui_radius_thumbnail')).clip(true).backgroundColor($r('app.color.subtle'))
+              }.id(tileId(this.scope + ':' + v.bvid)).width('39%').constraintSize({ maxWidth: 190 }).aspectRatio(16 / 9).borderRadius($r('app.float.hui_radius_thumbnail')).clip(true).backgroundColor($r('app.color.subtle'))
               Column({ space: $r('app.float.hui_space_s') }) {
                 Text(v.title).fontSize($r('app.float.hui_font_size_compact')).fontColor($r('app.color.ink')).fontWeight(FontWeight.Medium)
                   .maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
@@ -50,12 +54,18 @@ export struct Recommendations {
                   .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
               }.layoutWeight(1).alignItems(HorizontalAlign.Start)
             }.width('100%').onVisibleAreaChange([0.65], (show: boolean) => startup.show(v.bvid, show))
-            .onClick(() => this.open(v))
+            .onClick(() => this.open(v, this.scope + ':' + v.bvid, this.list.currentOffset().yOffset))
           }
         }, (v: VideoInfo) => v.bvid)
       }
     }.scrollBar(BarState.Off).width('100%').height('100%').padding({ left: $r('app.float.hui_space_l'), right: $r('app.float.hui_space_l') })
       .edgeEffect(EdgeEffect.Spring, SHORT_SCROLL)
       .contentEndOffset(this.clearance)
+      .onAreaChange(() => {
+        if (this.savedOffset > 0) {
+          this.list.scrollTo({ xOffset: 0, yOffset: this.savedOffset, animation: false });
+          this.savedOffset = 0;
+        }
+      })
   }
 }

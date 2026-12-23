@@ -14,6 +14,7 @@ export struct WatchActions {
   @Prop chapterError: boolean;
   @ObjectLink captions: Captions;
   @Link panel: string;
+  queueVisible: (shown: boolean) => void = () => {};
   enqueue: () => void = () => {};
   share: (copy: boolean) => void = () => {};
 
@@ -25,6 +26,7 @@ export struct WatchActions {
           symbol: this.queued ? $r('sys.symbol.checkmark') : $r('sys.symbol.clock'),
           disabled: this.queued, selected: this.queued, busy: this.queueBusy, busyLabel: '正在加入稍后再看',
           run: () => this.enqueue() })
+          .onVisibleAreaChange([0.5], (shown: boolean) => this.queueVisible(shown))
       }
       Blank()
       IconAction({ label: '分享', symbol: $r('sys.symbol.share'), run: () => this.share(false) })

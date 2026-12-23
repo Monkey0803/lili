@@ -218,7 +218,7 @@ assert.equal(home.homePosition, undefined);
 assert.equal(depth, 1);
 
 const Page = runInNewContext(stripTypeScriptTypes(
-  'class Page {\n' + ['route', 'backFromCaptions', 'onBackPress', 'closeAccounts', 'currentPage', 'popPage', 'chrome', 'scroll', 'destinationScroll', 'collapsedTitle', 'selectTab', 'chooseChannel'].map(method).join('\n') + '\n}\nPage'), { hiddenBars, FeedTab: { Channel: 3 }, HdsAnimationMode: { SCROLL_ANIMATION: 1 } });
+  'class Page { coverMotion = { reset() {}, interrupt() {} };\n' + ['route', 'backFromCaptions', 'onBackPress', 'closeAccounts', 'currentPage', 'popPage', 'chrome', 'scroll', 'destinationScroll', 'collapsedTitle', 'selectTab', 'chooseChannel'].map(method).join('\n') + '\n}\nPage'), { hiddenBars, FeedTab: { Channel: 3 }, HdsAnimationMode: { SCROLL_ANIMATION: 1 } });
 const stack = ['season', 'player', 'player'];
 const chat = { sending: true };
 const routes = [{ inbox: chat }, { id: 7, cid: 12, ms: 12500 }, { id: 9 }];

@@ -1,3 +1,4 @@
+import { Motion, MotionStyle, Tempo } from 'harmony_motion';
 import { EntryItem } from '../data/LibraryEntry';
 import { AppButtonVariant, huiExtent } from 'harmony_ui';
 import { SHORT_SCROLL } from '../ui/ScrollNavigation';
@@ -56,7 +57,7 @@ export struct LibraryEditor {
                   Row({ space: $r('app.float.hui_space_dense') }) {
                     Text(g.name).fontSize($r('app.float.hui_font_size_body')).layoutWeight(1).fontColor($r('app.color.ink'))
                     if (this.selected.includes(g.tagid)) {
-                      SymbolGlyph($r('sys.symbol.checkmark')).fontSize($r('app.float.hui_icon_size_small')).fontColor([this.ui.accent])
+                      SymbolGlyph($r('sys.symbol.checkmark')).transition(Motion.state(MotionStyle.Quick)).fontSize($r('app.float.hui_icon_size_small')).fontColor([this.ui.accent])
                     }
                   }.constraintSize({ minHeight: $r('app.float.hui_tap_target_size') }).width('100%').accessibilitySelected(this.selected.includes(g.tagid))
                     .onClick(() => {
@@ -65,7 +66,7 @@ export struct LibraryEditor {
                     })
                 }
               }
-            }, (g: Group) => g.tagid + ':' + this.selected.includes(g.tagid))
+            }, (g: Group) => g.tagid.toString())
           }.scrollBar(BarState.Off).height(this.choiceHeight(this.controls.groups.filter((g: Group) => g.tagid > 0).length)).width('100%')
             .edgeEffect(EdgeEffect.Spring, SHORT_SCROLL)
         } else {

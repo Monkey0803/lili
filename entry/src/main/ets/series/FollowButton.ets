@@ -1,3 +1,4 @@
+import { SelectionPulse } from '../motion/Feedback';
 import { AppButtonVariant, HuiButton, HuiTheme } from 'harmony_ui';
 import { VideoInfo } from '../data/Bili';
 import { Updates } from './Updates';
@@ -23,10 +24,12 @@ export struct FollowButton {
   }
 
   build() {
-    HuiButton({ theme: this.ui, compact: true, immersive: this.ui.immersive,
-      label: this.updates.writing.includes(this.video.seasonId) ? '处理中…' :
-        (this.updates.following(this.video) ? '已' : '') + this.video.followLabel,
-      variant: this.updates.following(this.video) ? AppButtonVariant.SECONDARY : AppButtonVariant.PRIMARY,
-      disabled: this.updates.writing.includes(this.video.seasonId), onTap: () => this.toggle() })
+    SelectionPulse({ selected: this.updates.following(this.video) }) {
+      HuiButton({ theme: this.ui, compact: true, immersive: this.ui.immersive,
+        label: this.updates.writing.includes(this.video.seasonId) ? '处理中…' :
+          (this.updates.following(this.video) ? '已' : '') + this.video.followLabel,
+        variant: this.updates.following(this.video) ? AppButtonVariant.SECONDARY : AppButtonVariant.PRIMARY,
+        disabled: this.updates.writing.includes(this.video.seasonId), onTap: () => this.toggle() })
+    }
   }
 }

@@ -2,6 +2,8 @@ import { VideoInfo } from '../data/Bili';
 
 export interface VideoTarget {
   bvid: string;
+  // Scoped to the originating component and its actual list row.
+  anchor?: string;
   title?: string;
   pic?: string;
   cid?: number;
@@ -13,6 +15,8 @@ export interface VideoTarget {
 
 // Only the player-owned portion of a navigation entry.
 export interface VideoRoute {
+  recommendations?: VideoInfo[];
+  recommendationOffset?: number;
   clicked: number;
   unlockPlayer?: () => boolean;
   blocksDismiss: () => boolean;

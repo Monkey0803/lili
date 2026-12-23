@@ -4,25 +4,34 @@ import { coverRuntime } from './Presets';
 const ROOT = 'lili-motion-root';
 export function screenId(owner: number): string { return 'lili-motion-screen-' + owner; }
 
-export function tileId(bvid: string): string { return 'lili-tile-' + bvid; }
+export function tileId(key: string): string { return 'lili-tile-' + key; }
 
-// One coordinator for the root feed. The rendered surface always belongs to WatchPage.
+// One coordinator per navigation entry. The rendered surface always belongs to WatchPage.
 @Observed
 export class HomeTransition {
   image: string = '';
   box: MotionBox = new MotionBox(0,0,0,0);
   private source?: MotionBox;
+  private pendingScreen?: MotionBox;
   private flight?: MotionController;
   private owner: number = -1;
   private generation: number = 0;
   private key: string = '';
   private returning: boolean = false;
   private revision: number = -1;
+  private url: string = '';
+  private poster: boolean = false;
+
+  interrupt(): void {
+    if (this.returning) { this.reset(); }
+    else { this.clear(); }
+  }
 
   private clear(): void {
     this.generation++;
     this.flight?.cancel();
     this.flight = undefined;
+    this.pendingScreen = undefined;
     this.image = '';
     this.returning = false;
   }
@@ -37,7 +46,7 @@ export class HomeTransition {
     if (id === this.owner && !this.returning) { this.clear(); }
   }
 
-  begin(ui: UIContext, owner: number, revision: number, id: string, pic: string, radius: number): boolean {
+  begin(ui: UIContext, owner: number, revision: number, id: string, pic: string, radius: number, poster: boolean = false): boolean {
     this.reset();
     if (!pic || MotionPolicy.reduced) { return false; }
     const key = tileId(id);
@@ -48,34 +57,53 @@ export class HomeTransition {
     this.key = key;
     this.revision = revision;
     this.box = source;
-    this.image = pic + '@640w_360h_1c.webp';
+    this.poster = poster;
+    this.url = pic;
+    // Posters can arrive after an asynchronous detail request.
+    if (!poster) { this.image = pic; }
     return true;
   }
 
   layout(ui: UIContext, id: number, expected: number): void {
-    if (id !== this.owner || !this.source || !this.image || this.flight || this.returning) { return; }
+    if (id !== this.owner || !this.source || (!this.image && !this.poster) || this.flight || this.returning) { return; }
     const target = anchorBox(ui, screenId(id), ROOT);
     if (!target) { this.reset(); return; }
     // Ignore the transient full-width pass before split-pane constraints take effect.
     if (expected > 0 && Math.abs(target.width - expected) > 1) { return; }
+    if (this.poster) {
+      this.image = this.url;
+      this.poster = false;
+    }
     this.animate(ui, new MotionPair(this.source, target), false);
   }
 
-  back(ui: UIContext, owner: number, revision: number, id: string, pic: string): boolean {
+  // The previous player is mounted only after pop. Re-measure its card once
+  // the list has been restored, keeping the captured screen box until then.
+  finishReturn(ui: UIContext): void {
+    const screen = this.pendingScreen;
+    if (!screen || !this.returning || !this.source) { return; }
+    this.pendingScreen = undefined;
+    const card = anchorBox(ui, this.key, ROOT, this.source.radius);
+    if (!card || MotionPolicy.reduced) { this.reset(); return; }
+    this.animate(ui, new MotionPair(screen, card), true);
+  }
+
+  back(ui: UIContext, owner: number, revision: number, id: string, pic: string, remount: boolean = false): boolean {
     if (this.owner !== owner || !this.source || this.returning) { return false; }
     if (this.key !== tileId(id)) { this.reset(); return false; }
     if (this.image && !this.flight) { this.reset(); return true; }
     const screen = this.image ? this.box : anchorBox(ui, screenId(owner), ROOT);
     const source = anchorBox(ui, this.key, ROOT, this.source.radius);
-    if (!source || !screen || this.revision !== revision || !pic || MotionPolicy.reduced) {
+    if ((!source && !remount) || !screen || this.revision !== revision || !pic || MotionPolicy.reduced) {
       this.reset();
       return false;
     }
     this.clear();
     this.returning = true;
-    this.image = pic + '@640w_360h_1c.webp';
+    this.image = this.url;
     this.box = screen;
-    this.animate(ui, new MotionPair(screen, source), true);
+    if (source) { this.animate(ui, new MotionPair(screen, source), true); }
+    else { this.pendingScreen = screen; }
     return true;
   }
 

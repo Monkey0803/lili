@@ -1,3 +1,5 @@
+import { FirstBatch } from '../motion/FirstBatch';
+import { tileId } from '../motion/HomeTransition';
 import { VideoTile } from '../ui/VideoTile';
 import { huiMediaColumns, huiIsUserScroll, HuiTheme } from 'harmony_ui';
 import { ListPositions } from '../ui/ListPositions';
@@ -9,17 +11,22 @@ import { TimelineList } from './Timeline';
 @Component
 export struct CreatorUploads {
   @Consume ui: HuiTheme;
-  @ObjectLink list: TimelineList;
+  @State entrance: FirstBatch = new FirstBatch();
+  private batchChanged(): void {
+    this.entrance.show(this.getUIContext(), this.list.pagination, this.list.entrance);
+  }
+
+  @ObjectLink @Watch('batchChanged') list: TimelineList;
   @Prop active: boolean = false;
   @Prop clearance: number = 0;
   scroller: Scroller = new Scroller();
-  play: (item: Post) => void = () => {};
+  play: (item: Post, anchor: string) => void = () => {};
   more: () => void = () => {};
   @State columns: number = 2;
   private positions: ListPositions = new ListPositions();
   private manual: boolean = false;
 
-  aboutToDisappear(): void { this.positions.cancel(); }
+  aboutToDisappear(): void { this.entrance.stop(); this.positions.cancel(); }
 
   private resize(width: number): void {
     const columns = huiMediaColumns(width);
@@ -47,8 +54,8 @@ export struct CreatorUploads {
       Grid(this.scroller) {
         ForEach(this.list.rows, (v: Post) => {
           GridItem() {
-            VideoTile({ cover: v.cover, title: v.title, duration: v.duration })
-              .onClick(() => this.play(v))
+            VideoTile({ anchorId: tileId(this.getUniqueId() + ':' + v.id), cover: v.cover, title: v.title, duration: v.duration })
+              .onClick(() => this.play(v, this.getUniqueId() + ':' + v.id))
           }
         }, (v: Post) => v.id)
         GridItem() {
@@ -58,6 +65,11 @@ export struct CreatorUploads {
       }.width('100%').layoutWeight(1).columnsTemplate('1fr '.repeat(this.columns).trim())
         .rowsGap($r('app.float.hui_space_l')).columnsGap($r('app.float.hui_space_m'))
         .scrollBar(BarState.Off).contentEndOffset(this.clearance)
+        .opacity(0.55 + 0.45 * this.entrance.progress)
+        .translate({ y: 6 * (1 - this.entrance.progress) })
+        .onVisibleAreaChange([0], (visible: boolean) => this.entrance.visibility(visible))
+        .onScrollStart(() => this.entrance.stop())
+        .onTouch((event: TouchEvent) => { if (event.type === TouchType.Down) { this.entrance.stop(); } })
         .edgeEffect(EdgeEffect.Spring, SHORT_SCROLL)
         .nestedScroll({ scrollForward: NestedScrollMode.PARENT_FIRST, scrollBackward: NestedScrollMode.SELF_FIRST })
         .onWillScroll((_delta: number, _state: ScrollState, source: ScrollSource) => {

@@ -1,3 +1,5 @@
+import { TabPositions } from '../motion/Feedback';
+import { Motion, Tempo } from 'harmony_motion';
 import { LengthMetrics } from '@kit.ArkUI';
 import { TITLE_HEIGHT } from '../ui/NavigationStyle';
 import { NavigationPage } from './NavigationPage';
@@ -11,11 +13,12 @@ import { Identity } from '../account/Passport';
 import { CHANNELS, Feed } from '../data/Feed';
 import { FeedTab } from '../data/Bili';
 
-interface CategoryOptions { label: string; selected: boolean; dropdown: boolean; weight: number; pick: () => void }
+interface CategoryOptions { index?: number; label: string; selected: boolean; dropdown: boolean; weight: number; pick: () => void }
 
 @Component
 export struct NavigationHeader {
   @Consume ui: HuiTheme;
+  @State indicator: TabPositions = new TabPositions();
   @Prop tab: number;
   @ObjectLink accounts: Accounts;
   @ObjectLink feed: Feed;
@@ -48,9 +51,15 @@ export struct NavigationHeader {
           SymbolGlyph($r('sys.symbol.chevron_down')).fontSize($r('app.float.hui_icon_12')).fontColor([$r('app.color.secondary')])
         }
       }.height($r('app.float.hui_size_26')).padding({ left: 2, right: 2 })
-      Row().width($r('app.float.hui_size_20')).height($r('app.float.hui_indicator_height')).borderRadius($r('app.float.hui_radius_indicator')).backgroundColor($$.selected ? this.ui.accent : Color.Transparent)
+      Row().width($r('app.float.hui_size_20')).height($r('app.float.hui_indicator_height')).borderRadius($r('app.float.hui_radius_indicator'))
+        .backgroundColor(($$.index === undefined ? $$.selected : $$.index === 0) ? this.ui.accent : Color.Transparent)
+        .translate({ x: $$.index === 0 ? this.indicator.delta(this.feed.section) : 0 })
+        .animation(Motion.options(Tempo.Feedback))
     }.height($r('app.float.hui_tap_target_size')).justifyContent(FlexAlign.Center).layoutWeight($$.weight)
       .accessibilityGroup(true).accessibilityRole(AccessibilityRoleType.BUTTON).accessibilitySelected($$.selected)
+      .onAreaChange((_old: Area, area: Area) => {
+        if ($$.index !== undefined) { this.indicator.measure($$.index, area); }
+      })
       .onClick(() => $$.pick())
   }
 
@@ -59,7 +68,7 @@ export struct NavigationHeader {
     Row() {
       ForEach(this.tabs, (name: string, index: number) => {
         this.categoryItem({
-          label: index === FeedTab.Channel && this.feed.section === index ? CHANNELS[this.feed.channel].name : name,
+          index: index, label: index === FeedTab.Channel && this.feed.section === index ? CHANNELS[this.feed.channel].name : name,
           selected: this.feed.section === index, dropdown: index === FeedTab.Channel,
           weight: index < FeedTab.Ranking ? 1 : 1.35,
           pick: () => {

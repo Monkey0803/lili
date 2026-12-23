@@ -1,3 +1,4 @@
+import { HomeTransition } from '../motion/HomeTransition';
 import { VideoRoute, VideoTarget } from '../player/VideoRoute';
 import { ScrollPage } from '../ui/ScrollPage';
 import { HuiScrollNavigation } from 'harmony_ui';
@@ -8,7 +9,13 @@ import { VideoInfo } from '../data/Bili';
 
 // Each push owns its scroll position and page state, even for repeated routes.
 export class NavigationPage extends ScrollPage implements VideoRoute {
-  homeCover: boolean = false;
+  recommendations?: VideoInfo[];
+  recommendationOffset?: number;
+  cover?: HomeTransition;
+  remountsSource: boolean = false;
+  coverFeed?: boolean;
+  poster: string = '';
+  posterAnchor: string = '';
   clicked: number = 0;
   readonly motion: HuiScrollNavigation = new HuiScrollNavigation();
   unlockPlayer?: () => boolean;

@@ -1,3 +1,4 @@
+import { tileId } from '../motion/HomeTransition';
 import { HuiTheme, HuiSearch } from 'harmony_ui';
 import { IconAction } from '../ui/Appearance';
 import { TITLE_HEIGHT } from '../ui/NavigationStyle';
@@ -10,11 +11,11 @@ import { Hit } from './Lookup';
 export struct SearchHitCard {
   @Consume ui: HuiTheme;
   @Prop hit: Hit;
-  openHit: (hit: Hit) => void = () => {};
+  openHit: (hit: Hit, key: string) => void = () => {};
 
   build() {
     Row({ space: $r('app.float.hui_space_m') }) {
-      Image(this.hit.image).width(this.hit.link || this.hit.season ? 104 : 68).height($r('app.float.hui_size_68')).borderRadius(this.hit.link || this.hit.season ? 9 : 34)
+      Image(this.hit.image).id(tileId(this.getUniqueId() + ':' + this.hit.id)).width(this.hit.link || this.hit.season ? 104 : 68).height($r('app.float.hui_size_68')).borderRadius(this.hit.link || this.hit.season ? 9 : 34)
         .objectFit(ImageFit.Cover).backgroundColor($r('app.color.subtle'))
       Column({ space: $r('app.float.hui_space_s') }) {
         Text(this.hit.title).fontSize($r('app.float.hui_font_size_body')).fontWeight(FontWeight.Medium).fontColor($r('app.color.ink'))
@@ -22,7 +23,7 @@ export struct SearchHitCard {
         Text(this.hit.subtitle).fontSize($r('app.float.hui_font_size_caption')).fontColor($r('app.color.secondary')).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
       }.alignItems(HorizontalAlign.Start).layoutWeight(1)
       SymbolGlyph(this.hit.link ? $r('sys.symbol.link') : $r('sys.symbol.chevron_right')).fontSize($r('app.float.hui_icon_16')).fontColor([this.ui.accent])
-    }.width('100%').padding({ top: $r('app.float.hui_space_xs'), bottom: $r('app.float.hui_space_xs') }).onClick(() => this.openHit(this.hit))
+    }.width('100%').padding({ top: $r('app.float.hui_space_xs'), bottom: $r('app.float.hui_space_xs') }).onClick(() => this.openHit(this.hit, this.getUniqueId() + ':' + this.hit.id))
   }
 }
 

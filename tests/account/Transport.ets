@@ -3,6 +3,9 @@ import { util } from '@kit.ArkTS';
 import { authenticatedForm } from './Form';
 interface Reply { header?: Object; result: string; cookies: string }
 let cookieInUse: string = '';
+// Inline image keeps shared-element tests independent of network permissions.
+const cover: string = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+const poster: string = '{"season_id":77,"title":"模拟追番","cover":"' + cover + '","type":1,"user_status":{"login":1,"follow":1},"episodes":[{"id":71,"aid":700,"cid":600,"bvid":"BVTEST","title":"1","duration":100000}]}';
 const expireOnRestart: boolean = false;
 let rotated: boolean = false;
 let sequence: number = 0;
@@ -53,7 +56,7 @@ export async function requestApi(path: string, binary: boolean = false, cookie: 
     return response('{"card":{"mid":"88","name":"模拟 UP 主","face":"","sign":"分享编程与生活"},"archive_count":1,"follower":320,"following":' + followed + '}');
   }
   if (path.startsWith('space/wbi/arc/search?') && path.includes('mid=88&') && path.includes('w_rid=')) {
-    return response('{"list":{"vlist":[{"mid":88,"bvid":"BVTEST","pic":"","length":"01:40","title":"模拟 UP 主的视频投稿"}]},"page":{"count":1}}');
+    return response('{"list":{"vlist":[{"mid":88,"bvid":"BVTEST","pic":"' + cover + '","length":"01:40","title":"模拟 UP 主的视频投稿"}]},"page":{"count":1}}');
   }
   if (path.startsWith('polymer/web-dynamic/v1/feed/')) {
     if (path.includes('feed/all') && !uid) { return { cookies: '', result: '{"code":-101}' }; }
@@ -69,10 +72,14 @@ export async function requestApi(path: string, binary: boolean = false, cookie: 
   if (path === 'web-interface/nav/stat') { return response('{"following":1,"follower":36,"dynamic_count":5}'); }
   const shelf = shelfFor(cookie);
   const saved = shelf.saved;
+  const video = fixtureVideo(saved.length > 0);
+  if (path.startsWith('space/bangumi/follow/list?')) {
+    return response('{"list":[' + poster + '],"total":1}');
+  }
   if (path.startsWith('web-interface/history/cursor')) {
     if (!shelf.history) { return response('{"list":[]}'); }
     return response('{"list":[{"title":"模拟观看记录 ' + uid + '","history":{"bvid":"BVTEST","oid":700,"cid":600},' +
-      '"view_at":1797511672,"progress":32}]}');
+      '"cover":"' + cover + '","view_at":1797511672,"progress":32}]}');
   }
   if (path === 'v2/history/toview') {
     const later: string[] = [];
@@ -137,7 +144,11 @@ export async function requestQr(key: string = ''): Promise<Reply> {
   return { cookies: '', result: '{"code":0,"data":{"code":86038}}' };
 }
 
-const video: string = '{"bvid":"BVTEST","aid":700,"cid":600,"title":"互动测试 · 离线模拟视频","pic":"fixture","duration":100,"owner":{"mid":88,"name":"模拟 UP 主","face":""},"stat":{"like":12,"coin":5,"favorite":4,"reply":2,"view":100}}';
+function fixtureVideo(saved: boolean): string {
+  return '{"bvid":"BVTEST","aid":700,"cid":600,"title":"互动测试 · 离线模拟视频","pic":"' + cover +
+    '","duration":100,"owner":{"mid":88,"name":"模拟 UP 主","face":""},"stat":{"like":' + (12 + Number(liked)) +
+    ',"coin":' + (5 + coins) + ',"favorite":' + (saved ? 4 : 3) + ',"reply":2,"view":100}}';
+}
 let followed: boolean = false;
 let liked: boolean = false;
 let coins: number = 0;
@@ -148,7 +159,7 @@ function response(data: string): Reply { return { cookies: '', result: '{"code":
 
 interface RankingReply { responseCode: number; result: ArrayBuffer }
 export async function requestRanking(rid: number): Promise<RankingReply> {
-  const body = response('{"list":[' + video + '],"rid":' + rid + '}');
+  const body = response('{"list":[' + fixtureVideo(shelfFor(cookieInUse).saved.length > 0) + '],"rid":' + rid + '}');
   const bytes = new util.TextEncoder().encodeInto(body.result);
   return { responseCode: 200, result: bytes.buffer as ArrayBuffer };
 }
@@ -227,7 +238,7 @@ export async function postApi(path: string, fields: Record<string, string>): Pro
 }
 
 function event(n: number, full: boolean = false): string {
-  let content = '{"desc":{"text":"今天更新了新视频，欢迎来看看。"},"major":{"archive":{"bvid":"BVTEST","title":"模拟 UP 主的视频投稿","duration_text":"01:40","cover":""}}}';
+  let content = '{"desc":{"text":"今天更新了新视频，欢迎来看看。"},"major":{"archive":{"bvid":"BVTEST","title":"模拟 UP 主的视频投稿","duration_text":"01:40","cover":"' + cover + '"}}}';
   if (n === 1) {
     const text = full ? '从拍摄到剪辑，记录这一周的创作过程。周末会分享完整教程，欢迎在评论里留下你感兴趣的话题。' : '从拍摄到剪辑，记录这一周的创作过程。';
     content = '{"major":{"opus":{"title":"本周创作手记","summary":{"text":"' + text + '"}}}}';
@@ -307,6 +318,7 @@ export async function uploadComment(bytes: ArrayBuffer): Promise<Reply> {
 export async function coverBytes(url: string): Promise<ArrayBuffer> { throw new Error('离线无封面'); }
 export async function subtitleText(url: string): Promise<string> { throw new Error('离线无字幕'); }
 export async function pgc<T>(path: string, fields?: Record<string, string>): Promise<T> {
+  if (path === 'view/web/season?season_id=77') { return JSON.parse(poster) as T; }
   throw new Error('离线无剧集');
 }
 
