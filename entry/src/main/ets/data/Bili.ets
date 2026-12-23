@@ -263,7 +263,7 @@ export function clearStartup(): void {
 }
 
 export function detail(bvid: string, warm: boolean = false): Promise<VideoInfo> {
-  if (!details) { details = new StartupCache<VideoInfo>(); }
+  if (!details) { details = new StartupCache<VideoInfo>('detail'); }
   return details.request(sessionVersion + ':' + bvid, warm, () => fetchDetail(bvid));
 }
 
@@ -271,7 +271,7 @@ async function fetchDetail(bvid: string): Promise<VideoInfo> {
   const query = /^av[0-9]+$/.test(bvid) ? 'aid=' + bvid.substring(2) : 'bvid=' + encodeURIComponent(bvid);
   return new VideoInfo(await json('web-interface/view?' + query));
 }
-interface Representation { bandwidth: number; id: number; codecs: string; baseUrl: string; width: number; height: number }
+interface Representation { backupUrl?: string[]; bandwidth: number; id: number; codecs: string; baseUrl: string; width: number; height: number }
 export const CODECS: string[] = ['自动', 'AVC', 'HEVC', 'AV1'];
 
 export function codecId(value: string): number {
@@ -299,8 +299,8 @@ export function selectVideo(tracks: Representation[], target: number, preferred:
 }
 interface Dash { audio?: Representation[]; video: Representation[] }
 interface DashData { dash: Dash; is_preview?: number }
-interface DashReply { agent?: string; referer?: string; code?: number; message?: string; data: DashData; prefixSize?: number }
-export interface Source { audioUrl?: string; cached?: boolean; close?: () => void; verifyUrl?: string; upgrade?: number; initial?: number; low?: number; codec: number; codecs: number[]; preview: boolean; url: string; quality: number; choices: number[] }
+interface DashReply { route?: number; agent?: string; referer?: string; code?: number; message?: string; data: DashData; prefixSize?: number }
+export interface Source { audioUrl?: string; identity?: (name: string) => string; stats?: () => string; cached?: boolean; close?: () => void; verifyUrl?: string; upgrade?: number; initial?: number; low?: number; codec: number; codecs: number[]; preview: boolean; url: string; quality: number; choices: number[] }
 
 export const QUALITIES: number[] = [0, 16, 32, 64, 74, 80, 112, 116, 120];
 
@@ -318,18 +318,45 @@ export function qualityLabel(id: number): string {
   }
 }
 
-async function dashInfo(bvid: string, cid: number, epId: number, target: number, warm: boolean): Promise<DashReply> {
+async function dashInfo(bvid: string, cid: number, epId: number, target: number, warm: boolean, fresh: boolean = false): Promise<DashReply> {
   const path = epId ? 'player/web/playurl?ep_id=' + epId + '&cid=' + cid :
     'player/playurl?bvid=' + encodeURIComponent(bvid) + '&cid=' + cid;
   const query = path + '&qn=' + (target || 120) + '&fnval=4048&fourk=1';
-  if (!sources) { sources = new StartupCache<DashReply>(); }
+  if (!sources) { sources = new StartupCache<DashReply>('dash'); }
   const key = sessionVersion + ':' + routeId() + ':' + query;
-  return sources.request(key, warm, async (): Promise<DashReply> => {
+  const resolve = async (): Promise<DashReply> => {
     const reply: DashReply = epId ? { data: await pgc<DashData>(query) } : JSON.parse(await get(query) as string) as DashReply;
     if (!epId && reply.code) { checkVideoReply(reply.code, reply.message ?? ''); }
     if (!reply.data?.dash?.video?.length) { throw new Error('没有可播放的轨道'); }
+    if (!reply.data.is_preview && !epId) {
+      const videos = preferRelay(reply.data.dash.video);
+      const audio = preferRelay(reply.data.dash.audio ?? []);
+      console.info('Lili relay mirrors video=' + videos + ' audio=' + audio);
+    }
     return reply;
-  });
+  };
+  if (fresh) { sources.remove(key); return resolve(); }
+  return sources.request(key, warm, resolve);
+}
+
+// Pick a server-provided mirror before creating the MPD. Once a track starts,
+// Rust only switches between validated blocks of the same resource.
+function preferRelay(tracks: Representation[]): number {
+  let replaced = 0;
+  for (const track of tracks) {
+    if (isMediaUrl(track.baseUrl)) { continue; }
+    const mirrors = track.backupUrl?.filter((url: string) => isMediaUrl(url));
+    if (!mirrors?.length) { continue; }
+    track.baseUrl = mirrors[0];
+    track.backupUrl = mirrors.slice(1);
+    replaced++;
+  }
+  return replaced;
+}
+
+function trackKey(track?: Representation): string {
+  if (!track) { return ''; }
+  return JSON.stringify([track.baseUrl].concat(track.backupUrl?.slice(0, 2) ?? []).sort());
 }
 
 function startTrack(tracks: Representation[], selected: Selection): Representation {
@@ -350,16 +377,17 @@ export async function warmStream(bvid: string, cid: number, epId: number, target
 }
 
 export async function stream(bvid: string, cid: number, dash: boolean, target: number, epId: number = 0,
-  preferred: number = 0, excluded: number = 0, accelerate: boolean = false,
+  preferred: number = 0, excluded: number = 0, accelerate: boolean = false, fresh: boolean = false,
   mpv: boolean = false): Promise<Source> {
   const path = 'player/playurl?bvid=' + encodeURIComponent(bvid) + '&cid=' + cid;
   const episode = 'player/web/playurl?ep_id=' + epId + '&cid=' + cid;
   if (dash) {
-    const response = await dashInfo(bvid, cid, epId, target, false);
+    const response = await dashInfo(bvid, cid, epId, target, false, fresh);
     const tracks = response.data.dash.video;
     const selected = selectVideo(tracks, target, preferred, core.supportsVideo, excluded);
     const fast = !mpv && accelerate && !excluded && !response.data.is_preview;
-    const first = fast ? startTrack(tracks, selected) : selected.track;
+    const startup = fast ? startTrack(tracks, selected) : selected.track;
+    const first = !epId && isMediaUrl(selected.track.baseUrl) && !isMediaUrl(startup.baseUrl) ? selected.track : startup;
     const pair = first !== selected.track;
     const audio = response.data.dash.audio?.filter((v: Representation) => v.codecs.startsWith('mp4a'))
       .sort((a: Representation, b: Representation) => b.bandwidth - a.bandwidth)[0];
@@ -368,10 +396,14 @@ export async function stream(bvid: string, cid: number, dash: boolean, target: n
       return { preview: !!response.data.is_preview, url: selected.track.baseUrl, audioUrl: audio.baseUrl,
         quality: selected.quality, choices: selected.choices, codec: selected.codec, codecs: selected.codecs };
     }
+    const identity = (name: string): string => trackKey(name === 'a' ? audio : name === 'v' ? first : selected.track);
     response.data.dash.video = pair ? [first, selected.track] : [first];
     // AVPlayer does not reliably propagate the MPD headers to HD segments.
-    const relay = selected.quality >= 64 && !response.data.is_preview &&
+    const relay = (!epId || selected.quality >= 64) && !response.data.is_preview &&
       isMediaUrl(selected.track.baseUrl) && isMediaUrl(first.baseUrl);
+    console.info('Lili DASH relay=' + relay + ' low=' + isMediaUrl(first.baseUrl) +
+      ' target=' + isMediaUrl(selected.track.baseUrl) + ' audio=' + (!!audio && isMediaUrl(audio.baseUrl)));
+    response.route = routeId();
     response.agent = relay ? AGENT : undefined;
     response.referer = relay ? REFERER : undefined;
     const prefix = fast ? mediaPrefix.take(first.baseUrl) : undefined;
@@ -392,6 +424,7 @@ export async function stream(bvid: string, cid: number, dash: boolean, target: n
       if (cached) { console.info('Lili servedPrefixBytes=' + served); }
     };
     return { preview: !!response.data.is_preview, url: url,
+      identity: identity, stats: relay ? (): string => core.manifestStats(port) : undefined,
       cached: cached, close: cached || relay ? close : undefined,
       verifyUrl: pair ? (relay ? url + '/hd' : selected.track.baseUrl) : undefined,
       upgrade: pair ? selected.track.bandwidth : undefined, initial: pair ? first.bandwidth : undefined,

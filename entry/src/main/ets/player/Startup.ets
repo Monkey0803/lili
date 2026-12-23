@@ -25,6 +25,8 @@ class Startup {
   private waiting: boolean = false;
   private busy: boolean = false;
   private working: boolean = false;
+  private pressed: string = '';
+  private pressedAt: number = 0;
 
   bind(recent: Recent, uid: string): void {
     this.reset();
@@ -87,6 +89,7 @@ class Startup {
   }
 
   private stop(): void {
+    this.pressed = '';
     ++this.version;
     clearTimeout(this.timer);
     mediaPrefix.cancel();
@@ -126,7 +129,7 @@ class Startup {
         try {
           const video = item.ep ? undefined : await detail(item.id, true);
           if (this.version !== version) { break; }
-          const cid = item.ep ? item.cid : this.resolveCid(video!, item.cid);
+          const cid = item.ep ? item.cid : this.resolveCid(video!, item.cid || this.savedCid(video!.bvid));
           if (!cid) { continue; }
           const url = await this.source(video?.bvid || item.id, cid, item.ep);
           if (this.version !== version) { break; }
@@ -150,10 +153,12 @@ class Startup {
       (item.ep ? v.epId === item.ep : v.id === item.id) && v.progress > 0);
   }
 
+  private savedCid(id: string): number {
+    if (!this.recent?.setting(this.uid, 'resume', true)) { return 0; }
+    return this.recent.read(this.uid).find((v: EntryItem) => v.id === id && v.progress > 0)?.cid || 0;
+  }
+
   private resolveCid(video: VideoInfo, cid: number): number {
-    if (!cid && this.recent?.setting(this.uid, 'resume', true)) {
-      cid = this.recent.read(this.uid).find((v: EntryItem) => v.id === video.bvid && v.progress > 0)?.cid || 0;
-    }
     return cid && video.parts.some((v: Part) => v.cid === cid) ? cid : video.cid;
   }
 
@@ -162,7 +167,43 @@ class Startup {
       this.recent?.option(this.uid, 'codec', [0, 1, 2, 3], 0) || 0);
   }
 
-  open(target: VideoTarget, info?: VideoInfo): void {
+  private prepare(target: VideoTarget, touch: boolean): void {
+    const token = this.version;
+    const id = target.bvid;
+    const request = detail(id, true);
+    const preferred = target.cid || this.savedCid(id);
+    const early = id.startsWith('BV') ? (preferred || target.hintCid || 0) : 0;
+    if (early) { this.source(id, early, 0).catch(() => {}); }
+    if (!touch) { console.info('Lili startup earlyCid=' + !!early); }
+    request.then((video: VideoInfo) => {
+      if (token !== this.version || (touch && this.pressed !== id)) { return; }
+      if (touch && prefixRoute()?.limited !== false) { return; }
+      const cid = this.resolveCid(video, preferred || (video.bvid !== id ? this.savedCid(video.bvid) : 0));
+      if (cid && (cid !== early || video.bvid !== id)) { this.source(video.bvid, cid, 0).catch(() => {}); }
+    }).catch(() => {});
+  }
+
+  press(video: VideoInfo): void {
+    this.pressed = '';
+    if (!this.active || this.waiting || !this.listener || !video.bvid ||
+      !this.recent?.setting(this.uid, 'startPlay', true)) { return; }
+    const route = prefixRoute();
+    if (!route || route.limited || route.mobile) {
+      console.info('Lili touch skipped=' + (!route ? 'unknown' : 'limited'));
+      return;
+    }
+    console.info('Lili touch warm=true');
+    this.pressed = video.bvid;
+    this.pressedAt = Date.now();
+    this.prepare({ bvid: video.bvid, hintCid: video.cid }, true);
+  }
+
+  cancelPress(): void {
+    this.pressed = '';
+  }
+
+  open(target: VideoTarget, info?: VideoInfo, clicked: number = Date.now()): void {
+    const lead = this.pressed === target.bvid ? clicked - this.pressedAt : 0;
     this.stop();
     this.visible.clear();
     const part = info?.parts.find((p: Part) => p.cid === target.cid);
@@ -170,19 +211,11 @@ class Startup {
     const hit = time !== undefined && Date.now() - time < 20000;
     mediaPrefix.budget.record(hit);
     this.attempted.clear();
-    console.info('Lili click prefetched=' + hit);
+    console.info('Lili click prefetched=' + hit + ' touchLeadMs=' + lead + ' click=' + clicked);
     if (part?.epId) {
       this.source(part.bvid || target.bvid, part.cid, part.epId).catch(() => {});
     } else if (!target.seasonId && !info) {
-      const token = this.version;
-      const request = detail(target.bvid, true);
-      if (target.cid && target.bvid.startsWith('BV')) {
-        this.source(target.bvid, target.cid, 0).catch(() => {});
-      } else {
-        request.then((v: VideoInfo) => {
-          if (token === this.version && v.cid) { this.source(v.bvid, this.resolveCid(v, 0), 0).catch(() => {}); }
-        }).catch(() => {});
-      }
+      this.prepare(target, false);
     }
   }
 }

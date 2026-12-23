@@ -437,7 +437,7 @@ struct Index {
     const page = new NavigationPage();
     page.homeCover = sourceIndex >= 0 && this.tab === 0 && !this.paths.size() && !!target.pic;
     page.clicked = Date.now();
-    startup.open(target, info);
+    startup.open(target, info, page.clicked);
     page.video = info;
     page.target = target;
     page.ms = Math.max(0, target.progress ?? 0) * 1000;
@@ -449,7 +449,7 @@ struct Index {
 
   private videoReady(page: NavigationPage, video: VideoInfo): void {
     if (this.playerId !== page.id || this.pendingPlayerId !== page.id) { return; }
-    console.info('Lili detailMs=' + (Date.now() - page.clicked));
+    console.info('Lili detailMs=' + (Date.now() - page.clicked) + ' click=' + page.clicked);
     page.video = video;
     this.pendingPlayerId = -1;
   }
@@ -510,7 +510,8 @@ struct Index {
     FeedCatalog({ model: $$.model, controller: $$.controller, home: $$.home, atEnd: $atEnd,
       topInset: $$.home ? this.rootGridInset() : this.titleInset(),
       clearance: $$.home ? this.tabClearance() : this.pageClearance(),
-      play: (v: VideoInfo, index: number) => this.play({ bvid: v.bvid, title: v.title, pic: v.pic }, undefined, -1, index),
+      play: (v: VideoInfo, index: number) => this.play({ bvid: v.bvid, title: v.title, pic: v.pic,
+        hintCid: v.cid }, undefined, -1, index),
       openHit: (hit: Hit) => this.openHit(hit), search: (value: string, q: Query) => this.search(value, q),
       openWeb: (url: string) => this.openWeb(url), next: (home: boolean, columns: number) => this.next(home, columns),
       catalogScroll: (home: boolean, delta: number) => this.catalogScroll(home, delta),

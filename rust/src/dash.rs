@@ -1,13 +1,13 @@
 use crate::prefix::Prefix;
+use crate::relay_stats::{self, Session};
 use crate::rendition::{self, Rendition};
 use serde_json::Value;
 use std::collections::HashMap;
-use std::sync::{LazyLock, Mutex};
-static LIVE: LazyLock<Mutex<HashMap<u16, u32>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+use std::sync::atomic::Ordering;
 
 #[unsafe(no_mangle)]
 pub extern "C" fn lili_close(port: u16) -> u32 {
-    let Some(count) = LIVE.lock().ok().and_then(|mut live| live.remove(&port)) else {
+    let Some(count) = relay_stats::close(port) else {
         return 0;
     };
     // Wake the blocking listener on teardown instead of polling throughout playback.
@@ -98,7 +98,7 @@ fn manifest(envelope: &Value) -> Option<String> {
     ))
 }
 
-// The local URL selects the DASH demuxer. Only the manifest and its fixed video paths are served.
+// The local URL selects the DASH demuxer. Only the manifest and its fixed track paths are served.
 pub fn open(data: &[u8]) -> Option<String> {
     let mut chunks = data.splitn(2, |b| *b == 0);
     let json = chunks.next()?;
@@ -119,7 +119,7 @@ pub fn open(data: &[u8]) -> Option<String> {
     let mut tracks = HashMap::new();
     if meta["agent"].is_string() {
         let videos = meta["data"]["dash"]["video"].as_array()?;
-        for (i, video) in videos.iter().enumerate() {
+        for (i, video) in videos.iter().take(2).enumerate() {
             let track = Rendition::new(&meta, video)?;
             let original = format!("<BaseURL>{}</BaseURL>", xml(track.url()));
             if !body.contains(&original) {
@@ -128,6 +128,19 @@ pub fn open(data: &[u8]) -> Option<String> {
             let suffix = if i + 1 == videos.len() { "hd" } else { "v" };
             body = body.replacen(&original, &format!("<BaseURL>{url}/{suffix}</BaseURL>"), 1);
             tracks.insert(format!("{path}/{suffix}"), track);
+        }
+        if let Some(audio) = meta["data"]["dash"]["audio"]
+            .as_array()?
+            .iter()
+            .filter(|x| x["codecs"].as_str().is_some_and(|s| s.starts_with("mp4a")))
+            .max_by_key(|x| x["bandwidth"].as_u64())
+            && let Some(track) = Rendition::new(&meta, audio)
+        {
+            let original = format!("<BaseURL>{}</BaseURL>", xml(track.url()));
+            if body.contains(&original) {
+                body = body.replacen(&original, &format!("<BaseURL>{url}/a</BaseURL>"), 1);
+                tracks.insert(format!("{path}/a"), track);
+            }
         }
     }
     let mut cached = None;
@@ -147,9 +160,7 @@ pub fn open(data: &[u8]) -> Option<String> {
         }
         cached = Some((bytes.to_vec(), total, cdn.to_string()));
     }
-    if !tracks.is_empty() || cached.is_some() {
-        LIVE.lock().ok()?.insert(port, 0);
-    }
+    let session = relay_stats::register(port);
     thread::Builder::new()
         .name("lili-mpd".into())
         .spawn(move || {
@@ -158,10 +169,8 @@ pub fn open(data: &[u8]) -> Option<String> {
                 total: *total,
                 cdn,
             });
-            serve(server, path, body, item, port, &tracks);
-            if cached.is_some() || !tracks.is_empty() {
-                lili_close(port);
-            }
+            serve(server, path, body, item, &session, tracks);
+            relay_stats::retire(port, &session);
         })
         .map_err(|_| lili_close(port))
         .ok()?;
@@ -173,113 +182,139 @@ fn serve(
     path: String,
     body: String,
     cached: Option<Prefix<'_>>,
-    port: u16,
-    tracks: &HashMap<String, Rendition>,
+    session: &Session,
+    tracks: HashMap<String, Rendition>,
 ) {
     use std::io::{BufRead, BufReader};
     let start = Instant::now();
     let mut served = false;
     let persistent = cached.is_some() || !tracks.is_empty();
-    // A rapid back or MP4 fallback can close the session before the first MPD request.
-    while (served || start.elapsed() < Duration::from_secs(18))
-        && (!persistent || LIVE.lock().is_ok_and(|live| live.contains_key(&port)))
-    {
-        let Ok((mut conn, _)) = server.accept() else {
-            thread::sleep(Duration::from_millis(4));
-            continue;
-        };
-        // Some platforms inherit O_NONBLOCK from the listener. Read the full request.
-        if conn.set_nonblocking(false).is_err() {
-            continue;
-        }
-        let timeout = Some(Duration::from_secs(1));
-        let _ = conn.set_read_timeout(timeout);
-        let _ = conn.set_write_timeout(timeout);
-        let mut reader = BufReader::new((&conn).take(8192));
-        let mut line = String::new();
-        if reader.read_line(&mut line).is_err() {
-            continue;
-        }
-        let Some(resource) = line.split_whitespace().nth(1) else {
-            continue;
-        };
-        let track = tracks.get(resource);
-        // Only the first representation owns the cached prefix. A miss must
-        // use its own range path with playback headers, never the other bitrate.
-        let prefix = cached.as_ref().filter(|item| match track {
-            Some(t) => t.url() == item.cdn,
-            None => tracks.is_empty() && resource == format!("{path}/v"),
-        });
-        if resource != path && track.is_none() && prefix.is_none() {
-            continue;
-        }
-        let head = line.starts_with(&format!("HEAD {resource} "));
-        let mut range = String::new();
-        if !head && !line.starts_with(&format!("GET {resource} ")) {
-            continue;
-        }
-        loop {
-            line.clear();
-            if !matches!(reader.read_line(&mut line), Ok(n) if n > 0) || line == "\r\n" {
-                break;
-            }
-            if let Some((key, value)) = line.split_once(':')
-                && key.eq_ignore_ascii_case("range")
-            {
-                range = value.trim().to_owned();
-            }
-        }
-        if let Some(track) = track {
-            let mut hits = 0;
+    // One owner per representation. At most one active read and one queued socket per track.
+    thread::scope(|scope| {
+        let mut workers = HashMap::new();
+        for (key, track) in tracks {
+            let name = key.rsplit_once('/').unwrap().1.to_owned();
+            let prefix = cached
+                .as_ref()
+                .filter(|p| name != "a" && p.cdn == track.url());
+            track.prepare(&name, prefix.map_or(0, |p| p.total as u64));
+            let (tx, rx) = std::sync::mpsc::sync_channel::<(std::net::TcpStream, String, bool)>(1);
+            workers.insert(key, tx);
+            if thread::Builder::new()
+                .name(format!("lili-{name}"))
+                .spawn_scoped(scope, move || {
+                    for (mut conn, range, head) in rx {
+                        if session.closed.load(Ordering::Acquire) {
+                            break;
+                        }
+                        let mut hits = 0;
 
-            let _ = rendition::respond(&mut conn, &range, head, |pos, buf| {
-                if !LIVE.lock().is_ok_and(|live| live.contains_key(&port)) {
-                    return 0;
-                }
-                if let Some(item) = prefix
-                    && let Some(bytes) = item
-                        .data
-                        .get(pos as usize..)
-                        .and_then(|s| s.get(..buf.len()))
-                {
-                    buf.copy_from_slice(bytes);
-                    hits += buf.len() as u32;
-                    return item.total as u64;
-                }
-                track.fetch(pos, buf)
-            });
-            if hits > 0
-                && let Ok(mut live) = LIVE.lock()
-                && let Some(count) = live.get_mut(&port)
+                        let _ = rendition::respond(
+                            &mut conn,
+                            &range,
+                            head,
+                            if name == "a" { "audio" } else { "video" },
+                            |pos, buf| {
+                                if session.closed.load(Ordering::Acquire) {
+                                    return 0;
+                                }
+                                if let Some(item) = prefix
+                                    && let Some(bytes) = item
+                                        .data
+                                        .get(pos as usize..)
+                                        .and_then(|s| s.get(..buf.len()))
+                                {
+                                    buf.copy_from_slice(bytes);
+                                    hits += buf.len() as u32;
+                                    return item.total as u64;
+                                }
+                                track.fetch(pos, buf, session, &name)
+                            },
+                        );
+                        session.hits.fetch_add(hits, Ordering::Relaxed);
+                    }
+                })
+                .is_err()
             {
-                *count = count.saturating_add(hits);
+                return;
             }
-            continue;
         }
-        if let Some(prefix) = prefix {
-            if let Ok(bytes) = prefix.respond(&mut conn, &range, head)
-                && let Ok(mut live) = LIVE.lock()
-                && let Some(count) = live.get_mut(&port)
-            {
-                *count = count.saturating_add(bytes as u32);
-            }
-            continue;
-        }
-        let headers = format!(
-            "HTTP/1.1 200 OK\r\nContent-Type: application/dash+xml\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
-            body.len()
-        );
-        if conn.write_all(headers.as_bytes()).is_ok()
-            && !head
-            && conn.write_all(body.as_bytes()).is_ok()
+        // A rapid back or MP4 fallback can close the session before the first MPD request.
+        while (served || start.elapsed() < Duration::from_secs(18))
+            && !session.closed.load(Ordering::Acquire)
         {
-            if !persistent {
-                break;
+            let Ok((mut conn, _)) = server.accept() else {
+                thread::sleep(Duration::from_millis(4));
+                continue;
+            };
+            // Some platforms inherit O_NONBLOCK from the listener. Read the full request.
+            if conn.set_nonblocking(false).is_err() {
+                continue;
             }
-            served = true;
-            let _ = server.set_nonblocking(false);
+            let timeout = Some(Duration::from_secs(1));
+            let _ = conn.set_read_timeout(timeout);
+            let _ = conn.set_write_timeout(timeout);
+            let mut reader = BufReader::new((&conn).take(8192));
+            let mut line = String::new();
+            if reader.read_line(&mut line).is_err() {
+                continue;
+            }
+            let Some(resource) = line.split_whitespace().nth(1) else {
+                continue;
+            };
+            let track = workers.get(resource);
+            let prefix = cached
+                .as_ref()
+                .filter(|_| workers.is_empty() && resource == format!("{path}/v"));
+            if resource != path && track.is_none() && prefix.is_none() {
+                continue;
+            }
+            let head = line.starts_with(&format!("HEAD {resource} "));
+            let mut range = String::new();
+            if !head && !line.starts_with(&format!("GET {resource} ")) {
+                continue;
+            }
+            loop {
+                line.clear();
+                if !matches!(reader.read_line(&mut line), Ok(n) if n > 0) || line == "\r\n" {
+                    break;
+                }
+                if let Some((key, value)) = line.split_once(':')
+                    && key.eq_ignore_ascii_case("range")
+                {
+                    range = value.trim().to_owned();
+                }
+            }
+            if let Some(worker) = track {
+                if let Err(err) = worker.try_send((conn, range, head)) {
+                    use std::sync::mpsc::TrySendError::*;
+                    let (Full((mut socket, _, _)) | Disconnected((mut socket, _, _))) = err;
+                    let _=socket.write_all(b"HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+                }
+                continue;
+            }
+            if let Some(prefix) = prefix {
+                if let Ok(bytes) = prefix.respond(&mut conn, &range, head) {
+                    session.hits.fetch_add(bytes as u32, Ordering::Relaxed);
+                }
+                continue;
+            }
+            let headers = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/dash+xml\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                body.len()
+            );
+            if conn.write_all(headers.as_bytes()).is_ok()
+                && !head
+                && conn.write_all(body.as_bytes()).is_ok()
+            {
+                if !persistent {
+                    break;
+                }
+                served = true;
+                let _ = server.set_nonblocking(false);
+            }
         }
-    }
+    });
 }
 
 #[test]
@@ -325,7 +360,7 @@ fn cancelled_prefix_drops_listener_before_manifest_request() {
     server.set_nonblocking(true).unwrap();
     let addr = server.local_addr().unwrap();
     let port = addr.port();
-    LIVE.lock().unwrap().insert(port, 0);
+    let session = relay_stats::register(port);
     let handle = thread::spawn(move || {
         let prefix = Prefix {
             data: b"abcd",
@@ -337,8 +372,8 @@ fn cancelled_prefix_drops_listener_before_manifest_request() {
             "/test.mpd".into(),
             String::new(),
             Some(prefix),
-            port,
-            &HashMap::new(),
+            &session,
+            HashMap::new(),
         );
     });
     lili_close(port);
@@ -368,6 +403,7 @@ fn check_prefix(relay: bool) {
     "audio":[{"baseUrl":"https://example.org/audio","codecs":"mp4a.1","bandwidth":10,"SegmentBase":{"indexRange":"10-20","Initialization":"0-9"}}]}}}"#.to_vec();
     if relay {
         let mut meta: Value = serde_json::from_slice(&data).unwrap();
+        meta["data"]["dash"]["audio"][0]["baseUrl"] = "https://test.bilivideo.com/audio".into();
         meta["agent"] = "test".into();
         meta["referer"] = "https://www.bilibili.com/".into();
         for i in 0..2 {
@@ -410,11 +446,51 @@ fn check_prefix(relay: bool) {
         assert!(mpd.contains("https://example.org/high"));
         assert!(fetch("/v", "4-6").contains("Location: https://example.org/low"));
     }
-    assert!(mpd.contains("https://example.org/audio"));
+    if relay {
+        assert!(mpd.contains(&format!("{url}/a")));
+        assert!(fetch("/a", "1-3").contains("502"));
+    } else {
+        assert!(mpd.contains("https://example.org/audio"));
+    }
     assert_eq!(mpd.matches("<Representation ").count(), 3);
     assert!(fetch("/v", "1-3").ends_with("bcd"));
     assert_eq!(
         lili_close(host.split_once(':').unwrap().1.parse().unwrap()),
         3
     );
+}
+
+#[test]
+fn audio_and_video_must_overlap() {
+    let server = TcpListener::bind("127.0.0.1:0").unwrap();
+    server.set_nonblocking(true).unwrap();
+    let addr = server.local_addr().unwrap();
+    let session = relay_stats::register(addr.port());
+    let tracks =
+        ["a", "v"]
+            .into_iter()
+            .map(|name| {
+                (format!("/m/{name}"),Rendition::new(
+        &serde_json::json!({"agent":"ua","referer":"ref"}),
+        &serde_json::json!({"baseUrl":format!("https://overlap.bilivideo.com/{name}")})).unwrap())
+            })
+            .collect();
+    let handle =
+        thread::spawn(move || serve(server, "/m".into(), String::new(), None, &session, tracks));
+    let sockets = ["a", "v"].map(|name| {
+        let mut socket = std::net::TcpStream::connect(addr).unwrap();
+        socket
+            .set_read_timeout(Some(Duration::from_secs(4)))
+            .unwrap();
+        write!(socket, "GET /m/{name} HTTP/1.1\r\nRange: bytes=0-2\r\n\r\n").unwrap();
+        socket
+    });
+    for (mut s, kind) in sockets.into_iter().zip(["audio", "video"]) {
+        let mut reply = String::new();
+        s.read_to_string(&mut reply).unwrap();
+        assert!(reply.contains(&format!("Content-Type: {kind}/mp4")));
+        assert!(reply.ends_with("AAA"));
+    }
+    lili_close(addr.port());
+    handle.join().unwrap();
 }

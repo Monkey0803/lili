@@ -1,0 +1,120 @@
+[baseline]
+Lili click prefetched=false
+Lili detailMs=79
+Lili surfaceMs=341
+Lili open cid=44619859535 target=0 resume=0 play=true
+Lili fallback elapsedMs=1271
+Lili open cid=44619859535 target=0 resume=0 play=true
+Lili clickToFrameMs=2434 quality=16
+Lili frame MP4 640x352 firstMs=2094 actualMs=0
+Lili click prefetched=false
+Lili detailMs=64
+Lili surfaceMs=160
+Lili open cid=44619859535 target=0 resume=9000 play=true
+Lili fallback elapsedMs=1071
+Lili open cid=44619859535 target=0 resume=9000 play=true
+Lili clickToFrameMs=2728 quality=16
+Lili frame MP4 640x352 firstMs=2568 actualMs=9000
+[p0-ui]
+Lili click prefetched=false
+Lili detailMs=80 click=1797995039461
+Lili surfaceMs=160 click=1797995039461
+Lili open cid=44619859535 target=0 resume=12000 play=true
+Lili startup sourceWaitMs=84 playerWaitMs=0 dash=true resume=true click=1797995039461 attempt=1
+Lili fallback elapsedMs=1058
+Lili open cid=44619859535 target=0 resume=12000 play=true
+Lili startup sourceWaitMs=0 playerWaitMs=6 dash=false resume=true click=1797995039461 attempt=2
+Lili startup preparedMs=1834 click=1797995039461 attempt=2
+Lili clickToFrameMs=3138 quality=16 format=MP4 cached=false actualMs=12000 click=1797995039461 attempt=2
+Lili frame MP4 640x352 firstMs=2978 actualMs=12000
+[p1-ui]
+Lili click prefetched=false touchLeadMs=0 click=1797995086000
+Lili detailMs=64 click=1797995086000
+Lili surfaceMs=137 click=1797995086000
+Lili open cid=44641881616 target=0 resume=0 play=true
+Lili startup sourceWaitMs=77 playerWaitMs=0 dash=true resume=false click=1797995086000 attempt=1
+Lili startup preparedMs=550 click=1797995086000 attempt=1
+Lili clickToFrameMs=738 quality=32 format=DASH cached=false actualMs=0 click=1797995086000 attempt=1
+Lili frame DASH 479x852 firstMs=601 actualMs=0
+Lili click prefetched=false touchLeadMs=0 click=1797995100599
+Lili detailMs=55 click=1797995100599
+Lili surfaceMs=144 click=1797995100599
+Lili open cid=44641881616 target=0 resume=12000 play=true
+Lili startup sourceWaitMs=60 playerWaitMs=0 dash=true resume=true click=1797995100599 attempt=1
+Lili startup preparedMs=493 click=1797995100599 attempt=1
+Lili clickToFrameMs=1423 quality=32 format=DASH cached=false actualMs=12000 click=1797995100599 attempt=1
+Lili frame DASH 479x852 firstMs=1280 actualMs=12000
+[p2-final]
+Lili touch skipped=unknown
+Lili click prefetched=false touchLeadMs=0 click=1797995183431
+Lili startup earlyCid=true
+Lili startup cache=detail reused=true
+Lili detailMs=70 click=1797995183431
+Lili surfaceMs=145 click=1797995183431
+Lili open cid=44619859535 target=0 resume=21000 play=true
+Lili startup cache=dash reused=true
+Lili startup sourceWaitMs=56 playerWaitMs=0 dash=true resume=true click=1797995183431 attempt=1
+Lili startup backup parallel=false required=0 click=1797995183431 attempt=1
+Lili fallback elapsedMs=1041 click=1797995183431 attempt=1
+Lili open cid=44619859535 target=0 resume=21000 play=true
+Lili startup sourceWaitMs=0 playerWaitMs=9 dash=false resume=true click=1797995183431 attempt=2
+Lili startup preparedMs=911 click=1797995183431 attempt=2
+Lili clickToFrameMs=2110 quality=16 format=MP4 cached=false actualMs=21000 click=1797995183431 attempt=2
+Lili frame MP4 640x352 firstMs=1966 actualMs=21000
+Lili touch skipped=unknown
+Lili click prefetched=false touchLeadMs=0 click=1797995194928
+Lili startup earlyCid=true
+Lili startup cache=detail reused=true
+Lili detailMs=61 click=1797995194928
+Lili surfaceMs=147 click=1797995194928
+Lili open cid=44660755357 target=0 resume=0 play=true
+Lili startup cache=dash reused=true
+Lili startup sourceWaitMs=63 playerWaitMs=0 dash=true resume=false click=1797995194928 attempt=1
+Lili startup backup parallel=false required=0 click=1797995194928 attempt=1
+Lili fallback elapsedMs=1033 click=1797995194928 attempt=1
+Lili open cid=44660755357 target=0 resume=0 play=true
+Lili startup sourceWaitMs=0 playerWaitMs=7 dash=false resume=false click=1797995194928 attempt=2
+Lili startup preparedMs=531 click=1797995194928 attempt=2
+Lili clickToFrameMs=1728 quality=16 format=MP4 cached=false actualMs=0 click=1797995194928 attempt=2
+Lili frame MP4 360x640 firstMs=1580 actualMs=0
+Lili touch skipped=unknown
+Lili click prefetched=false touchLeadMs=0 click=1797995210504
+Lili startup earlyCid=true
+Lili startup cache=detail reused=true
+Lili detailMs=64 click=1797995210504
+Lili surfaceMs=110 click=1797995210504
+Lili open cid=44660755357 target=0 resume=12000 play=true
+Lili startup cache=dash reused=true
+Lili startup sourceWaitMs=43 playerWaitMs=2 dash=true resume=true click=1797995210504 attempt=1
+Lili startup backup parallel=false required=0 click=1797995210504 attempt=1
+Lili fallback elapsedMs=1022 click=1797995210504 attempt=1
+Lili open cid=44660755357 target=0 resume=12000 play=true
+Lili startup sourceWaitMs=0 playerWaitMs=7 dash=false resume=true click=1797995210504 attempt=2
+Lili startup preparedMs=756 click=1797995210504 attempt=2
+Lili clickToFrameMs=1902 quality=16 format=MP4 cached=false actualMs=12000 click=1797995210504 attempt=2
+Lili frame MP4 360x640 firstMs=1792 actualMs=12000
+[final]
+Lili touch skipped=unknown
+Lili click prefetched=false touchLeadMs=0 click=1797995267871
+Lili startup earlyCid=true
+Lili startup cache=detail reused=true
+Lili detailMs=63 click=1797995267871
+Lili surfaceMs=131 click=1797995267871
+Lili open cid=44538725981 target=0 resume=0 play=true
+Lili startup cache=dash reused=true
+Lili startup sourceWaitMs=63 playerWaitMs=0 dash=true resume=false click=1797995267871 attempt=1
+Lili startup preparedMs=557 click=1797995267871 attempt=1
+Lili clickToFrameMs=709 quality=32 format=DASH cached=false actualMs=0 click=1797995267871 attempt=1
+Lili frame DASH 479x852 firstMs=577 actualMs=0
+Lili touch skipped=unknown
+Lili click prefetched=false touchLeadMs=0 click=1797995283481
+Lili startup earlyCid=true
+Lili startup cache=detail reused=true
+Lili detailMs=72 click=1797995283481
+Lili surfaceMs=141 click=1797995283481
+Lili open cid=44538725981 target=0 resume=13000 play=true
+Lili startup cache=dash reused=true
+Lili startup sourceWaitMs=25 playerWaitMs=16 dash=true resume=true click=1797995283481 attempt=1
+Lili startup preparedMs=481 click=1797995283481 attempt=1
+Lili clickToFrameMs=1420 quality=32 format=DASH cached=false actualMs=13000 click=1797995283481 attempt=1
+Lili frame DASH 479x852 firstMs=1279 actualMs=13000

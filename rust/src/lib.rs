@@ -2,6 +2,7 @@ mod clock;
 mod dash;
 mod dm;
 mod prefix;
+mod relay_stats;
 mod rendition;
 use std::{
     cell::RefCell,

@@ -1,0 +1,13 @@
+sample,resume_ms,actual_ms,frame_ms,format,quality,cached,served_prefix_bytes,upgrade_after_frame_ms,deferred,buffer_events,errors,parallel,relay_closes,audio_bytes,video_bytes,requests,range_errors,mirror_index,remaining_workers
+Real-1-first,0,0,1772,DASH,32,false,,3232,0,0,,0,1,1140383,14201141,44,2,a2hd0v0,0
+Real-1-resume,29000,29000,6070,DASH,80,false,,,0,1,,0,1,1481658,15418387,40,0,a2hd1,0
+Real-2-first,0,0,4540,MP4,64,false,,,0,0,5411006,0,0,,,,,,0
+Real-2-resume,26000,26000,10015,MP4,64,false,,,0,0,5411006,0,0,,,,,,0
+Real-3-first,0,0,5816,MP4,64,false,,,0,0,5411004,1,1,14917,0,2,1,a0v0,0
+Real-3-resume,27000,27000,6193,DASH,80,false,,,0,0,,1,1,2132565,26052850,53,2,a0hd2,0
+Real-4-first,0,0,2134,MP4,64,false,,,0,0,5400102,0,1,53915,150643,4,0,a0v0,0
+Real-4-resume,29000,29000,4138,DASH,80,false,,,0,0,,0,1,1271502,15286845,49,0,a0hd0,0
+Real-6-first,0,0,686,DASH,32,false,,,1,0,,0,0,,,,,,0
+Real-6-resume,32000,32000,5967,MP4,64,false,,,0,0,5411006,0,0,,,,,,0
+Real-7-first,0,0,906,DASH,32,false,,3374,0,0,,0,1,916896,9842047,44,0,a0hd0v0,0
+Real-7-resume,32000,32000,3943,DASH,80,false,,,0,0,,0,1,1225600,12528788,42,0,a0hd0,0

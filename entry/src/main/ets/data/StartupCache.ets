@@ -7,13 +7,21 @@ interface Pending<T> {
 export class StartupCache<T> {
   private items: Map<string, Pending<T>> = new Map<string, Pending<T>>();
 
+  private label: string;
+
+  constructor(label: string = '') { this.label = label; }
+
+  remove(key: string): void { this.items.delete(key); }
+
   clear(): void { this.items.clear(); }
 
   request(key: string, warm: boolean, fetch: () => Promise<T>): Promise<T> {
     const now = Date.now();
     const hit = this.items.get(key);
     if (!warm) { this.items.delete(key); }
-    if (hit && now - hit.time < 20000) { return hit.task; }
+    const reusable = hit !== undefined && now - hit.time < 20000;
+    if (!warm && this.label) { console.info('Lili startup cache=' + this.label + ' reused=' + reusable); }
+    if (hit && reusable) { return hit.task; }
     if (!warm) { return fetch(); }
     const task = fetch();
     const entry: Pending<T> = { time: now, task: task };

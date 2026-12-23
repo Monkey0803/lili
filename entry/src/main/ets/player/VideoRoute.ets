@@ -5,6 +5,8 @@ export interface VideoTarget {
   title?: string;
   pic?: string;
   cid?: number;
+  // A feed hint must never override the saved part or a deliberate selection.
+  hintCid?: number;
   progress?: number;
   seasonId?: number;
 }

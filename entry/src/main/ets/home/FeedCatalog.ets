@@ -46,6 +46,10 @@ export struct FeedCatalog {
       }.width('100%')
     }.alignItems(HorizontalAlign.Start)
       .onVisibleAreaChange([0.65], (show: boolean) => startup.show(v.bvid, show, 0, 0, recommend))
+      .onTouch((event: TouchEvent) => {
+        if (event.type === TouchType.Down && event.touches.length === 1) { startup.press(v); }
+        else if (event.type === TouchType.Cancel || event.touches.length > 1) { startup.cancelPress(); }
+      })
       .onClick(() => this.play(v, index))
   }
 
@@ -94,7 +98,10 @@ export struct FeedCatalog {
         .contentEndOffset(this.clearance)
         .onWillScroll((_delta: number, _state: ScrollState, source: ScrollSource) => {
           this.manual = huiIsUserScroll(source);
-          if (this.home && this.manual) { this.cancelRestore(); }
+          if (this.manual) {
+            startup.cancelPress();
+            if (this.home) { this.cancelRestore(); }
+          }
         })
         .onDidScroll((delta: number, state: ScrollState) => {
           if (!this.manual) { return; }

@@ -70,8 +70,16 @@ assert.deepEqual(calls, ['start', 'stop:9']);
 assert.equal(system.canPlay(), false);
 console.log('PASS background gating and disposal during pending task start');
 
-const { selectVideo } = runInNewContext(stripTypeScriptTypes(read('data/Bili'), { mode: 'transform' }) +
-  '\n({selectVideo})');
+const { selectVideo, preferRelay } = runInNewContext(stripTypeScriptTypes(read('data/Bili'), { mode: 'transform' }) +
+  '\n({selectVideo, preferRelay})', { isMediaUrl: url => url.startsWith('https://cdn.bilivideo.com/') });
+const alternateTrack = { baseUrl: 'https://other.invalid/a', backupUrl: [
+  'https://other.invalid/b', 'https://cdn.bilivideo.com/a', 'https://cdn.bilivideo.com/b'
+] };
+assert.equal(preferRelay([alternateTrack]), 1);
+assert.equal(alternateTrack.baseUrl, 'https://cdn.bilivideo.com/a');
+assert.deepEqual([...alternateTrack.backupUrl], ['https://cdn.bilivideo.com/b']);
+assert.equal(preferRelay([alternateTrack]), 0);
+assert.equal(preferRelay([{ baseUrl: 'https://other.invalid/a' }]), 0);
 const track = (id, codecs, width = 1920) => ({ id, codecs, width, height: 1080, baseUrl: 'https://example.org/v' });
 const tracks = [track(120, 'hvc1', 3840), track(80, 'hev1'), track(80, 'av01'), track(80, 'avc1'),
   track(32, 'avc1'), track(80, 'other')];
@@ -171,8 +179,8 @@ let backupUrl;
 let adaptiveSource;
 let canUpgrade = false;
 let now = 10000;
-const { Playback: TestPlayer } = runInNewContext(stripTypeScriptTypes(
-  playbackSource) + '\n({Playback})', {
+const { Playback: TestPlayer, routeTiming } = runInNewContext(stripTypeScriptTypes(
+  playbackSource) + '\n({Playback, routeTiming})', {
   connection, routeId: () => route, setTimeout: schedule, setInterval: schedule,
   clearTimeout: id => timers.delete(id), clearInterval: id => timers.delete(id),
   VideoUnavailable, readableTrack: async () => canUpgrade,
@@ -207,6 +215,7 @@ const { Playback: TestPlayer } = runInNewContext(stripTypeScriptTypes(
     sources.push(dash);
     if (sourceFailure) throw sourceFailure;
     if (!dash) return backupUrl;
+    if (typeof adaptiveSource === 'function') return adaptiveSource(quality);
     if (adaptiveSource) return adaptiveSource;
     return { url: 'dash', quality: 32, codec: 1, codecs: [1], choices: [32] };
   }
@@ -501,6 +510,17 @@ advance(900);
 await flush();
 assert.equal(test.engine.url, 'fallback');
 test.stop();
+adaptiveSource = { url: 'dash', quality: 32, codec: 1, codecs: [1], choices: [32], stats: () => '{}' };
+test.start('BV', 33, 'surface');
+await flush();
+advance(900);
+await flush();
+assert.equal(test.engine.url, 'dash');
+test.engine.handlers.error({code: 5411006});
+await flush();
+assert.equal(test.engine.url, 'fallback');
+adaptiveSource = undefined;
+test.stop();
 console.log('PASS early creation handoff and ordinary SD fallback only when preparation is late');
 test.defaults(32, 1);
 backupUrl = mp4;
@@ -526,11 +546,15 @@ for (const mode of ['unavailable', 'manual', 'upgrade']) {
   await flush();
   const current = test.engine;
   current.handlers.availableBitrates([200, 500]);
-  current.handlers.bitrateDone(200);
+  current.handlers.availableBitrates([200, 500]);
+  assert.deepEqual(current.events, [], 'never request bitrate while preparing');
   current.handlers.stateChange('initialized');
   await flush();
   current.handlers.stateChange('prepared');
   await flush();
+  current.handlers.availableBitrates([200, 500]);
+  assert.deepEqual(current.events.filter(Array.isArray), [['bitrate', 200]]);
+  current.handlers.bitrateDone(200);
   current.handlers.stateChange('playing');
   current.handlers.startRenderFrame();
   if (mode === 'manual') { test.selectQuality(32); }
@@ -553,6 +577,23 @@ for (const mode of ['unavailable', 'manual', 'upgrade']) {
   }
   test.stop();
 }
+for (const mode of ['range', 'unsupported', 'retry', 'preview', 'direct']) {
+  adaptiveSource = { url: 'dash', quality: 80, codec: 1, codecs: [1], choices: [80],
+    preview: mode === 'preview', stats: mode === 'direct' ? undefined : () => '{}' };
+  test.start('BV', 33, 'surface', 135000);
+  if (mode === 'retry') test.recovery.retries = 1;
+  await flush();
+  const current = test.engine;
+  if (mode === 'unsupported') current.setPlaybackRange = async () => { throw Error('unsupported'); };
+  current.handlers.stateChange('initialized');
+  await flush();
+  current.handlers.stateChange('prepared');
+  await flush();
+  assert.deepEqual(current.events, mode === 'range' ? [['range', 135000, -1, 3], 'prepare', 'play'] :
+    ['prepare', ['seek', 135000], 'play'], mode);
+  test.stop();
+}
+console.log('PASS relay mirror preference, prepared-only bitrate and HD resume range fallback');
 console.log('PASS adaptive upgrade uses one player and retains the low track on verification failure');
 
 const Timing = runInNewContext(stripTypeScriptTypes(read('player/PlaybackRecovery').split('const routeTiming:')[0]) +
@@ -574,6 +615,123 @@ timing.observe(22, 64, true);
 timing.observe(22, 64, false);
 assert.equal(timing.delay(22, 64), 900);
 console.log('PASS route-specific HD fallback expires and resets after DASH succeeds');
+
+// A repeated HD fallback may warm one URL, but never bypass the original switch gate.
+{
+  const hd = { ...mp4, quality: 64, choices: [64] };
+  adaptiveSource = { ...hd, url: 'dash' };
+  test.defaults(0, 1);
+  routeTiming.observe(route, 64, true);
+  routeTiming.observe(route, 64, true);
+  for (const mode of ['prepared', 'paused', 'route', 'exit', 'preview', 'low', 'error', 'resume']) {
+    const from = sources.length;
+    let resolve;
+    backupUrl = new Promise(done => { resolve = done; });
+    test.start('BV', 42, 'surface', 12000);
+    await flush();
+    const original = test.engine;
+    assert.deepEqual(sources.slice(from), [true, false]);
+    assert.equal(original.url, 'dash');
+    if (mode === 'prepared') original.handlers.stateChange('prepared');
+    if (mode === 'paused') await test.setPlaying(false);
+    if (mode === 'route') route++;
+    if (mode === 'exit') test.stop();
+    if (mode === 'error') original.handlers.error({code: 5411006});
+    if (!['prepared', 'exit', 'error'].includes(mode)) advance(200);
+    await flush();
+    resolve(mode === 'low' ? mp4 : { ...hd, preview: mode === 'preview' });
+    await flush();
+    assert.deepEqual(sources.slice(from), [true, false]);
+    if (mode === 'error' || mode === 'resume') {
+      assert.equal(test.engine.url, 'fallback');
+      assert.equal(test.position, 12000);
+    } else if (mode !== 'exit') assert.equal(test.engine, original);
+    else assert.equal(test.engine, undefined);
+    if (mode === 'route') route--;
+    test.stop();
+  }
+  const from = sources.length;
+  backupUrl = hd;
+  test.start('BV', 42, 'surface');
+  await flush();
+  assert.equal(test.engine.url, 'dash');
+  advance(100);
+  await flush();
+  assert.equal(test.engine.url, 'fallback');
+  assert.deepEqual(sources.slice(from), [true, false]);
+  test.stop();
+  routeTiming.observe(route, 64, false);
+  for (const mode of ['normal', 'preview', 'manualCodec', 'pausedStart', 'episode']) {
+    const before = sources.length;
+    if (mode !== 'normal') {
+      routeTiming.observe(route, 64, true);
+      routeTiming.observe(route, 64, true);
+    }
+    adaptiveSource.preview = mode === 'preview';
+    test.preferred = mode === 'manualCodec' ? 1 : 0;
+    test.start('BV', 42, 'surface', 0, mode === 'episode' ? 5 : 0, mode !== 'pausedStart');
+    await flush();
+    assert.deepEqual(sources.slice(before), [true], mode);
+    test.stop();
+    routeTiming.observe(route, 64, false);
+  }
+  adaptiveSource = undefined;
+  backupUrl = mp4;
+  console.log('PASS parallel HD lookup shares one request, honors timing, readiness, resume, route and quality');
+
+  for (const mode of ['expired', 'same', 'lower', 'stall', 'progress', 'paused', 'reuse']) {
+    const before = sources.length;
+    test.defaults(80, 1);
+    let n = 0;
+    adaptiveSource = q => {
+      const key = mode === 'expired' ? String(++n) : 'same';
+      return { ...hd, quality: q, url: 'dash' + key, choices: [80, 64, 32],
+        identity: () => key, stats: () => ['expired','same'].includes(mode) ?
+          '{"a":{"exhausted":true,"refresh":true},"hd":{"exhausted":true,"refresh":true}}' : '{}' };
+    };
+    test.start('BV', 42, 'surface', 42000);
+    await flush();
+    const original = test.engine;
+    if (mode === 'reuse') {
+      advance(900);
+      await flush();
+      assert.equal(test.engine, original);
+      original.handlers.error({code: 5411006});
+      await flush();
+      assert.deepEqual(sources.slice(before), [true, false]);
+      assert.equal(test.engine.url, 'fallback');
+    } else if (['stall','progress','paused'].includes(mode)) {
+      original.handlers.stateChange('initialized');
+      await flush();
+      original.handlers.stateChange('prepared');
+      await flush();
+      original.handlers.seekDone(42001);
+      if (mode === 'progress') original.handlers.timeUpdate(42400);
+      if (mode === 'paused') await test.setPlaying(false);
+      if (mode !== 'paused') advance(7000);
+      await flush();
+      assert.equal(test.engine === original, mode !== 'stall');
+      if (mode === 'stall') assert.equal(test.position, 42001);
+    } else {
+      original.handlers.error({code: 5411006});
+      original.handlers.error({code: 5400102});
+      await flush();
+      if (mode === 'lower') assert.equal(test.quality, 64);
+      if (mode === 'expired') assert.equal(test.engine.url, 'dash2');
+      if (mode !== 'same') test.engine.handlers.error({code: 5400102});
+      await flush();
+      assert.deepEqual(sources.slice(before), [true, true, false]);
+      assert.equal(test.engine.url, 'fallback');
+      assert.equal(test.position, 42000);
+    }
+    assert.equal(test.target, 80);
+    test.stop();
+    assert.equal(timers.size, 0);
+  }
+  test.defaults(0, 1);
+  adaptiveSource = undefined;
+  console.log('PASS DASH refresh once, unchanged addresses, downgrade, seek stall, progress, pause and backup reuse');
+}
 
 let unavailableCount = 0;
 test.unavailable = () => unavailableCount++;
@@ -720,14 +878,22 @@ sourceFailure = undefined;
     getNetCapabilitiesSync: () => ({ bearerTypes: bearers }),
     isDefaultNetMeteredSync: () => metered
   };
+  const details = [];
+  const streams = [];
   const mobile = runInNewContext(stripTypeScriptTypes([
     read('data/StartupCache'), read('data/MediaPrefix'), read('data/PreferenceStore'), read('data/WatchHistory'), read('data/UserPreferences'), read('data/Recent'), read('player/Startup')
   ].join('\n')) + '\n({Recent, StartupBudget, startup, mediaPrefix, prefixRoute})', {
     connection: net, Date: Clock, preferences: { getPreferencesSync: () => prefs },
     setTimeout: schedule, clearTimeout: id => timers.delete(id), AGENT: '', REFERER: '', QUALITIES: [],
     clearStartup() { mobile.mediaPrefix.clear(); },
-    detail: async id => ({ bvid: id, cid: 12, parts: [] }),
-    warmStream: async id => 'https://test.bilivideo.com/' + id,
+    detail: async id => {
+      details.push(id);
+      return { bvid: id, cid: 12, parts: [{ cid: 12 }, { cid: 19 }] };
+    },
+    warmStream: async (id, cid) => {
+      streams.push([id, cid]);
+      return 'https://test.bilivideo.com/' + id;
+    },
     http: { HttpDataType: {}, createHttp: () => ({
       destroy() {}, async request(url, options) {
         requests.push([url, options.maxLimit]);
@@ -741,6 +907,42 @@ sourceFailure = undefined;
   db.init({});
   route = 105;
   startup.bind(db, 'a');
+  const card = { bvid: 'BV8', cid: 12 };
+  for (const net of [[1], [1, 2], [], [2]]) {
+    bearers = net;
+    metered = net[0] === 2;
+    startup.press(card);
+  }
+  assert.deepEqual(details, []);
+  metered = false;
+  values.set('a', '[{"id":"BV8","cid":19,"progress":7}]');
+  startup.press(card);
+  assert.deepEqual(streams, [['BV8', 19]]);
+  startup.open({ bvid: 'BV8', hintCid: 12 });
+  startup.open({ bvid: 'BV8', cid: 12 });
+  await flush();
+  assert.deepEqual(streams.slice(1), [['BV8', 19], ['BV8', 12]]);
+  startup.press({ bvid: 'BV9', cid: 0 });
+  startup.cancelPress();
+  await flush();
+  assert.equal(streams.length, 3);
+  startup.open({ bvid: 'BV9', hintCid: 77 });
+  await flush();
+  assert.deepEqual(streams.slice(-2), [['BV9', 77], ['BV9', 12]]);
+  const beforeSwitch = streams.length;
+  startup.press({ bvid: 'BV10', cid: 0 });
+  metered = true;
+  await flush();
+  assert.equal(streams.length, beforeSwitch);
+  metered = false;
+  startup.press({ bvid: 'BV11', cid: 0 });
+  startup.bind(db, 'b');
+  await flush();
+  assert.equal(streams.length, beforeSwitch);
+  startup.bind(db, 'a');
+  assert.equal(requests.length, 0);
+  bearers = [1];
+  console.log('PASS touch network policy, cancellation, saved part priority and stale hint correction');
   const show = async (id, home) => {
     startup.show(id, true, 0, 0, home);
     advance(380);
