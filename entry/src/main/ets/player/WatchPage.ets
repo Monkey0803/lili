@@ -217,7 +217,8 @@ export struct WatchPage {
     }, (text: string) => { if (this.active && !this.mini) { this.feedback(text); } });
     this.shot.saved = () => { this.thumbnail = true; };
     this.shot.notify = (message: string) => this.feedback(message);
-    this.player.animeMode = this.recent.option(this.uid, 'anime4k', [0, 1, 2], 0);
+    if (this.recent.option(this.uid, 'playerBackend', [0, 1], 0) === 1) { this.surface = this.player.useMpv(); }
+    this.player.animeMode = this.player.usingMpv ? 0 : this.recent.option(this.uid, 'anime4k', [0, 1, 2], 0);
     this.player.preferred = this.recent.option(this.uid, 'codec', [0, 1, 2, 3], 0);
     this.player.defaults(this.recent.option(this.uid, 'quality', QUALITIES, 0), this.recent.option(this.uid, 'rate', RATES, 1));
     this.showDanmaku = this.recent.setting(this.uid, 'showDm', true);
@@ -1005,6 +1006,7 @@ export struct WatchPage {
               canChange: this.player.ready && !this.player.switchingAnime && !this.changing,
               selectAnime: (mode: number) => {
                 if (!this.player.ready || this.player.switchingAnime || this.changing) { return; }
+                if (this.player.usingMpv) { this.feedback('Anime4K 仅支持 AVPlayer'); return; }
                 this.recent.saveOption(this.uid, 'anime4k', mode);
                 this.player.selectAnime(mode);
               },

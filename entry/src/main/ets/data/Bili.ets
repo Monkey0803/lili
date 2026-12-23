@@ -297,10 +297,10 @@ export function selectVideo(tracks: Representation[], target: number, preferred:
   const track = tier.find((v: Representation) => codecId(v.codecs) === codec) ?? tier[0];
   return { choices: choices, quality: quality, codecs: codecs, codec: codec, track: track };
 }
-interface Dash { video: Representation[] }
+interface Dash { audio?: Representation[]; video: Representation[] }
 interface DashData { dash: Dash; is_preview?: number }
 interface DashReply { agent?: string; referer?: string; code?: number; message?: string; data: DashData; prefixSize?: number }
-export interface Source { cached?: boolean; close?: () => void; verifyUrl?: string; upgrade?: number; initial?: number; low?: number; codec: number; codecs: number[]; preview: boolean; url: string; quality: number; choices: number[] }
+export interface Source { audioUrl?: string; cached?: boolean; close?: () => void; verifyUrl?: string; upgrade?: number; initial?: number; low?: number; codec: number; codecs: number[]; preview: boolean; url: string; quality: number; choices: number[] }
 
 export const QUALITIES: number[] = [0, 16, 32, 64, 74, 80, 112, 116, 120];
 
@@ -350,16 +350,24 @@ export async function warmStream(bvid: string, cid: number, epId: number, target
 }
 
 export async function stream(bvid: string, cid: number, dash: boolean, target: number, epId: number = 0,
-  preferred: number = 0, excluded: number = 0, accelerate: boolean = false): Promise<Source> {
+  preferred: number = 0, excluded: number = 0, accelerate: boolean = false,
+  mpv: boolean = false): Promise<Source> {
   const path = 'player/playurl?bvid=' + encodeURIComponent(bvid) + '&cid=' + cid;
   const episode = 'player/web/playurl?ep_id=' + epId + '&cid=' + cid;
   if (dash) {
     const response = await dashInfo(bvid, cid, epId, target, false);
     const tracks = response.data.dash.video;
     const selected = selectVideo(tracks, target, preferred, core.supportsVideo, excluded);
-    const fast = accelerate && !excluded && !response.data.is_preview;
+    const fast = !mpv && accelerate && !excluded && !response.data.is_preview;
     const first = fast ? startTrack(tracks, selected) : selected.track;
     const pair = first !== selected.track;
+    const audio = response.data.dash.audio?.filter((v: Representation) => v.codecs.startsWith('mp4a'))
+      .sort((a: Representation, b: Representation) => b.bandwidth - a.bandwidth)[0];
+    if (mpv) {
+      if (!audio?.baseUrl.startsWith('https://')) { throw new Error('没有可用的音轨'); }
+      return { preview: !!response.data.is_preview, url: selected.track.baseUrl, audioUrl: audio.baseUrl,
+        quality: selected.quality, choices: selected.choices, codec: selected.codec, codecs: selected.codecs };
+    }
     response.data.dash.video = pair ? [first, selected.track] : [first];
     // AVPlayer does not reliably propagate the MPD headers to HD segments.
     const relay = selected.quality >= 64 && !response.data.is_preview &&

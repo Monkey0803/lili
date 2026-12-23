@@ -21,6 +21,7 @@ import { CaptionSheet } from '../player/CaptionSheet';
 
 const IMMERSIVE: string = '沉浸光感';
 const MATERIAL: string = '材质等级';
+const PLAYER: string = '播放器';
 const QUALITY: string = '默认画质';
 const CODEC: string = '优先编码';
 const RATE: string = '默认倍速';
@@ -81,6 +82,7 @@ export struct SettingsPage {
   }
   clearSearch: () => void = () => {};
   @State flags: Record<string, boolean> = {};
+  @State backend: number = 0;
   @State codec: number = 0;
   @State quality: number = 0;
   @State rate: number = 1;
@@ -119,6 +121,7 @@ export struct SettingsPage {
   aboutToAppear(): void {
     const host = this.getUIContext().getHostContext();
     if (host) { this.colorMode = HuiAppearance.read(appearanceStore(host)); }
+    this.backend = this.recent.option(this.uid, 'playerBackend', [0, 1], 0);
     this.codec = this.recent.option(this.uid, 'codec', [0, 1, 2, 3], 0);
     this.quality = this.recent.option(this.uid, 'quality', QUALITIES, 0);
     this.rate = this.recent.option(this.uid, 'rate', RATES, 1);
@@ -167,6 +170,7 @@ export struct SettingsPage {
     if (kind === MATERIAL) { return ['自适应', '精致', '柔和', '流畅']; }
     if (kind === '外观模式') { return HuiAppearance.labels; }
     if (kind === '主题色') { return ['品牌粉', '鸿蒙蓝']; }
+    if (kind === PLAYER) { return ['AVPlayer', 'libmpv']; }
     if (kind === QUALITY) { return QUALITIES.map((q: number) => qualityLabel(q)); }
     if (kind === CODEC) { return CODECS; }
     if (kind === RATE) { return RATES.map((r: number) => r + '×'); }
@@ -177,6 +181,7 @@ export struct SettingsPage {
     if (kind === MATERIAL) { return HuiMaterialCapability.levels.indexOf(this.ui.materialLevel ?? 'adaptive'); }
     if (kind === '外观模式') { return HuiAppearance.modes.indexOf(this.colorMode); }
     if (kind === '主题色') { return this.blue ? 1 : 0; }
+    if (kind === PLAYER) { return this.backend; }
     if (kind === QUALITY) { return QUALITIES.indexOf(this.quality); }
     if (kind === CODEC) { return this.codec; }
     if (kind === RATE) { return RATES.indexOf(this.rate); }
@@ -187,7 +192,10 @@ export struct SettingsPage {
     if (kind === MATERIAL) { this.changeMaterial(this.ui.materialEnabled, HuiMaterialCapability.levels[index]); return; }
     if (kind === '外观模式') { this.changeMode(HuiAppearance.modes[index]); return; }
     if (kind === '主题色') { this.chooseTheme(index === 1); return; }
-    if (kind === QUALITY) {
+    if (kind === PLAYER) {
+      this.backend = index;
+      this.recent.saveOption(this.uid, 'playerBackend', index);
+    } else if (kind === QUALITY) {
       this.quality = QUALITIES[index];
       this.recent.saveOption(this.uid, 'quality', this.quality);
     } else if (kind === CODEC) {
@@ -291,6 +299,7 @@ export struct SettingsPage {
             }
             HuiSection({ title: this.uid ? '播放偏好 · UID ' + this.uid : '播放偏好 · 游客', compact: true })
             HuiCard({ theme: this.ui, surface: $r('app.color.surface') }) {
+              this.preference(PLAYER)
               this.preference(QUALITY)
               this.preference(CODEC)
               this.note('所选画质不可用或编码不受支持时自动切换。')

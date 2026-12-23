@@ -4,6 +4,7 @@
   "dependencies": {
     "harmony_ui": "file:../../HAR/harmony-ui",
     "toast_kit": "file:../../HAR/toast-kit",
-    "liblili.so": "file:./src/main/cpp/types/liblili"
+    "liblili.so": "file:./src/main/cpp/types/liblili",
+    "@mpv-ohos/mpv-arkts": "1.0.0"
   }
 }

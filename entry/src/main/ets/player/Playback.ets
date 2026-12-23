@@ -3,7 +3,8 @@ import { PlaybackOutput } from './PlaybackOutput';
 import { readableTrack, routeId } from '../data/MediaPrefix';
 import { audio } from '@kit.AudioKit';
 import { media } from '@kit.MediaKit';
-import { HuiVideoSession, HUI_VIDEO_RATES } from 'harmony_ui';
+import { MpvSession } from './MpvSession';
+import { HuiVideoSource, HuiVideoSession, HUI_VIDEO_RATES } from 'harmony_ui';
 import { AGENT, REFERER } from '../data/Transport';
 import { LinkMonitor } from './LinkMonitor';
 import { VideoUnavailable, Source, stream, qualityLabel, CODECS } from '../data/Bili';
@@ -118,6 +119,7 @@ export class Playback {
   setRatio(mode: number): void {
     if (canIUse('SystemCapability.Multimedia.Media.Core')) {
       this.ratio = mode;
+      if (this.mpv) { this.mpv.setRatio(mode); return; }
       if (this.output.attached) {
         this.output.update(this.width, this.height, this.animeMode, mode);
         return;
@@ -152,7 +154,15 @@ export class Playback {
   private manualChoice: number = 0;
   private accelerated: boolean = false;
 
+  private mpv?: MpvSession;
+  get usingMpv(): boolean { return !!this.mpv; }
+  useMpv(): XComponentController {
+    this.mpv = new MpvSession();
+    return this.mpv;
+  }
+
   prime(): void {
+    if (this.mpv) { return; }
     if (!this.engine && !this.primed) {
       this.primed = this.session.create().catch(() => undefined);
     }
@@ -191,7 +201,7 @@ export class Playback {
     this.closeSource = undefined;
     if (!keepPrime) {
       this.primed = undefined;
-      this.session.close();
+      if (this.mpv) { this.mpv.close(); } else { this.session.close(); }
     }
     this.buffering = false;
     this.loading(false);
@@ -312,7 +322,7 @@ export class Playback {
 
   private requestRate(rate: number): boolean {
     try {
-      if (!this.session.setRate(rate)) { return false; }
+      if (!(this.mpv ?? this.session).setRate(rate)) { return false; }
       this.rate = rate;
       return true;
     } catch (_) {
@@ -322,6 +332,7 @@ export class Playback {
   }
 
   private applySegmentMute(): void {
+    if (this.mpv) { this.mpv.mute(this.segmentMuted); return; }
     if (!this.engine || !this.ready) { return; }
     try {
       this.engine.setVolume(this.segmentMuted ? 0 : 1);
@@ -380,11 +391,11 @@ export class Playback {
       } else { this.recover(); }
     };
     try {
-      const pending = this.primed ?? this.session.create().catch(() => undefined);
+      const pending = this.mpv ? Promise.resolve(undefined) : this.primed ?? this.session.create().catch(() => undefined);
       this.primed = undefined;
       let denied = false;
       const source = await (fallback ?? stream(this.bvid, this.cid, dash, recoveryQuality || this.target, this.epId,
-        excluded ? 1 : this.preferred, excluded, this.accelerated && !this.recovery.retries).catch((err: Error) => {
+        excluded ? 1 : this.preferred, excluded, this.accelerated && !this.recovery.retries, !!this.mpv).catch((err: Error) => {
           denied = err instanceof VideoUnavailable;
           return undefined;
         }));
@@ -395,7 +406,7 @@ export class Playback {
         this.unavailable();
         return;
       }
-      if (!player || !source || this.version !== token) {
+      if ((!player && !this.mpv) || !source || this.version !== token) {
         source?.close?.();
         fail('source');
         return;
@@ -411,7 +422,7 @@ export class Playback {
       if (this.preferred && selected !== this.preferred) { this.notify('当前使用 ' + CODECS[selected] + ' 编码'); }
       this.preview = source.preview;
       this.quality = source.quality;
-      if (source.upgrade && source.initial && canIUse('SystemCapability.Multimedia.Media.Core')) {
+      if (player && source.upgrade && source.initial && canIUse('SystemCapability.Multimedia.Media.Core')) {
         const choice = this.manualChoice;
         const high = source.upgrade;
         const low = source.initial;
@@ -451,7 +462,7 @@ export class Playback {
         input = await this.inputSurface(token);
         if (!input || token !== this.version) { return; }
       }
-      player.on('videoSizeChange', (width: number, height: number) => {
+      player?.on('videoSizeChange', (width: number, height: number) => {
         if (token !== this.version || width <= 0 || height <= 0) { return; }
         this.width = width;
         this.height = height;
@@ -459,7 +470,7 @@ export class Playback {
       });
       // DASH failures may take several seconds to surface on either entry path.
       // Keep the requested quality on manual/HD paths. A late response must never replace a prepared session.
-      if (dash && !early && autoplay && this.canSwitchEarly()) {
+      if (player && dash && !early && autoplay && this.canSwitchEarly()) {
         this.backupTimer = setTimeout(() => {
           if (this.version !== token || this.ready || !this.wanted) { return; }
           const required = this.target || source.quality > 32 ? source.quality : 0;
@@ -472,7 +483,7 @@ export class Playback {
         }, this.epId ? 650 : routeTiming.delay(route, source.quality, !source.cached && !resume));
       }
       this.timeout = setTimeout(() => fail('timeout'), 12000);
-      await this.session.load(player, {
+      const config: HuiVideoSource = {
         url: source.url, headers: { 'Referer': REFERER, 'User-Agent': AGENT }, surface: input,
         resume: resume, useRange: () => !dash && !this.recovery.retries, showFirstFrame: !autoplay,
         shouldPlay: () => this.foreground && this.wanted && !this.sleeping,
@@ -503,7 +514,7 @@ export class Playback {
         onFrame: () => {
           if (rendered) { return; }
           rendered = true;
-          if (!this.epId && !source.preview && !this.preferred && !this.recovery.retries && (dash || (early && fallback))) {
+          if (player && !this.epId && !source.preview && !this.preferred && !this.recovery.retries && (dash || (early && fallback))) {
             routeTiming.observe(route, source.quality, !dash);
           }
           if (!this.firstFrame && autoplay) {
@@ -512,7 +523,7 @@ export class Playback {
           }
           clearTimeout(this.timeout);
           const timing = autoplay ? ' firstMs=' + (Date.now() - this.started) : ' manual';
-          console.info('Lili frame ' + this.format + ' ' + player.width + 'x' + player.height + timing + ' actualMs=' + player.currentTime);
+          console.info('Lili frame ' + this.format + ' ' + this.width + 'x' + this.height + timing + ' actualMs=' + (player?.currentTime ?? this.mpv?.currentTime));
         },
         onState: (state: string) => {
           if (state === 'prepared') {
@@ -523,7 +534,9 @@ export class Playback {
           console.info('Lili ' + this.format + ' state=' + state + ' ms=' + this.position);
           this.transition(player, state, resume);
         }
-      });
+      };
+      if (player) { await this.session.load(player, config); }
+      else { this.mpv?.load(config, source.audioUrl); }
     } catch (err) { fail((err as Error).message); }
   }
 
@@ -534,17 +547,17 @@ export class Playback {
       }, () => this.recover());
   }
 
-  private transition(player: media.AVPlayer, state: string, resume: number): void {
+  private transition(player: media.AVPlayer | undefined, state: string, resume: number): void {
     if (state === 'prepared') {
-      this.width = player.width;
-      this.height = player.height;
-      this.duration = player.duration;
+      this.width = player?.width ?? this.mpv?.width ?? 0;
+      this.height = player?.height ?? this.mpv?.height ?? 0;
+      this.duration = player?.duration ?? this.mpv?.duration ?? 0;
       this.durationChanged();
       this.ready = true;
       this.lastWasMp4 = this.format === 'MP4' && !this.preview;
-      if (resume >= player.duration) { this.position = 0; }
+      if (resume >= this.duration) { this.position = 0; }
       this.setRatio(this.ratio);
-      player.getTrackDescription().then((tracks: media.MediaDescription[]) => {
+      player?.getTrackDescription().then((tracks: media.MediaDescription[]) => {
         if (canIUse('SystemCapability.Multimedia.Media.Core')) {
           // @SuppressWarnings syscap
           console.info('Lili tracks ' + tracks.map((t: media.MediaDescription) => String(t[media.MediaDescriptionKey.MD_KEY_CODEC_MIME])).join(','));
@@ -584,7 +597,7 @@ export class Playback {
       if (this.ready) { clearTimeout(this.timeout); }
       // @SuppressWarnings syscap
       if (event.forceType === audio.InterruptForceType.INTERRUPT_SHARE) {
-        this.session.setPlaying(false).catch(() => console.warn('Lili focus pause failed'));
+        (this.mpv ?? this.session).setPlaying(false).catch(() => console.warn('Lili focus pause failed'));
       }
     }
   }
@@ -605,14 +618,14 @@ export class Playback {
     if (this.wanted) { this.sleeping = false; this.recovery.moved = Date.now(); }
     else if (this.ready) { clearTimeout(this.timeout); }
     try {
-      await this.session.setPlaying(this.wanted);
+      await (this.mpv ?? this.session).setPlaying(this.wanted);
     } catch (_) { console.warn('Lili playback state changed'); }
   }
   seek(ms: number, result?: (success: boolean) => void): void {
-    if (!this.engine || !this.ready) { result?.(false); return; }
+    if ((!this.engine && !this.mpv) || !this.ready) { result?.(false); return; }
     this.finishSeek(false);
     try {
-      const next = this.session.seek(ms);
+      const next = (this.mpv ?? this.session).seek(ms);
       if (next >= 0) {
         this.seeking = true;
         this.seekResult = result;
