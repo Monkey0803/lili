@@ -25,6 +25,7 @@
     ]
   },
   "modules": [
+    { "name": "harmony_motion", "srcPath": "../HAR/harmony-motion" },
     { "name": "harmony_ui", "srcPath": "../HAR/harmony-ui" },
     { "name": "toast_kit", "srcPath": "../HAR/toast-kit" },
     {

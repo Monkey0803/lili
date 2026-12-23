@@ -1,4 +1,6 @@
+import { reloadMotion } from '../motion/Presets';
 import { ChannelPicker } from '../home/ChannelPicker';
+import { HomeTransition, FlyingCover, screenId } from '../motion/HomeTransition';
 import { FeedCatalog } from '../home/FeedCatalog';
 import { NavigationHeader, RefreshHeader } from './NavigationHeader';
 import { startup } from '../player/Startup';
@@ -106,6 +108,7 @@ struct Index {
   private restoring: boolean = false;
   private authTimer: number = -1;
   private restoreTimer: number = -1;
+  @State private coverMotion: HomeTransition = new HomeTransition();
   @State playerId: number = -1;
   @State fullscreen: boolean = false;
   @State panel: string = '';
@@ -165,7 +168,12 @@ struct Index {
   private push(name: string, param: NavigationPage): void {
     this.getUIContext().getFocusController().clearFocus();
     this.chrome(false);
-    this.paths.pushPath({ name: name, param: param });
+    if (this.coverMotion.image) { this.coverMotion.reveal(this.playerId); }
+    const target = param.target;
+    const shared = name === 'player' && param.homeCover && target && target.pic &&
+      this.coverMotion.begin(this.getUIContext(), param.id, this.feed.source.version, target.bvid,
+        target.pic, huiExtent(this.getUIContext(), $r('app.float.hui_radius_media')));
+    this.paths.pushPath({ name: name, param: param }, !shared);
   }
 
   aboutToAppear(): void {
@@ -207,6 +215,7 @@ struct Index {
     this.accounts.restore();
   }
   aboutToDisappear(): void {
+    this.coverMotion.reset();
     startup.dispose();
     this.clearResults();
     this.restoreKeyboardMode(this.keyboardOwner);
@@ -218,6 +227,8 @@ struct Index {
   }
   onPageShow(): void {
     startup.foreground(true);
+    const dir = this.getUIContext().getHostContext()?.filesDir;
+    if (dir) { reloadMotion(dir); }
     this.safeArea.refresh();
     HuiMaterialCapability.refreshMaterialState();
     const next = appearance(this.blue, this.ui.materialLevel ?? 'adaptive', this.ui.materialEnabled);
@@ -229,6 +240,7 @@ struct Index {
     if (this.initialized) { this.accounts.resume(); }
   }
   onPageHide(): void {
+    this.coverMotion.reveal(this.playerId);
     startup.foreground(false);
     this.active = false;
     if (this.accounts.scanning && !this.accounts.busy) { this.accounts.cancel(); }
@@ -265,7 +277,10 @@ struct Index {
   }
 
   private popPage(): void {
-    this.paths.pop();
+    const leaving = this.route() === 'player' ? this.currentPage() : undefined;
+    const shared = leaving?.homeCover && this.coverMotion.back(this.getUIContext(), leaving.id,
+      this.feed.source.version, leaving.target?.bvid ?? '', leaving.target?.pic ?? '');
+    this.paths.pop(!shared);
     const player = this.route() === 'player' ? this.currentPage() : undefined;
     this.playerId = player?.id ?? -1;
     this.pendingPlayerId = player?.target && !player.video ? player.id : -1;
@@ -420,6 +435,7 @@ struct Index {
           (this.feed.section === FeedTab.Ranking || this.feed.section === FeedTab.Channel || this.feed.fallback ? 1 : 0) } : undefined;
     }
     const page = new NavigationPage();
+    page.homeCover = sourceIndex >= 0 && this.tab === 0 && !this.paths.size() && !!target.pic;
     page.clicked = Date.now();
     startup.open(target, info);
     page.video = info;
@@ -795,9 +811,11 @@ struct Index {
           this.inboxPage(page.inbox!, page)
         } else if (name === 'player') {
           if (this.playerId === page.id && this.pendingPlayerId === page.id && page.target) {
-            PlayerLoading({ target: page.target, clicked: page.clicked, ready: (video: VideoInfo) => this.videoReady(page, video) })
+            PlayerLoading({ screenId: screenId(page.id), flying: this.coverMotion.image.length > 0,
+              measured: (width: number) => this.coverMotion.layout(this.getUIContext(), page.id, width), target: page.target, clicked: page.clicked, ready: (video: VideoInfo) => this.videoReady(page, video) })
           } else if (this.playerId === page.id && page.video) {
-            WatchPage({ backFromCaptions: () => this.backFromCaptions(),
+            WatchPage({ screenId: screenId(page.id), measured: (width: number) => this.coverMotion.layout(this.getUIContext(), page.id, width),
+              revealFrame: () => this.coverMotion.reveal(page.id), backFromCaptions: () => this.backFromCaptions(),
               clearance: this.pageClearance(), updates: this.updates, invalidate: () => { this.revision++; },
               page: page, insets: this.edges, fullscreen: $fullscreen, panel: this.$panel, video: page.video, active: this.active,
               navigate: (target: VideoTarget, fromCid: number, ms: number) => {
@@ -848,6 +866,7 @@ struct Index {
       if (this.topHidden) {
         this.statusBarCover()
       }
+      if (!this.fullscreen) { FlyingCover({ flightState: this.coverMotion }) }
       if (!this.fullscreen && this.accounts.expired && this.route() !== 'accounts') {
         Row({ space: $r('app.float.hui_space_s') }) {
           Text('登录已失效').fontColor(Color.White).fontSize($r('app.float.hui_font_size_compact')).layoutWeight(1)
@@ -858,7 +877,7 @@ struct Index {
           .attributeModifier(new HuiSurface(HuiMaterial.overlay(this.ui.immersive, this.ui)))
           .position({ x: '3%', y: this.edges.top + 12 })
       }
-    }.width('100%').height('100%').padding(this.fullscreen ? 0 : { left: this.edges.left, right: this.edges.right }).backgroundColor($r('app.color.start'))
+    }.id('lili-motion-root').width('100%').height('100%').padding(this.fullscreen ? 0 : { left: this.edges.left, right: this.edges.right }).backgroundColor($r('app.color.start'))
       .expandSafeArea([SafeAreaType.SYSTEM], this.extended ? [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM] : [])
   }
 }

@@ -2,6 +2,7 @@ import { HuiMediaBadge } from 'harmony_ui';
 
 @Component
 export struct VideoTile {
+  @Prop anchorId: string = '';
   @Prop cover: string;
   @Prop duration: string;
   @Prop title: string;
@@ -24,7 +25,7 @@ export struct VideoTile {
               top: $r('app.float.hui_space_xs'), bottom: $r('app.float.hui_space_xs') })
             .position({ x: $r('app.float.hui_space_compact'), y: $r('app.float.hui_space_compact') })
         }
-      }.width('100%').borderRadius($r('app.float.hui_radius_media')).clip(true)
+      }.id(this.anchorId).width('100%').borderRadius($r('app.float.hui_radius_media')).clip(true)
       Text(this.title).fontColor($r('app.color.ink')).fontWeight(FontWeight.Medium)
         .fontSize($r('app.float.hui_font_size_section')).lineHeight($r('app.float.hui_line_height_dense'))
         .maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis }).width('100%')

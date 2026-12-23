@@ -20,6 +20,25 @@ function layoutFrom(directory, page) {
   return nodes;
 }
 
+if (process.argv[3] === '--motion') {
+  const tiles = page => layout(page).filter(n => n.key?.startsWith('lili-tile-') && n.type === 'Stack');
+  const first = tiles('before')[0];
+  assert.ok(first);
+  const restored = tiles('after').find(n => n.key === first.key);
+  assert.ok(restored && restored.bounds === first.bounds, 'home anchor must return to its original bounds');
+  const player = page => {
+    const nodes = layout(page).filter(n => n.type === 'XComponent');
+    assert.equal(nodes.length, 1, page);
+    return nodes[0];
+  };
+  const regular = player('regular');
+  const full = player('full');
+  assert.ok(full.width > regular.width && full.height > regular.height);
+  assert.equal(player('restored').bounds, regular.bounds);
+  console.log('PASS motion, same card bounds and one surface in each captured layout');
+  process.exit(0);
+}
+
 // Capture the same player before and after folding, plus the tablet split-window sweep.
 if (process.argv[3] === '--responsive') {
   function player(page, wide) {

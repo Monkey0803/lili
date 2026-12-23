@@ -1,3 +1,4 @@
+import { detailWidth, PANE_GAP, PLAYER_FOOTER } from '../ui/Responsive';
 import { detail, Part, VideoInfo } from '../data/Bili';
 import { pgc } from '../data/Transport';
 import { Season, toVideo } from '../series/Series';
@@ -15,6 +16,12 @@ async function resolveVideo(target: VideoTarget): Promise<VideoInfo> {
 
 @Component
 export struct PlayerLoading {
+  @State pane: number = 0;
+  @State pageHeight: number = 0;
+  @Prop flying: boolean = false;
+  screenId: string = '';
+  private viewport: number = 0;
+  measured: (width: number) => void = () => {};
   target: VideoTarget = { bvid: '' };
   ready: (video: VideoInfo) => void = () => {};
   clicked: number = 0;
@@ -42,17 +49,22 @@ export struct PlayerLoading {
   }
 
   build() {
-    Column() {
+    Flex({ direction: this.pane ? FlexDirection.Row : FlexDirection.Column }) {
       Stack() {
         if (this.target.pic) {
-          Image(this.target.pic + '@640w_360h_1c.webp').width('100%').height('100%').objectFit(ImageFit.Contain)
+          Image(this.target.pic + '@640w_360h_1c.webp').width('100%').height('100%').objectFit(ImageFit.Contain).opacity(this.flying ? 0 : 1)
         }
         if (!this.failed) {
           LoadingProgress().width($r('app.float.hui_tap_target_size')).height($r('app.float.hui_tap_target_size'))
             .padding($r('app.float.hui_space_s')).backgroundColor($r('app.color.hui_overlay_duration'))
             .borderRadius($r('app.float.hui_radius_round_18')).color(Color.White).accessibilityText('正在加载视频')
         }
-      }.width('100%').aspectRatio(16 / 9).constraintSize({ maxHeight: '55%' }).backgroundColor(Color.Black)
+      }.id(this.screenId).width(this.pane ? 'calc(100% - ' + (this.pane + PANE_GAP) + 'vp)' : '100%')
+        .aspectRatio(16 / 9).constraintSize({ maxHeight: this.pane ? this.pageHeight - PLAYER_FOOTER : '55%' })
+        .backgroundColor(Color.Black).flexShrink(0)
+        .onAreaChange(() => {
+          if (this.viewport > 0) { this.measured(this.viewport - (this.pane ? this.pane + PANE_GAP : 0)); }
+        })
       Column({ space: $r('app.float.hui_space_m') }) {
         if (this.target.title) {
           Text(this.target.title).fontSize($r('app.float.hui_font_size_section')).fontColor($r('app.color.ink'))
@@ -65,8 +77,15 @@ export struct PlayerLoading {
         } else {
           this.placeholder('40%')
         }
-      }.padding($r('app.float.hui_space_l')).width('100%').alignItems(HorizontalAlign.Start)
+      }.padding($r('app.float.hui_space_l')).width(this.pane ? this.pane : '100%').margin({ left: this.pane ? PANE_GAP : 0 }).alignItems(HorizontalAlign.Start)
     }.width('100%').height('100%')
+      .onSizeChange((_old: SizeOptions, size: SizeOptions) => {
+        const ui = this.getUIContext();
+        this.viewport = Number(size.width);
+        this.pageHeight = Number(size.height);
+        this.pane = detailWidth(Number(size.width), this.pageHeight, ui.px2vp(ui.fp2px(16)) / 16);
+        if (!this.pane) { this.measured(this.viewport); }
+      })
       .onAppear(() => console.info('Lili pageMs=' + (Date.now() - this.clicked)))
   }
 }

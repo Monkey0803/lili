@@ -1,3 +1,4 @@
+import { tileId } from '../motion/HomeTransition';
 import { SearchHitCard } from '../search/SearchResults';
 import { startup } from '../player/Startup';
 import { huiMediaColumns, huiIsUserScroll } from 'harmony_ui';
@@ -36,7 +37,7 @@ export struct FeedCatalog {
   @Builder
   card(v: VideoInfo, index: number, ranking: boolean, recommend: boolean) {
     Column({ space: $r('app.float.hui_space_s') }) {
-      VideoTile({ cover: v.pic + '@640w_360h_1c.webp', title: v.title, duration: v.duration,
+      VideoTile({ anchorId: this.home ? tileId(v.bvid) : '', cover: v.pic + '@640w_360h_1c.webp', title: v.title, duration: v.duration,
         rank: ranking ? index + 1 : 0, highlight: this.ui.fill })
       Row({ space: $r('app.float.hui_space_xs') }) {
         Text(v.author).fontSize($r('app.float.hui_font_size_metadata')).fontColor($r('app.color.secondary')).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).layoutWeight(1)

@@ -8,6 +8,7 @@ import { VideoInfo } from '../data/Bili';
 
 // Each push owns its scroll position and page state, even for repeated routes.
 export class NavigationPage extends ScrollPage implements VideoRoute {
+  homeCover: boolean = false;
   clicked: number = 0;
   readonly motion: HuiScrollNavigation = new HuiScrollNavigation();
   unlockPlayer?: () => boolean;

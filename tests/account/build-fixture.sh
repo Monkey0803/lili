@@ -10,7 +10,7 @@ case "$mode" in
 esac
 parent=$(mktemp -d)
 work="$parent/lili"
-for module in HAR/harmony-ui HAR/toast-kit; do
+for module in HAR/harmony-ui HAR/toast-kit HAR/harmony-motion; do
   test -f "../$module/oh-package.json5" || { echo "Missing ../$module" >&2; exit 1; }
   mkdir -p "$parent/$(dirname "$module")"
   rsync -a --exclude build --exclude oh_modules --exclude .git --exclude .hvigor "../$module/" "$parent/$module/"

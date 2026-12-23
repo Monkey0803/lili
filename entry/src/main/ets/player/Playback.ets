@@ -30,6 +30,7 @@ export class Playback {
   private segmentMuted: boolean = false;
   private seeking: boolean = false;
   private seekResult?: (success: boolean) => void;
+  frameShown: () => void = () => {};
   durationChanged: () => void = () => {};
   confirmed: (ms: number) => void = () => {};
 
@@ -514,6 +515,7 @@ export class Playback {
         onFrame: () => {
           if (rendered) { return; }
           rendered = true;
+          this.frameShown();
           if (player && !this.epId && !source.preview && !this.preferred && !this.recovery.retries && (dash || (early && fallback))) {
             routeTiming.observe(route, source.quality, !dash);
           }

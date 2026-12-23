@@ -2,6 +2,7 @@
   "name": "entry",
   "version": "1.0.0",
   "dependencies": {
+    "harmony_motion": "file:../../HAR/harmony-motion",
     "harmony_ui": "file:../../HAR/harmony-ui",
     "toast_kit": "file:../../HAR/toast-kit",
     "liblili.so": "file:./src/main/cpp/types/liblili",

@@ -59,8 +59,11 @@ Lili 使用 ArkUI 构建原生界面，可选择系统 AVPlayer 或 libmpv 播�
 ```text
 lili/
 HAR/harmony-ui/
+HAR/harmony-motion/
 HAR/toast-kit/
 ```
+
+首页共享转场和全屏切换依赖 harmony_motion。已有本机配置需按示例补充模块，保留签名。详见[动效接入与验收](docs/MOTION.md)。
 
 当前源码需配套包含 `HuiSheetHeader`、`HuiSheet` 侧栏和提交保护、紧凑控件及 `refreshMaterialState()` 的 harmony-ui，旧版 `5eff88c` 无法单独构建本版。详见[组件与材质验收](docs/UI_VERIFICATION.md)。多个宿主共用 HAR 输出目录时请依次构建。账号离线测试脚本通过 rsync 复制模块源码到临时目录，不会覆盖共享模块。
 

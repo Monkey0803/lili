@@ -68,7 +68,7 @@ const videoRequests = [];
 const resolved = [];
 const Loader = runInNewContext(stripTypeScriptTypes(
   loading.slice(loading.indexOf('async function resolveVideo'), loading.indexOf('  @Builder'))
-    .replace('@Component\nexport struct', 'class').replace('@State ', '') + '}\nPlayerLoading'), {
+    .replace('@Component\nexport struct', 'class').replace(/@(State|Prop) /g, '') + '}\nPlayerLoading'), {
   detail: bvid => new Promise((resolve, reject) => videoRequests.push({ bvid, resolve, reject })),
   pgc: async path => ({ path, parts: [{ epId: 3, cid: 42 }] }), toVideo: value => value
 });
