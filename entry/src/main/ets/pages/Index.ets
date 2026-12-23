@@ -57,7 +57,7 @@ interface HomePosition {
   pendingWidth?: number;
   appliedWidth?: number;
 }
-interface FeedOptions { model: Feed }
+interface FeedOptions { model: Feed; home: boolean }
 
 
 @Entry
@@ -386,9 +386,10 @@ struct Index {
     this.feed.load(Load.Refresh);
   }
 
-  private next(model: Feed, gridColumns: number): void {
-    const home = model === this.feed;
-    if (!home && (model !== this.results || this.searchPositions.restoring)) { return; }
+  private next(home: boolean, gridColumns: number): void {
+    // @ObjectLink can wrap the feed. Resolve the active model in its owning page.
+    const model = home ? this.feed : this.results;
+    if (!home && this.searchPositions.restoring) { return; }
     if (home ? this.tab !== 0 || this.paths.size() > 0 : this.discovery.visible || this.route() !== 'search') { return; }
     const columns = model.filters.kind ? 1 : gridColumns;
     const header = !home || (model.section === FeedTab.Ranking || model.section === FeedTab.Channel || model.fallback);
@@ -495,7 +496,7 @@ struct Index {
       clearance: $$.home ? this.tabClearance() : this.pageClearance(),
       play: (v: VideoInfo, index: number) => this.play({ bvid: v.bvid, title: v.title, pic: v.pic }, undefined, -1, index),
       openHit: (hit: Hit) => this.openHit(hit), search: (value: string, q: Query) => this.search(value, q),
-      openWeb: (url: string) => this.openWeb(url), next: (model: Feed, columns: number) => this.next(model, columns),
+      openWeb: (url: string) => this.openWeb(url), next: (home: boolean, columns: number) => this.next(home, columns),
       catalogScroll: (home: boolean, delta: number) => this.catalogScroll(home, delta),
       cancelRestore: () => { this.homePosition = undefined; },
       reachedTop: () => { if (this.tab === 0) { this.chrome(false); } },
@@ -510,7 +511,7 @@ struct Index {
       Column() {
         LoadingProgress().height($r('app.float.hui_size_28')).width($r('app.float.hui_size_28')).color(this.ui.accent)
       }.height('100%').justifyContent(FlexAlign.End).hitTestBehavior(HitTestMode.None)
-        .padding({ bottom: $$.model === this.feed ? this.tabClearance() : this.pageClearance() })
+        .padding({ bottom: $$.home ? this.tabClearance() : this.pageClearance() })
     } else if (!$$.model.size && !$$.model.error && !$$.model.refreshing) {
       if (!this.initialized || $$.model.busy) {
         LoadingProgress().width($r('app.float.hui_control_compact')).height($r('app.float.hui_control_compact')).color(this.ui.accent).hitTestBehavior(HitTestMode.None)
@@ -527,7 +528,7 @@ struct Index {
       Column() {
         this.catalog({ model: this.feed, controller: this.scroller, home: true })
       }.padding({ left: $r('app.float.hui_space_l'), right: $r('app.float.hui_space_l') }).height('100%').width('100%')
-      this.empty({ model: this.feed })
+      this.empty({ model: this.feed, home: true })
       HuiSheet({ theme: this.ui, visible: this.channelsVisible, inset: this.edges.top, initialSize: 350,
         showClose: false, onDismiss: () => { this.channelsVisible = false; } }) {
         ChannelPicker({ feed: this.feed, close: () => { this.channelsVisible = false; },
@@ -546,7 +547,7 @@ struct Index {
         if (this.discovery.visible) {
           SearchPanel({ list: this.suggestions, topInset: this.titleInset(), clearance: this.pageClearance(), model: this.discovery, text: this.draft, submit: (term: string) => this.search(term) })
         } else {
-          this.empty({ model: this.results })
+          this.empty({ model: this.results, home: false })
         }
       }.width('100%').layoutWeight(1)
     }.padding({ left: $r('app.float.hui_space_l'), right: $r('app.float.hui_space_l') }).height('100%').width('100%')

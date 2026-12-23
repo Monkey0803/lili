@@ -26,7 +26,7 @@ export struct FeedCatalog {
   search: (value: string, filters: Query) => void = () => {};
   play: (video: VideoInfo, index: number) => void = () => {};
   openWeb: (url: string) => void = () => {};
-  next: (model: Feed, columns: number) => void = () => {};
+  next: (home: boolean, columns: number) => void = () => {};
   catalogScroll: (home: boolean, delta: number) => void = () => {};
   cancelRestore: () => void = () => {};
   reachedTop: () => void = () => {};
@@ -98,7 +98,7 @@ export struct FeedCatalog {
         .onDidScroll((delta: number, state: ScrollState) => {
           if (!this.manual) { return; }
           if (Math.abs(delta) > 10) { startup.scroll(); }
-          if (state === ScrollState.Scroll) { this.model.pagination.drag(delta); this.next(this.model, this.columns); }
+          if (state === ScrollState.Scroll) { this.model.pagination.drag(delta); this.next(this.home, this.columns); }
           if (state !== ScrollState.Idle) { this.catalogScroll(this.home, delta); }
         })
         .onReachStart(() => { if (this.home) { this.reachedTop(); } })
@@ -106,7 +106,7 @@ export struct FeedCatalog {
           if (this.home) { this.firstChanged(first); }
           if (this.home && last < this.model.size - 1) { this.atEnd = false; }
           this.model.pagination.range(first, last);
-          this.next(this.model, this.columns);
+          this.next(this.home, this.columns);
         })
         .onScrollStop(() => {
           this.model.pagination.stop();
@@ -114,7 +114,7 @@ export struct FeedCatalog {
         })
         .onReachEnd(() => {
           if (this.home) { this.atEnd = this.model.size > 0; }
-          this.next(this.model, this.columns);
+          this.next(this.home, this.columns);
         })
         .onAreaChange((_old: Area, area: Area) => {
           const columns = huiMediaColumns(Number(area.width));

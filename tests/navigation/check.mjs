@@ -603,6 +603,37 @@ assert.equal(overlay.captionPadding().bottom, 25);
 const { Pagination, PagedList } = runInNewContext(stripTypeScriptTypes(
   [read('ui/Pagination'), read('ui/PagedList')].join('\n').replace(/^import .*$/gm, '').replace(/^export /gm, '')
 ) + '\n({ Pagination, PagedList })', { ScrollState: { Scroll: 1 }, huiIsUserScroll: source => source === 0 });
+// The child may see an @ObjectLink wrapper instead of the parent's Feed reference.
+const CatalogHost = runInNewContext(stripTypeScriptTypes(
+  'class Host {\n' + method('private next') + '\n}\nHost'
+), { FeedTab: { Ranking: 2, Channel: 3 }, Load: { More: 2 } });
+const catalogHost = Object.assign(new CatalogHost(), {
+  tab: 0, paths: { size: () => 0 }, playerId: -1, discovery: { visible: false },
+  searchPositions: { restoring: false }, route: () => 'search'
+});
+const calls = [];
+for (const key of ['feed', 'results']) {
+  catalogHost[key] = {
+    size: 20, more: true, filters: { kind: 0 }, pagination: new Pagination(),
+    load(mode) { calls.push([key, mode]); }
+  };
+}
+const notify = runInNewContext(stripTypeScriptTypes(
+  '(function () { ' + read('home/FeedCatalog').match(/this\.next\([^;]+;/)[0] + ' })'
+));
+for (const home of [true, false]) {
+  const model = new Proxy(home ? catalogHost.feed : catalogHost.results, {});
+  const grid = { model, home, columns: 2, next: catalogHost.next.bind(catalogHost) };
+  model.pagination.range(12, 19);
+  model.pagination.drag(10);
+  catalogHost.restoring = true;
+  notify.call(grid);
+  catalogHost.restoring = false;
+  notify.call(grid);
+  notify.call(grid);
+}
+assert.deepEqual(calls, [['feed', 2], ['results', 2]]);
+console.log('PASS catalog pagination routes wrapped feeds to home and search once per drag');
 const pages = new Pagination();
 let count = 20;
 let requests = 0;
