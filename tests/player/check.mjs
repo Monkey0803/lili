@@ -314,12 +314,36 @@ const { Playback: TestPlayer, RATES, RATE_LABELS, routeTiming } = runInNewContex
   await flush();
   assert.equal(player.ready, true);
   assert.deepEqual([...player.choices], [32]);
+  watch.quickMenu = '倍速';
   oldChoices.forEach(pick => pick(0));
   assert.deepEqual(picks, [], 'old menu cannot change the next stream with identical choices');
+  assert.equal(watch.quickMenu, '倍速', 'a stale choice must not close a new menu');
+  // A label change can rebuild the anchor before ArkUI delivers onDisappear.
+  player.playing = true;
+  player.setRate = rate => {
+    assert.equal(watch.quickMenu, '', 'close before updating the rate label');
+    player.rate = rate;
+    picks.push(rate);
+  };
+  for (const fullscreen of [false, true]) {
+    watch.fullscreen = fullscreen;
+    for (const rate of [1.5, 2, 2, 4]) {
+      watch.quickMenu = '倍速';
+      controls.menuSpec('倍速')(RATES.indexOf(rate));
+      assert.equal(picks.pop(), rate);
+      assert.equal(watch.controls, true);
+      advance(4000);
+      assert.equal(watch.controls, false, 'selection restarts auto-hide without onDisappear');
+      controls.dismissQuickMenu('倍速');
+      assert.equal(watch.controls, false, 'late dismissal does not reveal controls again');
+    }
+  }
+  watch.quickMenu = '画质';
   controls.menuSpec('画质')(0);
-  controls.menuSpec('倍速')(1);
+  assert.equal(watch.quickMenu, '');
+  watch.hideTimer.cancel();
   controls.codecMenu()(1);
-  assert.deepEqual(picks, [32, RATES[1], 1]);
+  assert.deepEqual(picks, [32, 1]);
   player.stop();
   console.log('PASS quick menu hide timer, rotation, stream replacement and stale selections');
 }

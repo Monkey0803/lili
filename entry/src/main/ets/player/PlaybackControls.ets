@@ -108,13 +108,16 @@ export struct PlaybackControls {
 
   private menuSpec(kind: string): MenuSpec {
     const player = this.player;
-    if (kind === '倍速') {
-      return choiceMenu(RATE_LABELS, RATES.indexOf(player.rate),
-        player.bindStreamChoice((index: number) => player.setRate(RATES[index])));
-    }
-    const qualities = player.choices.slice();
-    return choiceMenu(qualities.map((id: number) => qualityLabel(id)), qualities.indexOf(player.quality),
-      player.bindStreamChoice((index: number) => player.selectQuality(qualities[index])));
+    const speed = kind === '倍速';
+    const values = speed ? RATES : player.choices.slice();
+    const labels = speed ? RATE_LABELS : values.map((id: number) => qualityLabel(id));
+    return choiceMenu(labels, values.indexOf(speed ? player.rate : player.quality),
+      player.bindStreamChoice((index: number) => {
+        // Close the controlled menu before the selection changes its anchor's width.
+        this.dismissQuickMenu(kind);
+        if (speed) { player.setRate(values[index]); }
+        else { player.selectQuality(values[index]); }
+      }));
   }
 
   private dismissQuickMenu(kind: string): void {
