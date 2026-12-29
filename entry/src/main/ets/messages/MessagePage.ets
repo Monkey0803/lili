@@ -181,8 +181,8 @@ export struct MessagePage {
           if (!this.model.peer) { ListItem() { this.footer() } }
         }.scrollBar(BarState.Off).layoutWeight(1).width('100%').contentStartOffset(this.topInset)
           .edgeEffect(EdgeEffect.Spring, SHORT_SCROLL)
-          .opacity(0.55 + 0.45 * this.entrance.progress)
-          .translate({ y: 6 * (1 - this.entrance.progress) })
+          .opacity(this.entrance.opacity)
+          .translate({ y: this.entrance.offset })
           .onVisibleAreaChange([0], (visible: boolean) => this.entrance.visibility(visible))
           .onScrollStart(() => this.entrance.stop())
           .onTouch((event: TouchEvent) => { if (event.type === TouchType.Down) { this.entrance.stop(); } })

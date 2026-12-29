@@ -1,5 +1,5 @@
 import { TabPositions } from '../motion/Feedback';
-import { Motion, Tempo } from 'harmony_motion';
+import { NativeMotion } from 'harmony_motion';
 import { LengthMetrics } from '@kit.ArkUI';
 import { deviceInfo } from '@kit.BasicServicesKit';
 import { TITLE_HEIGHT } from '../ui/NavigationStyle';
@@ -70,7 +70,7 @@ export struct NavigationHeader {
       Row().width($r('app.float.hui_size_20')).height($r('app.float.hui_indicator_height')).borderRadius($r('app.float.hui_radius_indicator'))
         .backgroundColor(($$.index === undefined ? $$.selected : $$.index === 0) ? this.ui.accent : Color.Transparent)
         .translate({ x: $$.index === 0 ? this.indicator.delta(this.feed.section) : 0 })
-        .animation(Motion.options(Tempo.Feedback))
+        .animation(NativeMotion.feedback())
     }.height($r('app.float.hui_tap_target_size')).justifyContent(FlexAlign.Center).layoutWeight($$.weight)
       .accessibilityGroup(true).accessibilityRole(AccessibilityRoleType.BUTTON).accessibilitySelected($$.selected)
       .onAreaChange((_old: Area, area: Area) => {

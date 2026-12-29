@@ -47,6 +47,10 @@
     {
       "name": "subtle",
       "value": "#EFF1F6"
+    },
+    {
+      "name": "gesture_track",
+      "value": "#50FFFFFF"
     }
   ]
 }

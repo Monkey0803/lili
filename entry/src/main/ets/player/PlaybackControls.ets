@@ -1,5 +1,5 @@
 import { separateSeek } from '../ui/Responsive';
-import { HuiMotion } from 'harmony_ui';
+import { Motion, MotionStyle } from 'harmony_motion';
 import { HuiEdges, HuiVideoSeekBar, HuiTheme } from 'harmony_ui';
 import { IconAction } from '../ui/Appearance';
 import { qualityLabel, timeLabel } from '../data/Bili';
@@ -154,6 +154,6 @@ export struct PlaybackControls {
           if (height > 0) { this.controlsHeight = height; }
         })
     }.height('100%').width('100%').hitTestBehavior(HitTestMode.Transparent)
-      .transition(TransitionEffect.OPACITY.animation({ duration: HuiMotion.feedback }))
+      .transition(TransitionEffect.asymmetric(Motion.fade(), Motion.fade(MotionStyle.Quick)))
   }
 }

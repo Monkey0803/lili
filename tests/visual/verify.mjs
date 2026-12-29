@@ -46,10 +46,12 @@ if (process.argv[3] === '--motion-controls') {
 
 if (process.argv[3] === '--motion') {
   const tiles = page => layout(page).filter(n => n.key?.startsWith('lili-tile-') && n.type === 'Stack');
-  const first = tiles('before')[0];
-  assert.ok(first);
-  const restored = tiles('after').find(n => n.key === first.key);
-  assert.ok(restored && restored.bounds === first.bounds, 'home anchor must return to its original bounds');
+  // --motion [bvid] checks the tapped tile even when it was not the first item.
+  const bvid = process.argv[4];
+  const source = bvid ? tiles('before').find(n => n.key.endsWith(':' + bvid)) : tiles('before')[0];
+  assert.ok(source, 'missing source tile ' + (bvid || ''));
+  const restored = tiles('after').find(n => n.key === source.key);
+  assert.ok(restored && restored.bounds === source.bounds, 'home anchor must return to its original bounds');
   const player = page => {
     const nodes = layout(page).filter(n => n.type === 'XComponent');
     assert.equal(nodes.length, 1, page);

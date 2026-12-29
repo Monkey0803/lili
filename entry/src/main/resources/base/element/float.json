@@ -35,6 +35,34 @@
     {
       "name": "creator_tab_width",
       "value": "96fp"
+    },
+    {
+      "name": "seek_tick_gap",
+      "value": "7vp"
+    },
+    {
+      "name": "seek_tick_major",
+      "value": "10vp"
+    },
+    {
+      "name": "seek_tick_minor",
+      "value": "5vp"
+    },
+    {
+      "name": "seek_ruler_height",
+      "value": "14vp"
+    },
+    {
+      "name": "seek_ruler_width",
+      "value": "144vp"
+    },
+    {
+      "name": "gesture_level_width",
+      "value": "96vp"
+    },
+    {
+      "name": "gesture_radius",
+      "value": "28vp"
     }
   ]
 }

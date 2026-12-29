@@ -9,8 +9,12 @@ const preset = JSON.parse(readFileSync(new URL('../../motion-presets/VideoDetail
 const coverRuntime = new motion.MotionRuntime(preset, ['cover']);
 const source = readFileSync(new URL('../../entry/src/main/ets/motion/HomeTransition.ets', import.meta.url),'utf8')
   .split('@Component')[0].replace(/^import .*$/gm,'').replace(/^export /gm,'').replace('@Observed','');
-const Transition = runInNewContext(stripTypeScriptTypes(source) + '\nHomeTransition',
-  { ...motion, ...load('Geometry'), ...load('Controller'), coverRuntime });
+const native = load('NativeMotion');
+class RestoreFrame { constructor(fn) { this.onFrame = fn; } }
+const environment = { ...motion, ...native, RestoreFrame, nativeCover: true, Curve: { EaseOut: 1 },
+  ...load('Geometry'), ...load('Controller'), coverRuntime };
+const Transition = runInNewContext(stripTypeScriptTypes(source) + '\nHomeTransition', environment);
+const finishes = [];
 const queue = [];
 let x = 10;
 const ui = {
@@ -18,6 +22,7 @@ const ui = {
     windowOffset: { x: id.includes('tile') ? x : 0, y: 0 },
     size: { width: id.includes('tile') ? 100 : 320, height: 180 }
   })}),
+  animateTo(options, apply) { apply(); if (options.onFinish) finishes.push(options.onFinish); },
   px2vp: v => v,
   postFrameCallback: frame => queue.push(frame)
 };
@@ -31,7 +36,13 @@ c.layout(ui,1,320);
 c.reveal(2);
 assert.ok(c.image);
 c.reveal(1);
+assert.equal(c.image,'url');
+assert.equal(c.alpha,0);
+finishes.shift()();
+assert.equal(c.image,'url','finishing movement must not cut off a running fade');
+finishes.shift()();
 assert.equal(c.image,'');
+assert.equal(c.coverFor(1),'url');
 assert.ok(c.back(ui,1,3,'bv','url'));
 c.reveal(1);
 assert.ok(c.image);
@@ -40,7 +51,14 @@ queue.splice(0).forEach(f=>f.onFrame());
 assert.equal(c.image,'');
 assert.ok(start());
 c.layout(ui,1,320);
+const entering = finishes.at(-1);
+const base = c.base;
 assert.ok(c.back(ui,1,3,'bv','url'));
+entering();
+assert.equal(c.image,'url');
+assert.equal(c.base,base);
+assert.equal(c.box.x,10);
+assert.equal(c.coverFor(1),'');
 assert.equal(c.back(ui,1,3,'bv','url'),false);
 c.reset();
 assert.ok(start());
@@ -97,7 +115,8 @@ function readClass(file, name, context) {
     .replace(/^import .*$/gm, '').replace(/^export /gm, '').replace('@Observed', '');
   return runInNewContext(stripTypeScriptTypes(text) + '\n' + name, context);
 }
-const Batch = readClass('FirstBatch', 'FirstBatch', { ...motion, ...load('Controller') });
+const Batch = readClass('FirstBatch', 'FirstBatch', { ...motion, ...native,
+  Motion: { options: () => ({duration:150}) }, RestoreFrame });
 const batch = new Batch();
 const data = {};
 batch.show(ui, data, 0);
@@ -123,7 +142,7 @@ console.log('PASS one entrance per batch, scroll interruption, hidden loads and 
 
 let listener;
 const Prefs = readClass('Preferences', 'MotionPreferences', {
-  ...motion, deviceInfo: { apiAvailable: n => n === 23 },
+  ...motion, ...native, deviceInfo: { apiAvailable: n => n === 23 },
   accessibility: {
     isAnimationReduceEnabledSync: () => false,
     onAnimationReduceStateChange: fn => { assert.equal(listener, undefined); listener = fn; },
@@ -132,8 +151,8 @@ const Prefs = readClass('Preferences', 'MotionPreferences', {
 });
 let cancelled = 0;
 const prefs = new Prefs();
-prefs.attach(() => cancelled++);
-prefs.attach(() => cancelled++);
+prefs.attach(value => { if (value) cancelled++; });
+prefs.attach(value => { if (value) cancelled++; });
 assert.equal(motion.MotionPolicy.reduced, false);
 listener(true);
 assert.equal(motion.MotionPolicy.reduced, true);
@@ -141,3 +160,81 @@ assert.equal(cancelled, 1);
 prefs.detach();
 assert.equal(listener, undefined);
 console.log('PASS reduced motion listener, foreground re-entry and cleanup');
+
+motion.MotionPolicy.reduced = false;
+const late = new Transition();
+assert.ok(late.begin(ui, 17, 5, 'cover', 'wait.webp', 8));
+late.layout(ui, 17, 320);
+assert.equal(late.base.width, 100);
+assert.equal(late.sx, 3.2);
+assert.equal(late.sy, 1);
+assert.equal(late.zoom, 3.2);
+finishes.at(-1)();
+assert.equal(late.image, '', 'root layer yields to the static player cover');
+assert.equal(late.coverFor(17), 'wait.webp');
+assert.equal(late.coverFor(18), '');
+assert.ok(late.back(ui, 17, 5, 'cover', 'wait.webp'));
+late.reveal(17);
+assert.equal(late.image, 'wait.webp');
+queue.splice(0).forEach(f => f.onFrame());
+finishes.at(-1)();
+assert.equal(late.image, '');
+assert.equal(late.coverFor(17),'');
+console.log('PASS late frame, static handoff and stale callback during return');
+
+const fresh = new Batch();
+fresh.show(ui, data, 7);
+assert.equal(fresh.opacity,0.72);
+assert.equal(fresh.offset,6);
+queue.splice(0).forEach(f=>f.onFrame());
+assert.equal(fresh.opacity,1);
+const oldEnd = finishes.at(-1);
+fresh.show(ui,data,8);
+oldEnd();
+assert.equal(fresh.progress,0);
+fresh.stop();
+queue.splice(0).forEach(f=>f.onFrame());
+assert.equal(fresh.progress,1);
+assert.equal(fresh.offset,0);
+console.log('PASS native list transactions and interruption prevent stale revision cleanup');
+
+const legacyPreset = structuredClone(preset);
+legacyPreset.steps[0].duration = 777;
+legacyPreset.steps[0].curve = motion.Easing.Spring;
+legacyPreset.exitMs = 321;
+legacyPreset.locked = true;
+coverRuntime.replace(JSON.stringify(legacyPreset));
+environment.nativeCover = false;
+const legacy = new Transition();
+assert.ok(legacy.begin(ui, 99, 0, 'override', 'pic', 8));
+legacy.layout(ui, 99, 320);
+assert.equal(legacy.nominal,777);
+assert.ok(legacy.flight);
+assert.ok(legacy.back(ui, 99, 0, 'override', 'pic'));
+assert.equal(legacy.nominal,321);
+legacy.reset();
+queue.splice(0).forEach(f => f.onFrame());
+assert.equal(legacy.image, '');
+console.log('PASS developer override preserves explicit timing and sampled spring');
+
+environment.nativeCover = true;
+const warm = new Transition();
+warm.prime(ui,'one','one.webp');
+assert.equal(warm.primed,true);
+assert.equal(warm.alpha,0);
+warm.releasePrime(ui,false);
+assert.ok(warm.begin(ui,31,1,'one','one.webp',8));
+queue.splice(0).forEach(f=>f.onFrame());
+assert.equal(warm.image,'one.webp');
+assert.equal(warm.alpha,1);
+warm.prime(ui,'another','two.webp');
+assert.equal(warm.image,'one.webp');
+warm.reset();
+warm.prime(ui,'one','one.webp');
+warm.releasePrime(ui,true);
+assert.equal(warm.image,'');
+warm.prime(ui,'one','one.webp');
+warm.releasePrime(ui,false);
+queue.splice(0).forEach(f=>f.onFrame());
+assert.equal(warm.image,'');
+console.log('PASS primed cover survives click and clears on cancelled or unclaimed touches');

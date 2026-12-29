@@ -1,5 +1,5 @@
 import { TabPositions } from '../motion/Feedback';
-import { Motion, Tempo } from 'harmony_motion';
+import { Motion, NativeMotion, Tempo } from 'harmony_motion';
 import { HuiTheme } from 'harmony_ui';
 import { Community } from '../social/Community';
 import { count } from '../data/Bili';
@@ -19,7 +19,7 @@ export struct WatchInfoTabs {
       Row().width($r('app.float.hui_size_24')).height($r('app.float.hui_indicator_height')).borderRadius($r('app.float.hui_radius_indicator'))
         .backgroundColor(comments ? Color.Transparent : this.ui.accent)
         .translate({ x: !comments && this.social.showComments ? this.indicator.delta(1) : 0 })
-        .animation(Motion.options(Tempo.Feedback))
+        .animation(NativeMotion.feedback())
     }.height($r('app.float.hui_control_small')).justifyContent(FlexAlign.Center).accessibilityRole(AccessibilityRoleType.BUTTON)
       .onAreaChange((_old: Area, area: Area) => this.indicator.measure(comments ? 1 : 0, area))
       .onClick(() => {

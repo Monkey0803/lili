@@ -8,6 +8,8 @@ export const coverRuntime = new MotionRuntime(preset, ['cover'], (p: MotionPrese
   }
 });
 
+// Explicit overrides retain their original sampled curves and timings.
+export let nativeCover: boolean = true;
 let revision = 0;
 
 // Optional app-private developer override. Never read an arbitrary path from a preset.
@@ -16,13 +18,14 @@ export async function reloadMotion(dir: string): Promise<void> {
   const file = dir + '/VideoDetailExpand.json';
   try {
     if (!await fs.access(file)) {
-      if (token === revision) { coverRuntime.replace(JSON.stringify(preset)); }
+      if (token === revision) { coverRuntime.replace(JSON.stringify(preset)); nativeCover = true; }
       return;
     }
     if ((await fs.stat(file)).size > 65536) { throw new Error('oversized preset'); }
     const json = await fs.readText(file);
     if (token === revision) {
       coverRuntime.replace(json);
+      nativeCover = false;
       console.info('Lili motion-cover preset loaded');
     }
   } catch (_) { console.warn('Lili motion-cover keeping previous preset'); }

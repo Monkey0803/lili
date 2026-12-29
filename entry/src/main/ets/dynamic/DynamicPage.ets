@@ -1,3 +1,4 @@
+import { MotionPolicy } from 'harmony_motion';
 import { FirstBatch } from '../motion/FirstBatch';
 import { tileId } from '../motion/HomeTransition';
 import { READING_WIDTH } from '../ui/Responsive';
@@ -171,8 +172,8 @@ export struct DynamicPage {
       .nestedScroll({ scrollForward: this.model.uid ? NestedScrollMode.PARENT_FIRST : NestedScrollMode.SELF_ONLY,
         scrollBackward: this.model.uid ? NestedScrollMode.SELF_FIRST : NestedScrollMode.SELF_ONLY })
       .divider(this.model.uid ? { strokeWidth: 1, color: $r('app.color.subtle'), startMargin: 12, endMargin: 12 } : null)
-      .opacity(0.55 + 0.45 * this.entrance.progress)
-      .translate({ y: 6 * (1 - this.entrance.progress) })
+      .opacity(this.entrance.opacity)
+      .translate({ y: this.entrance.offset })
       .onVisibleAreaChange([0], (visible: boolean) => this.entrance.visibility(visible))
       .onScrollStart(() => this.entrance.stop())
       .onTouch((event: TouchEvent) => { if (event.type === TouchType.Down) { this.entrance.stop(); } })
@@ -193,7 +194,7 @@ export struct DynamicPage {
       .fontWeight(this.model.videos === (index === 0) ? FontWeight.Bold : FontWeight.Medium)
       .fontColor(this.model.videos === (index === 0) ? this.ui.accent : $r('app.color.secondary'))
       .accessibilityRole(AccessibilityRoleType.BUTTON).accessibilitySelected(this.model.videos === (index === 0))
-      .onClick(() => this.swiper.changeIndex(index, true))
+      .onClick(() => this.swiper.changeIndex(index, !MotionPolicy.reduced))
   }
 
   @Builder

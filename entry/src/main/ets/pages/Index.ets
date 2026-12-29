@@ -1,4 +1,4 @@
-import { Motion, MotionStyle, Tempo } from 'harmony_motion';
+import { Motion, MotionPolicy, MotionStyle, Tempo } from 'harmony_motion';
 import { SelectionPulse } from '../motion/Feedback';
 import { MotionPreferences } from '../motion/Preferences';
 import { reloadMotion } from '../motion/Presets';
@@ -81,6 +81,7 @@ struct Index {
   @State edges: HuiEdges = emptyEdges();
   @State tabHeight: number = MIN_TAB_HEIGHT;
   @State tab: number = 0;
+  @State reducedMotion: boolean = false;
   private selectedPresses: number = 0;
   private readonly filters: HuiChipGroupController[] = [
     new HuiChipGroupController('homeCategories'), new HuiChipGroupController('seriesCategories')
@@ -177,12 +178,13 @@ struct Index {
   private push(name: string, param: NavigationPage): void {
     this.getUIContext().getFocusController().clearFocus();
     this.chrome(false);
-    this.coverMotion.interrupt();
+    const primed = this.coverMotion.primed;
+    if (!primed) { this.coverMotion.interrupt(); }
     const key = param.target?.anchor ?? param.posterAnchor;
     const pic = param.target?.pic ?? param.poster;
     let shared = false;
     if (key && pic) {
-      const flight = new HomeTransition();
+      const flight = primed ? this.coverMotion : new HomeTransition();
       const revision = param.coverFeed === undefined ? 0 :
         (param.coverFeed ? this.feed : this.results).source.version;
       const image = param.coverFeed !== undefined ? pic + '@640w_360h_1c.webp' : pic;
@@ -194,6 +196,7 @@ struct Index {
         this.coverMotion = flight;
       }
     }
+    if (!shared && primed) { this.coverMotion.reset(); }
     this.paths.pushPath({ name: name, param: param }, !shared);
   }
 
@@ -249,7 +252,10 @@ struct Index {
     clearTimeout(this.restoreTimer);
   }
   onPageShow(): void {
-    this.preferences.attach(() => this.coverMotion.reset());
+    this.preferences.attach((reduced: boolean) => {
+      this.reducedMotion = reduced;
+      if (reduced) { this.coverMotion.reset(); }
+    });
     startup.foreground(true);
     const dir = this.getUIContext().getHostContext()?.filesDir;
     if (dir) { reloadMotion(dir); }
@@ -553,6 +559,8 @@ struct Index {
   catalog($$: CatalogOptions) {
     FeedCatalog({ model: $$.model, controller: $$.controller, home: $$.home, atEnd: $atEnd,
       topInset: $$.home ? this.rootGridInset() : this.titleInset(),
+      prepareCover: (key: string, url: string) => this.coverMotion.prime(this.getUIContext(), key, url),
+      releaseCover: (cancel: boolean) => this.coverMotion.releasePrime(this.getUIContext(), cancel),
       clearance: $$.home ? this.tabClearance() : this.pageClearance(),
       play: (v: VideoInfo, index: number, anchor: string) => this.play({ bvid: v.bvid, anchor: anchor, title: v.title, pic: v.pic,
         hintCid: v.cid }, undefined, -1, index),
@@ -766,7 +774,7 @@ struct Index {
     }
     .barPosition(BarPosition.End).barOverlap(true).scrollable(false).barHeight(this.tabHeight)
     .attributeModifier(new HuiFloatingTabs(this.edges.bottom, navigationConfig(this.ui)))
-    .animationDuration(0)
+    .animationDuration(this.reducedMotion ? 0 : MotionPolicy.time(Tempo.Feedback, MotionStyle.Quick))
     .onTabBarClick((index: number) => this.selectTab(index))
     .onChange((index: number) => this.selectTab(index))
     .width('100%').height('100%')
@@ -883,10 +891,12 @@ struct Index {
           this.inboxPage(page.inbox!, page)
         } else if (name === 'player') {
           if (this.playerId === page.id && this.pendingPlayerId === page.id && page.target) {
-            PlayerLoading({ screenId: screenId(page.id), flying: this.coverMotion.image.length > 0,
+            PlayerLoading({ screenId: screenId(page.id), flying: !!this.coverMotion.image && !!this.coverMotion.coverFor(page.id),
+              cover: this.coverMotion.coverFor(page.id),
               measured: (width: number) => this.coverMotion.layout(this.getUIContext(), page.id, width), target: page.target, clicked: page.clicked, ready: (video: VideoInfo) => this.videoReady(page, video) })
           } else if (this.playerId === page.id && page.video) {
             WatchPage({ screenId: screenId(page.id), measured: (width: number) => this.coverMotion.layout(this.getUIContext(), page.id, width),
+              cover: this.coverMotion.coverFor(page.id), flying: !!this.coverMotion.image && !!this.coverMotion.coverFor(page.id),
               revealFrame: () => this.coverMotion.reveal(page.id), backFromCaptions: () => this.backFromCaptions(),
               clearance: this.pageClearance(), updates: this.updates, invalidate: () => { this.revision++; },
               page: page, insets: this.edges, fullscreen: $fullscreen, panel: this.$panel, video: page.video, active: this.active,

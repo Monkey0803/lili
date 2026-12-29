@@ -217,8 +217,8 @@ export struct SeriesPage {
           }
         }, (p: Poster) => String(p.season_id))
       }
-    }.opacity(0.55 + 0.45 * this.entrance.progress)
-      .translate({ y: 6 * (1 - this.entrance.progress) })
+    }.opacity(this.entrance.opacity)
+      .translate({ y: this.entrance.offset })
       .onVisibleAreaChange([0], (visible: boolean) => this.entrance.visibility(visible))
       .onScrollStart(() => this.entrance.stop())
       .onTouch((event: TouchEvent) => { if (event.type === TouchType.Down) { this.entrance.stop(); } })

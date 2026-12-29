@@ -1,3 +1,4 @@
+import { Motion, MotionStyle, Tempo } from 'harmony_motion';
 import { detailWidth, PANE_GAP, PLAYER_FOOTER } from '../ui/Responsive';
 import { detail, Part, VideoInfo } from '../data/Bili';
 import { pgc } from '../data/Transport';
@@ -18,6 +19,7 @@ async function resolveVideo(target: VideoTarget): Promise<VideoInfo> {
 export struct PlayerLoading {
   @State pane: number = 0;
   @State pageHeight: number = 0;
+  @Prop cover: string = '';
   @Prop flying: boolean = false;
   screenId: string = '';
   private viewport: number = 0;
@@ -52,16 +54,18 @@ export struct PlayerLoading {
     Flex({ direction: this.pane ? FlexDirection.Row : FlexDirection.Column }) {
       Stack() {
         if (this.target.pic) {
-          Image(this.target.pic + '@640w_360h_1c.webp').width('100%').height('100%').objectFit(ImageFit.Contain).opacity(this.flying ? 0 : 1)
+          Image(this.cover || this.target.pic + '@640w_360h_1c.webp').width('100%').height('100%')
+            .objectFit(this.cover ? ImageFit.Cover : ImageFit.Contain).opacity(this.flying ? 0 : 1)
         }
-        if (!this.failed) {
+        if (!this.failed && !this.flying) {
           LoadingProgress().width($r('app.float.hui_tap_target_size')).height($r('app.float.hui_tap_target_size'))
             .padding($r('app.float.hui_space_s')).backgroundColor($r('app.color.hui_overlay_duration'))
             .borderRadius($r('app.float.hui_radius_round_18')).color(Color.White).accessibilityText('正在加载视频')
+            .transition(Motion.fade(MotionStyle.Quick))
         }
       }.id(this.screenId).width(this.pane ? 'calc(100% - ' + (this.pane + PANE_GAP) + 'vp)' : '100%')
         .aspectRatio(16 / 9).constraintSize({ maxHeight: this.pane ? this.pageHeight - PLAYER_FOOTER : '55%' })
-        .backgroundColor(Color.Black).flexShrink(0)
+        .backgroundColor(this.flying ? $r('app.color.start') : Color.Black).flexShrink(0)
         .onAreaChange(() => {
           if (this.viewport > 0) { this.measured(this.viewport - (this.pane ? this.pane + PANE_GAP : 0)); }
         })
@@ -77,7 +81,9 @@ export struct PlayerLoading {
         } else {
           this.placeholder('40%')
         }
-      }.padding($r('app.float.hui_space_l')).width(this.pane ? this.pane : '100%').margin({ left: this.pane ? PANE_GAP : 0 }).alignItems(HorizontalAlign.Start)
+      }.opacity(this.flying && !this.failed ? 0.55 : 1)
+        .animation(Motion.options(Tempo.Feedback))
+        .padding($r('app.float.hui_space_l')).width(this.pane ? this.pane : '100%').margin({ left: this.pane ? PANE_GAP : 0 }).alignItems(HorizontalAlign.Start)
     }.width('100%').height('100%')
       .onSizeChange((_old: SizeOptions, size: SizeOptions) => {
         const ui = this.getUIContext();

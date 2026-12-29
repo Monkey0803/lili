@@ -1,4 +1,4 @@
-import { Motion, MotionPolicy, MotionStyle, Tempo } from 'harmony_motion';
+import { Motion, NativeMotion, NativeTransition, MotionPolicy, MotionStyle, Tempo } from 'harmony_motion';
 
 // Measure the real label boxes so changes in font scale or count do not
 // require fixed indicator offsets.
@@ -24,16 +24,23 @@ export class TabPositions {
 export struct SelectionPulse {
   @Prop @Watch('changed') selected: boolean;
   @State factor: number = 1;
+  private pulse: NativeTransition = new NativeTransition();
   @BuilderParam content: () => void;
 
   changed(): void {
-    if (MotionPolicy.reduced || !this.selected) { this.factor = 1; return; }
-    const half = MotionPolicy.time(Tempo.Feedback, MotionStyle.Quick) / 2;
-    this.getUIContext().keyframeAnimateTo({}, [
-      { duration: half, curve: Curve.EaseOut, event: () => { this.factor = 1.06; } },
-      { duration: half, curve: Curve.EaseOut, event: () => { this.factor = 1; } }
-    ]);
+    const ui = this.getUIContext();
+    if (MotionPolicy.reduced || !this.selected) {
+      this.pulse.run(ui, NativeMotion.feedback(), () => { this.factor = 1; });
+      return;
+    }
+    this.pulse.run(ui, Motion.options(Tempo.Press, MotionStyle.Quick), () => {
+      this.factor = 1.055;
+    }, () => {
+      this.pulse.run(ui, NativeMotion.feedback(), () => { this.factor = 1; });
+    });
   }
+
+  aboutToDisappear(): void { this.pulse.cancel(); }
 
   build() {
     Stack() { this.content() }.scale({ x: this.factor, y: this.factor })

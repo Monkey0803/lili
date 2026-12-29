@@ -1,5 +1,5 @@
 import { SelectionPulse, countChange } from '../motion/Feedback';
-import { Motion, MotionStyle, Tempo } from 'harmony_motion';
+import { Motion, MotionStyle } from 'harmony_motion';
 import { preferences } from '@kit.ArkData';
 import { PreferenceStore } from '../data/PreferenceStore';
 import { HuiModeStore, HuiAppearance, HuiMaterialCapability, HuiTheme, HuiToggle, HuiIconButton } from 'harmony_ui';
@@ -100,8 +100,10 @@ export struct CountAction {
       }.clip(true)
     }.height($r('app.float.hui_control_small')).justifyContent(FlexAlign.Center)
       .accessibilityGroup(true).accessibilityRole(AccessibilityRoleType.BUTTON)
-      .attributeModifier(Motion.press(0.96, MotionStyle.Quick))
-      .animation(Motion.options(Tempo.Press, MotionStyle.Quick))
+      .stateStyles({
+        pressed: { .opacity(0.72) },
+        normal: { .opacity(1) }
+      })
       .accessibilityText(this.label + ' ' + this.count).accessibilitySelected(this.active)
       .onClick(this.run)
   }

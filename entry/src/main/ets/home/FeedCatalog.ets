@@ -1,3 +1,4 @@
+import { Motion, NativeMotion } from 'harmony_motion';
 import { FirstBatch } from '../motion/FirstBatch';
 import { tileId } from '../motion/HomeTransition';
 import { SearchHitCard } from '../search/SearchResults';
@@ -40,6 +41,8 @@ export struct FeedCatalog {
   reachedTop: () => void = () => {};
   firstChanged: (first: number) => void = () => {};
   widthChanged: (width: number) => void = () => {};
+  prepareCover: (key: string, url: string) => void = () => {};
+  releaseCover: (cancel: boolean) => void = () => {};
 
   @Builder
   card(v: VideoInfo, index: number, ranking: boolean, recommend: boolean) {
@@ -52,10 +55,17 @@ export struct FeedCatalog {
         Text(count(v.views)).fontSize($r('app.float.hui_font_size_metadata')).fontColor($r('app.color.secondary'))
       }.width('100%')
     }.alignItems(HorizontalAlign.Start)
+      .attributeModifier(Motion.press(0.985))
+      .animation(NativeMotion.feedback())
       .onVisibleAreaChange([0.65], (show: boolean) => startup.show(v.bvid, show, 0, 0, recommend))
       .onTouch((event: TouchEvent) => {
-        if (event.type === TouchType.Down && event.touches.length === 1) { startup.press(v); }
-        else if (event.type === TouchType.Cancel || event.touches.length > 1) { startup.cancelPress(); }
+        if (event.type === TouchType.Down && event.touches.length === 1) {
+          startup.press(v);
+          this.prepareCover(this.getUniqueId() + ':' + this.model.source.key(v), v.pic + '@640w_360h_1c.webp');
+        } else if (event.type === TouchType.Cancel || event.touches.length > 1) {
+          this.releaseCover(true);
+          startup.cancelPress();
+        } else if (event.type === TouchType.Up) { this.releaseCover(false); }
       })
       .onClick(() => this.play(v, index, this.getUniqueId() + ':' + this.model.source.key(v)))
   }
@@ -96,10 +106,10 @@ export struct FeedCatalog {
           }, (v: VideoInfo) => this.model.source.key(v))
         }
       }.columnsTemplate(this.model.filters.kind ? '1fr' : '1fr '.repeat(this.columns).trim()).rowsGap($r('app.float.hui_space_xl')).columnsGap($r('app.float.hui_space_m'))
-        .opacity(0.55 + 0.45 * this.entrance.progress)
-        .translate({ y: 6 * (1 - this.entrance.progress) })
+        .opacity(this.entrance.opacity)
+        .translate({ y: this.entrance.offset })
         .onVisibleAreaChange([0], (visible: boolean) => this.entrance.visibility(visible))
-        .onScrollStart(() => this.entrance.stop())
+        .onScrollStart(() => { this.releaseCover(true); this.entrance.stop(); })
         .width('100%').height('100%').cachedCount(2).scrollBar(BarState.Off)
         .edgeEffect(EdgeEffect.Spring, SHORT_SCROLL)
         .contentStartOffset(this.topInset)

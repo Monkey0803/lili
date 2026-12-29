@@ -1,6 +1,7 @@
 import { accessibility } from '@kit.AccessibilityKit';
+import { RestoreFrame } from '../ui/ListPositions';
 import { GestureHint } from './GestureHint';
-import { Motion, MotionController, MotionPolicy, Tempo, Easing } from 'harmony_motion';
+import { Motion, MotionStyle, NativeTransition, MotionPolicy, Tempo } from 'harmony_motion';
 import { PhoneRotation } from './PhoneRotation';
 import { Pose, rotationMode } from './VideoRotation';
 import { AVVolumePanel } from '@kit.AudioKit';
@@ -65,6 +66,9 @@ export struct WatchPage {
   screenId: string = '';
   private viewport: number = 0;
   measured: (width: number) => void = () => {};
+  @Prop cover: string = '';
+  @Prop flying: boolean = false;
+  @State private awaitingFrame: boolean = true;
   revealFrame: () => void = () => {};
   recent: Recent = new Recent();
   resume: number = 0;
@@ -161,7 +165,9 @@ export struct WatchPage {
       this.shot.endPreview();
     }
     if (this.panel) {
-      if (this.panel !== '简介' && this.panel !== '截图预览') { this.sheetKind = this.panel; }
+      if (this.panel !== '简介' && this.panel !== '截图预览' && this.panel !== '评论图片') {
+        this.sheetKind = this.panel;
+      }
       this.cancelGesture();
     } else { this.reveal(); }
   }
@@ -207,7 +213,10 @@ export struct WatchPage {
   @State chromeProgress: number = 1;
   private awaitingLayout: boolean = false;
   private restorePortrait: boolean = false;
-  private chromeMotion: MotionController = new MotionController((v: number) => { this.chromeProgress = v; });
+  private chromeMotion: NativeTransition = new NativeTransition();
+  private detailMotion: NativeTransition = new NativeTransition();
+  @State private detailProgress: number = 1;
+  private detailMounted: boolean = false;
   @State widthVp: number = 360;
   @State heightVp: number = 202;
   private mediaVolume: MediaVolumeGesture = new MediaVolumeGesture();
@@ -235,6 +244,7 @@ export struct WatchPage {
       if (this.active && !this.mini && !this.panel && !this.locked &&
         (!this.panKind || this.panKind === '音量')) { this.feedback(text, percent); }
     });
+    if (this.flying && !MotionPolicy.reduced) { this.detailProgress = 0; }
     this.shot.saved = () => { this.thumbnail = true; };
     this.shot.notify = (message: string) => this.feedback(message);
     if (this.recent.option(this.uid, 'playerBackend', [0, 1], 0) === 1) { this.surface = this.player.useMpv(); }
@@ -263,7 +273,10 @@ export struct WatchPage {
     this.skip = this.recent.setting(this.uid, 'skip', false);
     this.plan.mode = this.recent.playbackMode(this.uid, !!this.video.seasonId);
     if (!this.multiple() && this.plan.mode !== 2) { this.plan.mode = 0; }
-    this.player.frameShown = this.revealFrame;
+    this.player.frameShown = () => {
+      this.awaitingFrame = false;
+      this.revealFrame();
+    };
     this.player.durationChanged = () => {
       if (this.segments.rows.length && this.clipDuration !== this.player.duration) { this.updateClips(); }
     };
@@ -341,6 +354,7 @@ export struct WatchPage {
   }
 
   aboutToDisappear(): void {
+    this.detailMotion.cancel();
     this.resetChrome();
     this.rotationReady = false;
     this.rotation.stop();
@@ -446,8 +460,9 @@ export struct WatchPage {
   // Window orientation stays under DisplayWindow. Only sample the UI above the existing surface.
   private settleChrome(): void {
     if (!this.active || this.mini || MotionPolicy.reduced) { this.resetChrome(); return; }
-    this.chromeMotion.seek(0);
-    this.chromeMotion.run(this.getUIContext(), 1, MotionPolicy.time(Tempo.Feedback), Easing.EaseOut);
+    this.chromeMotion.run(this.getUIContext(), Motion.options(Tempo.Feedback), () => {
+      this.chromeProgress = 1;
+    });
   }
 
   // Window and player measurements may arrive in either order. On return,
@@ -486,8 +501,12 @@ export struct WatchPage {
     this.locked = false;
     this.cancelGesture();
     if (this.fullscreen) { this.restorePortrait = this.viewport > 0 && this.viewport < this.pageHeight; }
+    this.chromeMotion.cancel();
+    this.chromeProgress = MotionPolicy.reduced ? 1 : 0;
     this.awaitingLayout = true;
     this.displayWindow.setFull(this.fullscreen, pose === 'right');
+    // A wide window may already have the requested dimensions.
+    this.getUIContext().postFrameCallback(new RestoreFrame(() => this.settleLayout()));
     this.reveal();
   }
 
@@ -662,6 +681,7 @@ export struct WatchPage {
       this.resume = Math.max(0, saved?.progress ?? 0) * 1000;
     }
     this.system.describe(this.currentCid(), this.video.title, episode?.part || this.video.author || 'Lili');
+    if (!this.initialOpen) { this.awaitingFrame = false; }
     this.player.start(episode?.bvid || this.video.bvid, this.currentCid(), this.surface.getXComponentSurfaceId(),
       this.resume, episode?.epId, !this.initialOpen || this.recent.setting(this.uid, 'startPlay', true),
       this.initialOpen ? this.page.clicked : 0);
@@ -786,13 +806,17 @@ export struct WatchPage {
     DanmakuBar({ showDanmaku: $showDanmaku, fullscreen: this.fullscreen, panel: this.$panel, compose: () => this.compose() })
   }
 
+  private holdingCover(): boolean {
+    return !!this.cover && this.awaitingFrame && !this.mini && !this.fullscreen;
+  }
+
   @Builder
   screen() {
     Stack() {
       HuiVideoPlayer({ surfaceKey: 'surface', controller: this.surface,
         frameWidth: frameWidth(this.ratio, this.widthVp, this.heightVp),
         frameHeight: frameHeight(this.ratio, this.widthVp, this.heightVp), onReady: () => this.start(),
-        loading: !this.mini && !this.player.error && !this.player.reconnecting &&
+        loading: !this.holdingCover() && !this.mini && !this.player.error && !this.player.reconnecting &&
           (!this.player.ready || (this.player.playing && this.player.buffering)),
         onPanStart: () => { this.panKind = ''; },
         onPan: (event: GestureEvent) => this.updatePan(event),
@@ -814,7 +838,22 @@ export struct WatchPage {
         onTap: () => {
           if (this.controls) { this.controls = false; } else { this.reveal(); }
         } })
-      Canvas(this.barrage.canvas).opacity(0.8 + 0.2 * this.chromeProgress).width('100%').height('100%').hitTestBehavior(HitTestMode.None)
+      if (this.holdingCover()) {
+        if (this.flying) {
+          Row().width('100%').height('100%').backgroundColor($r('app.color.start'))
+            .hitTestBehavior(HitTestMode.None).accessibilityLevel('no')
+        }
+        Image(this.cover).objectFit(ImageFit.Cover).width('100%').height('100%')
+          .opacity(this.flying ? 0 : 1).hitTestBehavior(HitTestMode.None).accessibilityLevel('no')
+          .transition(TransitionEffect.asymmetric(TransitionEffect.IDENTITY, Motion.fade(MotionStyle.Quick)))
+        if (!this.flying && !this.player.error && !this.player.reconnecting &&
+          (!this.player.ready || this.player.playing) && !this.changing) {
+          LoadingProgress().width($r('app.float.hui_size_32')).height($r('app.float.hui_size_32'))
+            .color(Color.White).accessibilityText('正在加载视频').hitTestBehavior(HitTestMode.None)
+            .transition(Motion.fade(MotionStyle.Quick))
+        }
+      }
+      Canvas(this.barrage.canvas).width('100%').height('100%').hitTestBehavior(HitTestMode.None)
       if (!this.mini && this.player.ready && (this.captions.first || this.captions.second)) {
         Column() {
           Blank()
@@ -824,7 +863,7 @@ export struct WatchPage {
           }.constraintSize({ maxWidth: '94%' }).padding({ left: $r('app.float.hui_space_compact'), right: $r('app.float.hui_space_compact'), top: $r('app.float.hui_space_xxs'), bottom: $r('app.float.hui_space_xxs') })
             .borderRadius($r('app.float.hui_radius_badge')).backgroundColor('rgba(0,0,0,' + this.look.shade / 100 + ')')
         }.width('100%').height('100%').hitTestBehavior(HitTestMode.None)
-          .padding(this.captionPadding()).opacity(0.8 + 0.2 * this.chromeProgress)
+          .padding(this.captionPadding())
       }
       if (this.mini) {
         HuiButton({ theme: this.ui, label: '画中画播放中 · 返回播放器',
@@ -988,6 +1027,16 @@ export struct WatchPage {
     }.width('100%').layoutWeight(1)
   }
 
+  private enterDetails(): void {
+    if (this.detailMounted) { return; }
+    this.detailMounted = true;
+    if (this.detailProgress === 1) { return; }
+    const delay = MotionPolicy.time(Tempo.Stagger);
+    this.detailMotion.run(this.getUIContext(), Motion.options(Tempo.Panel, MotionStyle.Quick, delay), () => {
+      this.detailProgress = 1;
+    });
+  }
+
   build() {
     Stack() {
       // Keep one surface and one detail subtree while the container changes direction.
@@ -1028,7 +1077,9 @@ export struct WatchPage {
           else { this.videoInfo() }
         }.width(this.detailPane ? this.detailPane : '100%').height(this.detailPane ? '100%' : undefined)
           .margin({ left: this.detailPane ? PANE_GAP : 0 }).flexGrow(this.detailPane ? 0 : 1)
-          .opacity(this.chromeProgress).translate({ y: 8 * (1 - this.chromeProgress) })
+          .opacity((0.8 + 0.2 * this.chromeProgress) * (0.45 + 0.55 * this.detailProgress))
+          .translate({ y: 8 * (1 - this.chromeProgress) + 6 * (1 - this.detailProgress) })
+          .onAppear(() => this.enterDetails())
           .flexBasis(this.detailPane ? this.detailPane : 0).visibility(this.fullscreen ? Visibility.None : Visibility.Visible)
       }.width('100%').height('100%').backgroundColor(this.fullscreen ? Color.Black : $r('app.color.start'))
         .onSizeChange((_old: SizeOptions, size: SizeOptions) => {
@@ -1061,6 +1112,7 @@ export struct WatchPage {
               run: () => { this.panel = ''; } })
           }.margin({ top: this.insets.top, right: this.insets.right })
         }.width('100%').height('100%').backgroundColor(Color.Black)
+          .transition(Motion.fade(MotionStyle.Quick))
       }
       if (this.panel === '评论图片') {
         ActionSheet({ model: this.social, panel: this.$panel, login: this.login })
@@ -1074,7 +1126,10 @@ export struct WatchPage {
         visible: !!this.panel && this.panel !== '截图预览' && this.panel !== '评论图片' && this.panel !== '简介', side: this.fullscreen, sideWidth: PANEL_WIDTH,
         floatingSide: true, sideInsets: this.insets, onBack: this.backFromCaptions,
         initialSize: this.panelHeight(), showClose: false, locked: this.panelLocked(),
-        onDismiss: () => { this.panel = ''; } }) {
+        onDismiss: () => {
+          // A delayed native dismiss must not close a new dialog or image preview.
+          if (this.panel === this.sheetKind) { this.panel = ''; }
+        } }) {
         Column() {
           if (this.sheetKind === '倍速' || this.sheetKind === '视频合集' || this.sheetKind === '视频章节' || this.sheetKind === '画质' || this.sheetKind === '选集') {
             WatchPicker({ player: this.player, video: this.video, points: this.points, part: this.part,
