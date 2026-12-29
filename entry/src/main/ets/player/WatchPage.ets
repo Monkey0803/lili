@@ -207,6 +207,7 @@ export struct WatchPage {
   private hintTimer: number = -1;
   @State locked: boolean = false;
   private wasPlaying: boolean = false;
+  @State quickMenu: string = '';
   private hideTimer: HuiVideoControlsTimer = new HuiVideoControlsTimer();
   @State detailPane: number = 0;
   @State pageHeight: number = 0;
@@ -311,6 +312,7 @@ export struct WatchPage {
       this.feedback('后台播放不可用');
     };
     this.player.changed = (force: boolean) => {
+      if (!this.player.ready && this.quickMenu) { this.quickMenu = ''; }
       if (this.player.ready || this.player.reconnecting) { this.automatic = undefined; }
       if (this.wasPlaying !== this.player.playing) {
         this.wasPlaying = this.player.playing;
@@ -495,6 +497,7 @@ export struct WatchPage {
   }
 
   modeChanged(): void {
+    this.quickMenu = '';
     const pose = this.automaticPose;
     this.automaticPose = undefined;
     if (!pose) { this.rotation.manual(); }
@@ -661,6 +664,7 @@ export struct WatchPage {
   }
 
   private start(): void {
+    this.quickMenu = '';
     this.thumbnail = false;
     this.shot.reset();
     this.cancelGesture();
@@ -710,7 +714,7 @@ export struct WatchPage {
   private reveal(): void {
     this.controls = true;
     this.hideTimer.schedule(4000,
-      () => (this.player.playing || this.locked) && this.drag < 0 && !this.panel && !this.panKind,
+      () => (this.player.playing || this.locked) && this.drag < 0 && !this.panel && !this.quickMenu && !this.panKind,
       () => { this.controls = false; });
   }
 
@@ -897,7 +901,7 @@ export struct WatchPage {
         GestureHint({ label: this.hint, level: this.hintLevel })
       }
       if (this.controls && !this.locked && !this.mini) {
-        PlaybackControls({ markers: this.markers, player: this.player, fullscreen: $fullscreen, panel: this.$panel, controlsHeight: $controlsHeight,
+        PlaybackControls({ quickMenu: $quickMenu, markers: this.markers, player: this.player, fullscreen: $fullscreen, panel: this.$panel, controlsHeight: $controlsHeight,
           insets: this.insets, drag: $drag, total: this.video.parts.length, multiple: this.multiple(),
           previousEnabled: this.canStep(-1), nextEnabled: this.canStep(1),
           title: this.video.parts.length > 1 ? (this.video.seasonId ? '' : 'P' + (this.part + 1) + '  ') +
@@ -969,7 +973,6 @@ export struct WatchPage {
 
   private panelHeight(): Length {
     switch (this.panel) {
-      case '画质': return Math.min(560, 190 + this.player.choices.length * 50);
       case '发弹幕':
       case '发表评论': return EDITOR_SHEET_HEIGHT;
       case '空降助手':
@@ -1131,7 +1134,7 @@ export struct WatchPage {
           if (this.panel === this.sheetKind) { this.panel = ''; }
         } }) {
         Column() {
-          if (this.sheetKind === '倍速' || this.sheetKind === '视频合集' || this.sheetKind === '视频章节' || this.sheetKind === '画质' || this.sheetKind === '选集') {
+          if (this.sheetKind === '视频合集' || this.sheetKind === '视频章节' || this.sheetKind === '选集') {
             WatchPicker({ player: this.player, video: this.video, points: this.points, part: this.part,
               sheetKind: this.sheetKind, cid: this.currentCid(), panel: this.$panel,
               feedback: (message: string) => this.feedback(message), reveal: () => this.reveal(),
@@ -1152,7 +1155,7 @@ export struct WatchPage {
                 this.player.seek(ms);
               } })
           } else if (this.sheetKind === '播放设置') {
-            PlaySheet({ recent: this.recent, uid: this.uid, rotationChanged: () => this.refreshRotation(),
+            PlaySheet({ player: this.player, recent: this.recent, uid: this.uid, rotationChanged: () => this.refreshRotation(),
               community: !this.video.seasonId && !this.video.parts[this.part]?.epId, panel: this.$panel, plan: this.plan, backgroundPlay: $backgroundPlay,
               animeMode: this.player.animeMode, fallback: this.player.animeFallback,
               canChange: this.player.ready && !this.player.switchingAnime && !this.changing,

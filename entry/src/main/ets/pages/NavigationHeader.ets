@@ -23,6 +23,13 @@ interface RootActionOptions {
   run: () => void;
 }
 
+interface TitleChipsOptions {
+  controller: HuiChipGroupController;
+  labels: string[];
+  selectedIndex: number;
+  onPick: (index: number) => void;
+}
+
 @Component
 export struct NavigationHeader {
   @Consume ui: HuiTheme;
@@ -91,6 +98,15 @@ export struct NavigationHeader {
   }
 
   @Builder
+  titleChips($$: TitleChipsOptions) {
+    HuiChipGroup({ controller: $$.controller, labels: $$.labels, theme: this.ui, edgeSpace: 0,
+      itemHeight: ROOT_BUTTON_SIZE, groupHeight: GROUP_HEIGHT,
+      titleBarBackground: homeButtonBackground(), textColor: $r('app.color.ink'), selectedTextColor: this.ui.accent,
+      selectedIndex: $$.selectedIndex, onSelectedIndexChange: $$.onPick })
+      .layoutWeight(1).clip(true)
+  }
+
+  @Builder
   homeChip(name: string, index: number) {
     this.rootAction({ label: name, selected: this.feed.section === index, run: () => this.pickHome(index) })
   }
@@ -155,12 +171,8 @@ export struct NavigationHeader {
         }.width($r('app.float.hui_tap_target_size')).height($r('app.float.hui_tap_target_size')).accessibilityText('账号管理').onClick(() => { if (this.accounts.current) { this.openLogin(); } })
         // ChipGroupV2 selects its first item on remount when given an empty selection.
         if (deviceInfo.apiAvailable('26.0.0') && this.feed.section !== FeedTab.Channel) {
-          HuiChipGroup({ controller: this.filters[0], labels: this.homeLabels, theme: this.ui, edgeSpace: 0,
-            itemHeight: ROOT_BUTTON_SIZE, groupHeight: GROUP_HEIGHT,
-            titleBarBackground: homeButtonBackground(), textColor: $r('app.color.ink'), selectedTextColor: this.ui.accent,
-            selectedIndex: this.feed.section,
-            onSelectedIndexChange: (index: number) => this.pickHome(index) })
-            .layoutWeight(1).clip(true)
+          this.titleChips({ controller: this.filters[0], labels: this.homeLabels,
+            selectedIndex: this.feed.section, onPick: (index: number) => this.pickHome(index) })
         } else {
           this.categories()
         }
@@ -176,10 +188,8 @@ export struct NavigationHeader {
     } else if (this.tab === 1) {
       Row({ space: $r('app.float.hui_space_s') }) {
         if (deviceInfo.apiAvailable('26.0.0')) {
-          HuiChipGroup({ controller: this.filters[1], labels: CATEGORIES, theme: this.ui, edgeSpace: 0,
-            itemHeight: ROOT_BUTTON_SIZE, groupHeight: GROUP_HEIGHT,
-            selectedIndex: this.seriesKind, onSelectedIndexChange: (index: number) => this.pickSeries(index) })
-            .layoutWeight(1).clip(true)
+          this.titleChips({ controller: this.filters[1], labels: CATEGORIES,
+            selectedIndex: this.seriesKind, onPick: (index: number) => this.pickSeries(index) })
         } else {
           this.seriesCategories()
         }

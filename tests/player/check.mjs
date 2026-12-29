@@ -223,6 +223,107 @@ const { Playback: TestPlayer, RATES, RATE_LABELS, routeTiming } = runInNewContex
     return { url: 'dash', quality: 32, codec: 1, codecs: [1], choices: [32] };
   }
 });
+// The menu and the playback action must agree even when the stream changes.
+{
+  const player = new TestPlayer();
+  player.codecs = [1, 3];
+  assert.equal(player.canSelectCodec(0), false);
+  player.ready = true;
+  assert.deepEqual([0, 1, 2, 3].map(id => player.canSelectCodec(id)), [true, true, false, true]);
+  player.codecs = [1];
+  player.selectCodec(3);
+  assert.equal(player.preferred, 0);
+  let retries = 0;
+  player.manualRetry = () => retries++;
+  player.codec = 1;
+  player.selectCodec(0);
+  assert.equal(retries, 0, 'automatic selection already resolves to an actual codec');
+  player.selectCodec(1);
+  player.selectCodec(1);
+  assert.equal(retries, 1);
+  player.codecs = [1, 3];
+  player.preferred = 3;
+  player.selectCodec(3);
+  assert.equal(retries, 2, 'retry a manual preference after fallback');
+  player.selectCodec(0);
+  assert.equal(retries, 3, 'manual to automatic reopens the stream');
+}
+
+// Run the actual menu builders and page lifecycle methods without rendering ArkUI.
+{
+  const methods = (name, names) => {
+    const source = read('player/' + name);
+    return names.map(key => {
+      const start = source.search(new RegExp('^  (?:private )?' + key + '\\(', 'm'));
+      assert.ok(start >= 0, name + '.' + key);
+      return source.slice(start, source.indexOf('\n  }', start) + 4);
+    }).join('\n');
+  };
+  const timer = readFileSync(new URL('../../entry/oh_modules/harmony_ui/src/main/ets/media/HuiVideo.ets',
+    import.meta.url), 'utf8').match(/class HuiVideoControlsTimer \{[\s\S]*?^\}/m)[0];
+  const { Controls, Watch, HuiVideoControlsTimer } = runInNewContext(stripTypeScriptTypes(
+    timer + '\nclass Controls {\n' + methods('PlaybackControls', ['menuSpec', 'dismissQuickMenu']) +
+    '\n' + methods('PlaySheet', ['codecMenu']) + '\n}\nclass Watch {\n' +
+    methods('WatchPage', ['start', 'modeChanged', 'reveal']) + '\n}\n') + '({Controls, Watch, HuiVideoControlsTimer})', {
+    RATES, RATE_LABELS, CODECS: ['自动', 'AVC'], qualityLabel: String, choiceMenu: (_, __, pick) => pick,
+    setTimeout: schedule, clearTimeout: id => timers.delete(id), MotionPolicy: { reduced: true }, RestoreFrame: class {}
+  });
+  const player = new TestPlayer();
+  const picks = [];
+  Object.assign(player, { ready: true, playing: true, choices: [32],
+    selectQuality: id => picks.push(id), setRate: rate => picks.push(rate), selectCodec: id => picks.push(id) });
+  const reset = { reset() {} };
+  const watch = Object.assign(new Watch(), {
+    player, drag: -1, hideTimer: new HuiVideoControlsTimer(), cancelGesture() {},
+    rotation: { manual() {} }, chromeMotion: { cancel() {} }, displayWindow: { setFull() {} },
+    getUIContext: () => ({ postFrameCallback() {} }), shot: reset, composer: reset, barrage: reset,
+    video: { bvid: 'next', parts: [{ cid: 102 }] }, part: 0, currentCid: () => 102, page: {}, resetSegments() {},
+    captions: { reset() {}, discover() {} }, system: { describe() {} }, surface: { getXComponentSurfaceId: () => 'surface' }
+  });
+  const controls = Object.assign(new Controls(), { player, reveal: () => watch.reveal() });
+  Object.defineProperty(controls, 'quickMenu', {
+    get: () => watch.quickMenu, set: value => { watch.quickMenu = value; }
+  });
+  watch.quickMenu = '画质';
+  watch.reveal();
+  advance(4000);
+  assert.equal(watch.controls, true);
+  controls.dismissQuickMenu('倍速');
+  assert.equal(watch.quickMenu, '画质');
+  controls.dismissQuickMenu('画质');
+  advance(4000);
+  assert.equal(watch.controls, false);
+  for (const fullscreen of [true, false]) {
+    watch.quickMenu = '倍速';
+    watch.fullscreen = fullscreen;
+    watch.modeChanged();
+    assert.equal(watch.quickMenu, '');
+    advance(4000);
+    assert.equal(watch.controls, false);
+  }
+  const oldChoices = [controls.menuSpec('画质'), controls.menuSpec('倍速'), controls.codecMenu()];
+  watch.quickMenu = '画质';
+  watch.start();
+  assert.equal(watch.quickMenu, '');
+  watch.hideTimer.cancel();
+  await flush();
+  const engine = engines.at(-1);
+  engine.handlers.stateChange('initialized');
+  await flush();
+  engine.handlers.stateChange('prepared');
+  await flush();
+  assert.equal(player.ready, true);
+  assert.deepEqual([...player.choices], [32]);
+  oldChoices.forEach(pick => pick(0));
+  assert.deepEqual(picks, [], 'old menu cannot change the next stream with identical choices');
+  controls.menuSpec('画质')(0);
+  controls.menuSpec('倍速')(1);
+  controls.codecMenu()(1);
+  assert.deepEqual(picks, [32, RATES[1], 1]);
+  player.stop();
+  console.log('PASS quick menu hide timer, rotation, stream replacement and stale selections');
+}
+
 const test = new TestPlayer();
 async function begin() {
   test.start('BV', 12, 'surface', 123000, 2);

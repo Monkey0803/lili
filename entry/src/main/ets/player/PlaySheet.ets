@@ -7,7 +7,8 @@ import { HuiSheetHeader, HuiTheme, HuiButton, huiMenuOptions, HuiMenu, HuiSettin
 import { SwitchControl } from '../ui/Appearance';
 import { choiceMenu, MenuLabel, PREFERENCE_VALUE_MAX } from '../ui/Menu';
 import { MODES, playbackModes, PlayPlan, TIMER_LABELS, TIMER_VALUES } from './PlayPlan';
-import { timeLabel } from '../data/Bili';
+import { Playback } from './Playback';
+import { CODECS, timeLabel } from '../data/Bili';
 
 @Component
 export struct PlaySheet {
@@ -15,6 +16,7 @@ export struct PlaySheet {
   recent: Recent = new Recent();
   @Prop uid: string;
   rotationChanged: () => void = () => {};
+  @ObjectLink player: Playback;
   @ObjectLink plan: PlayPlan;
   @Prop community: boolean = false;
   @Prop animeMode: number = 0;
@@ -35,6 +37,17 @@ export struct PlaySheet {
     const modes = playbackModes(this.multiple);
     return choiceMenu(modes.map((mode: number) => MODES[mode]), modes.indexOf(this.plan.mode),
       (index: number) => this.choose(modes[index]));
+  }
+
+  private codecMenu(): MenuSpec {
+    const player = this.player;
+    return choiceMenu(CODECS, player.preferred, player.bindStreamChoice((index: number) => player.selectCodec(index)),
+      undefined, (index: number) => player.canSelectCodec(index));
+  }
+
+  @Builder
+  codecOptions() {
+    HuiMenu(this.codecMenu().inWindow(this.getUIContext()), this.ui)
   }
 
   @Builder
@@ -63,7 +76,7 @@ export struct PlaySheet {
       HuiSheetHeader({ theme: this.ui, title: '播放设置',
         close: () => { this.panel = ''; } })
       Scroll() {
-        Column({ space: $r('app.float.hui_space_dense') }) {
+        Column({ space: $r('app.float.hui_space_m') }) {
           Row() {
             HuiButton({ theme: this.ui, showIcon: true, icon: $r('sys.symbol.smal_window_playback'), label: '画中画',
               compact: true, onTap: () => { this.panel = ''; this.pip(); } })
@@ -80,6 +93,15 @@ export struct PlaySheet {
             if (PHONE_ROTATION) {
               RotationSetting({ compact: true, recent: this.recent, uid: this.uid, changed: this.rotationChanged })
             }
+            Row() {
+              HuiSettingRow({ title: '视频编码' }) {
+                MenuLabel({ compact: true, label: this.player.preferred === this.player.codec || !this.player.codec ?
+                  CODECS[this.player.preferred] : CODECS[this.player.preferred] + ' · 当前 ' + CODECS[this.player.codec] })
+                  .constraintSize({ maxWidth: PREFERENCE_VALUE_MAX })
+              }
+            }.width('100%').accessibilityGroup(true).accessibilityRole(AccessibilityRoleType.BUTTON)
+              .enabled(this.player.ready).opacity(this.player.ready ? 1 : 0.5)
+              .bindMenu(this.codecOptions(), huiMenuOptions(this.ui, { placement: Placement.BottomRight }))
             Row() {
               HuiSettingRow({ title: 'Anime4K 超分' }) {
                 MenuLabel({ compact: true, label: this.fallback ? '已回退原画' : ANIME_MODES[this.animeMode] })

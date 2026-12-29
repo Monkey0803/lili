@@ -1,11 +1,12 @@
 import { separateSeek } from '../ui/Responsive';
 import { Motion, MotionStyle } from 'harmony_motion';
-import { HuiEdges, HuiVideoSeekBar, HuiTheme } from 'harmony_ui';
+import { HuiEdges, HuiVideoSeekBar, HuiTheme, HuiMenu, huiMenuOptions, MenuSpec } from 'harmony_ui';
 import { IconAction } from '../ui/Appearance';
 import { qualityLabel, timeLabel } from '../data/Bili';
 import { Clip } from './Segments';
 import { CLIP_COLORS } from './SegmentSheet';
-import { Playback } from './Playback';
+import { choiceMenu } from '../ui/Menu';
+import { Playback, RATES, RATE_LABELS } from './Playback';
 
 @Component
 export struct PlaybackControls {
@@ -15,6 +16,7 @@ export struct PlaybackControls {
   @Link drag: number;
   @Link fullscreen: boolean;
   @Link panel: string;
+  @Link quickMenu: string;
   @Link controlsHeight: number;
   @Prop insets: HuiEdges;
   @Prop title: string;
@@ -104,10 +106,47 @@ export struct PlaybackControls {
       .onSizeChange((_old: SizeOptions, size: SizeOptions) => { this.barWidth = Number(size.width); })
   }
 
+  private menuSpec(kind: string): MenuSpec {
+    const player = this.player;
+    if (kind === '倍速') {
+      return choiceMenu(RATE_LABELS, RATES.indexOf(player.rate),
+        player.bindStreamChoice((index: number) => player.setRate(RATES[index])));
+    }
+    const qualities = player.choices.slice();
+    return choiceMenu(qualities.map((id: number) => qualityLabel(id)), qualities.indexOf(player.quality),
+      player.bindStreamChoice((index: number) => player.selectQuality(qualities[index])));
+  }
+
+  private dismissQuickMenu(kind: string): void {
+    if (this.quickMenu !== kind) { return; }
+    this.quickMenu = '';
+    this.reveal();
+  }
+
+  @Builder
+  options(kind: string) {
+    HuiMenu(this.menuSpec(kind).inWindow(this.getUIContext()), this.ui)
+  }
+
+  @Builder
+  quickAction(kind: string, label: () => string) {
+    Row() {
+      this.action(label, () => {
+        if (this.player.ready && (kind !== '画质' || this.player.choices.length > 0)) {
+          this.quickMenu = kind;
+        }
+      })
+    }.accessibilityGroup(true).accessibilityText(kind + ' ' + label()).accessibilityRole(AccessibilityRoleType.BUTTON)
+      .bindMenu(this.quickMenu === kind, this.options(kind), huiMenuOptions(this.ui, {
+        placement: this.fullscreen ? Placement.TopRight : Placement.BottomRight,
+        onDisappear: () => this.dismissQuickMenu(kind)
+      }))
+  }
+
   @Builder
   quickChoices() {
-    this.action(() => qualityLabel(this.player.quality), () => { if (this.player.ready) { this.panel = '画质'; } })
-    this.action(() => String(this.player.rate), () => { if (this.player.ready) { this.panel = '倍速'; } })
+    this.quickAction('画质', () => qualityLabel(this.player.quality))
+    this.quickAction('倍速', () => String(this.player.rate))
     if (this.fullscreen && this.multiple && this.total <= 1) {
       this.action(() => '合集', () => { this.panel = '视频合集'; })
     } else if (this.total > 1) {

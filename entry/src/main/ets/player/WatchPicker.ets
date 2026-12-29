@@ -1,8 +1,8 @@
 import { SHORT_SCROLL } from '../ui/ScrollNavigation';
-import { HuiSheetHeader, HuiTheme, HuiChoiceChip } from 'harmony_ui';
+import { HuiSheetHeader, HuiTheme, huiExtent } from 'harmony_ui';
 import { Point } from './VideoDetails';
-import { CollectionItem, VideoInfo, Part, timeLabel, qualityLabel, CODECS } from '../data/Bili';
-import { Playback, RATES } from './Playback';
+import { CollectionItem, VideoInfo, Part, timeLabel } from '../data/Bili';
+import { Playback } from './Playback';
 
 @Component
 export struct WatchPicker {
@@ -26,7 +26,7 @@ export struct WatchPicker {
         .textOverflow({ overflow: TextOverflow.Ellipsis })
       if (current) { SymbolGlyph($r('sys.symbol.checkmark')).fontSize($r('app.float.hui_icon_size_small')).fontColor([this.ui.accent]) }
     }.padding({ left: $r('app.float.hui_space_m'), right: $r('app.float.hui_space_m') }).height($r('app.float.hui_size_50')).width('100%').borderRadius($r('app.float.hui_radius_media'))
-      .backgroundColor(current ? this.ui.tint : $r('app.color.surface'))
+      .backgroundColor(current ? this.ui.tint : Color.Transparent)
       .onClick(() => { this.panel = ''; pick(); this.reveal(); })
   }
 
@@ -47,12 +47,8 @@ export struct WatchPicker {
       HuiSheetHeader({ theme: this.ui, title: this.sheetKind === '视频合集' ? this.video.collectionTitle :
         this.sheetKind === '选集' ? '选集 · ' + this.video.parts.length : this.sheetKind,
         close: () => { this.panel = ''; this.reveal(); } })
-      List({ initialIndex: this.initialRow() }) {
-        if (this.sheetKind === '倍速') {
-          ForEach(RATES, (rate: number) => {
-            ListItem() { this.choice(String(rate), this.player.rate === rate, () => this.player.setRate(rate)) }
-          })
-        } else if (this.sheetKind === '视频章节') {
+      List({ initialIndex: this.initialRow(), space: huiExtent(this.getUIContext(), $r('app.float.hui_space_s')) }) {
+        if (this.sheetKind === '视频章节') {
           ForEach(this.points, (p: Point) => {
             ListItem() {
               this.choice(timeLabel(p.from) + '   ' + p.content,
@@ -84,23 +80,6 @@ export struct WatchPicker {
               })
             }
           }, (item: Part) => String(item.epId || item.cid))
-        } else {
-          ListItem() {
-            Column({ space: $r('app.float.hui_space_s') }) {
-              Text('视频编码 · 当前 ' + CODECS[this.player.codec]).fontSize($r('app.float.hui_font_size_section')).fontColor($r('app.color.secondary'))
-              Row({ space: $r('app.float.hui_space_compact') }) {
-                ForEach(CODECS, (label: string, index: number) => {
-                  HuiChoiceChip({ theme: this.ui, label: label, block: true, compact: true,
-                    selected: this.player.preferred === index, disabled: !!index && !this.player.codecs.includes(index),
-                    onPick: () => { this.panel = ''; this.player.selectCodec(index); this.reveal(); } }).layoutWeight(1)
-                })
-              }.width('100%')
-              Text('仅显示当前可用画质，灰色编码受片源或设备限制').fontColor($r('app.color.secondary')).fontSize($r('app.float.hui_font_size_label'))
-            }.width('100%').padding($r('app.float.hui_space_s')).alignItems(HorizontalAlign.Start)
-          }
-          ForEach(this.player.choices, (id: number) => {
-            ListItem() { this.choice(qualityLabel(id), this.player.quality === id, () => this.player.selectQuality(id)) }
-          })
         }
       }.scrollBar(BarState.Off).width('100%').layoutWeight(1)
         .edgeEffect(EdgeEffect.Spring, SHORT_SCROLL)

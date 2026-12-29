@@ -324,9 +324,21 @@ export class Playback {
     this.retry();
   }
 
+  // A menu can outlive the stream that supplied its choices, even for a replay of the same CID.
+  bindStreamChoice(pick: (index: number) => void): (index: number) => void {
+    const version = this.version;
+    return (index: number): void => {
+      if (this.ready && this.version === version) { pick(index); }
+    };
+  }
+
+  canSelectCodec(id: number): boolean {
+    return this.ready && (id === 0 || this.codecs.includes(id));
+  }
+
   selectCodec(id: number): void {
-    if (!this.ready || (id && !this.codecs.includes(id))) { return; }
-    if (this.preferred === id && this.codec === id) { return; }
+    if (!this.canSelectCodec(id)) { return; }
+    if (this.preferred === id && (id === 0 || this.codec === id)) { return; }
     this.preferred = id;
     this.manualRetry();
   }
