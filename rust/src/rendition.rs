@@ -51,6 +51,7 @@ fn path(url: &str) -> &str {
 }
 
 pub struct Rendition {
+    pub reserve: crate::reserve::Reserve,
     route: i64,
     invalid: Cell<u8>,
     total: Cell<u64>,
@@ -76,7 +77,25 @@ impl Rendition {
                 }
             }
         }
+        let mut reserve = crate::reserve::Reserve::default();
+        if let Some(dir) = meta["cacheDir"].as_str()
+            && !dir.is_empty()
+            && meta["progressive"].is_object()
+        {
+            reserve.dir = dir.to_owned();
+        } else if let Some(dir) = meta["cacheDir"].as_str()
+            && !dir.is_empty()
+            && let Some((start, end)) = track["SegmentBase"]["indexRange"]
+                .as_str()
+                .and_then(|range| range.split_once('-'))
+            && let (Ok(start), Ok(end)) = (start.parse::<u64>(), end.parse::<u64>())
+        {
+            reserve.dir = dir.to_owned();
+            reserve.index_start = start;
+            reserve.index_end = end.saturating_add(1);
+        }
         Some(Self {
+            reserve,
             route: meta["route"].as_i64().unwrap_or(-1),
             invalid: Cell::new(0),
             total: Cell::new(0),
@@ -112,6 +131,22 @@ impl Rendition {
                 .position(|u| authority(u) == host.authority)
         {
             self.current.set(i);
+        }
+    }
+
+    // A speculative miss must not consume player retries, blacklist mirrors
+    // or turn a usable session into an expired one.
+    pub fn prefetch(&self, pos: u64, out: &mut [u8]) -> u64 {
+        let mut report = RangeReport::default();
+        let size = self.read(&self.urls[self.current.get()], pos, out, &mut report);
+        let tag = self.tag.get();
+        if size == self.total.get()
+            && report.valid(pos, out.len(), size)
+            && (tag[0][0] == 0 || tag == report.etag)
+        {
+            size
+        } else {
+            0
         }
     }
 
@@ -272,7 +307,7 @@ pub fn respond(
     range: &str,
     head: bool,
     kind: &str,
-    mut fetch: impl FnMut(u64, &mut [u8]) -> u64,
+    mut fetch: impl FnMut(u64, &mut [u8]) -> (u64, usize),
 ) -> io::Result<()> {
     let partial = !range.is_empty();
     let (mut pos, mut last) = if partial {
@@ -307,7 +342,7 @@ pub fn respond(
     let mut size = 0;
     loop {
         let len = ((last - pos).min(buf.len() as u64 - 1) + 1) as usize;
-        let total = fetch(pos, &mut buf[..len]);
+        let (total, available) = fetch(pos, &mut buf[..len]);
         if size == 0 {
             if total <= pos {
                 return out.write_all(
@@ -335,7 +370,10 @@ pub fn respond(
         } else if total != size {
             return Err(io::ErrorKind::UnexpectedEof.into());
         }
-        let n = (last - pos + 1).min(len as u64) as usize;
+        let n = (last - pos + 1).min(available as u64) as usize;
+        if n == 0 || n > len {
+            return Err(io::ErrorKind::UnexpectedEof.into());
+        }
         out.write_all(&buf[..n])?;
         pos += n as u64;
         if pos > last {
@@ -452,7 +490,7 @@ mod tests {
             starts.push(pos);
             assert!(buf.len() <= 1048576);
             buf.fill(42);
-            1048700
+            (1048700, buf.len())
         })
         .unwrap();
         assert_eq!(starts, [120, 1048696]);
@@ -461,7 +499,7 @@ mod tests {
         result.clear();
         respond(&mut result, "bytes=10-12", true, "video", |_, buf| {
             assert_eq!(buf.len(), 1);
-            100
+            (100, buf.len())
         })
         .unwrap();
         assert!(result.ends_with(b"\r\n\r\n"));
@@ -480,7 +518,7 @@ mod tests {
             assert!(result.starts_with(b"HTTP/1.1 416"));
         }
         let mut result = Vec::new();
-        respond(&mut result, "bytes=0-10", false, "video", |_, _| 0).unwrap();
+        respond(&mut result, "bytes=0-10", false, "video", |_, _| (0, 0)).unwrap();
         assert!(result.starts_with(b"HTTP/1.1 502"));
     }
 }

@@ -4,6 +4,7 @@ mod dm;
 mod prefix;
 mod relay_stats;
 mod rendition;
+mod reserve;
 use std::{
     cell::RefCell,
     ffi::{CString, c_char},

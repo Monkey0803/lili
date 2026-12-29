@@ -101,6 +101,7 @@ function advance(delay) {
   match[1].fn();
 }
 let route = 101;
+let mobile = false;
 const events = {};
 let released = 0;
 const connection = {
@@ -110,12 +111,12 @@ const connection = {
   }),
   hasDefaultNetSync: () => route > 0, getDefaultNetSync: () => ({ netId: route })
 };
-const playbackSource = [session, ...['player/LinkMonitor', 'player/PlaybackRecovery',
+const playbackSource = [session, ...['player/LinkMonitor', 'player/PlaybackBuffer', 'player/PlaybackRecovery',
   'player/PlaybackOutput', 'player/Playback'].map(read)].join('\n');
 const callbacks = [];
 const { Playback, LinkMonitor } = runInNewContext(stripTypeScriptTypes(
   playbackSource) + '\n({Playback, LinkMonitor})', {
-  connection, routeId: () => route, setTimeout: schedule, setInterval: schedule,
+  connection, prefixRoute: () => ({ mobile }), routeId: () => route, setTimeout: schedule, setInterval: schedule,
   clearTimeout: id => timers.delete(id), clearInterval: id => timers.delete(id),
   canIUse: () => true,
   media: { PlaybackSpeed: {}, createAVPlayer: async () => undefined },
@@ -181,7 +182,7 @@ let canUpgrade = false;
 let now = 10000;
 const { Playback: TestPlayer, routeTiming } = runInNewContext(stripTypeScriptTypes(
   playbackSource) + '\n({Playback, routeTiming})', {
-  connection, routeId: () => route, setTimeout: schedule, setInterval: schedule,
+  connection, prefixRoute: () => ({ mobile }), routeId: () => route, setTimeout: schedule, setInterval: schedule,
   clearTimeout: id => timers.delete(id), clearInterval: id => timers.delete(id),
   VideoUnavailable, readableTrack: async () => canUpgrade,
   CODECS: ['auto', 'AVC'], AGENT: '', REFERER: '', qualityLabel: String,
@@ -190,6 +191,7 @@ const { Playback: TestPlayer, routeTiming } = runInNewContext(stripTypeScriptTyp
     InterruptForceType: { INTERRUPT_SHARE: 1 } },
   canIUse: () => true,
   media: {
+    BufferingInfoType: { BUFFERING_START: 1, BUFFERING_END: 2 },
     PlaybackSpeed: { SPEED_FORWARD_1_00_X: 1, SPEED_FORWARD_1_50_X: 6, SPEED_FORWARD_2_00_X: 4 }, SeekMode: { SEEK_CLOSEST: 3 }, VideoScaleType: {},
     createMediaSourceWithUrl: url => url,
     createAVPlayer: async () => {
@@ -198,6 +200,7 @@ const { Playback: TestPlayer, routeTiming } = runInNewContext(stripTypeScriptTyp
         events: [], handlers, duration: 300000,
         on(name, fn) { handlers[name] = fn; },
         setBitrate(rate) { this.events.push(['bitrate', rate]); },
+        async setPlaybackStrategy(value) { this.strategy = value; },
         async setMediaSource(url) { this.url = url; },
         async setPlaybackRange(start, end, mode) { this.events.push(['range', start, end, mode]); },
         async prepare() { this.events.push('prepare'); },
@@ -426,11 +429,19 @@ const working = await beginMp4();
 working.handlers.stateChange('prepared');
 working.handlers.startRenderFrame();
 working.handlers.seekDone(19876);
+working.handlers.stateChange('playing');
+const priorOpens = sources.length;
 test.networkChanged(false);
+assert.equal(test.engine, working);
+assert.equal(test.reconnecting, '');
+working.handlers.timeUpdate(20876);
 test.networkChanged(true);
+assert.equal(test.engine, working);
+assert.equal(sources.length, priorOpens);
+assert.equal(test.position, 20876);
 await flush();
 assert.equal(sources.at(-1), false);
-assert.equal(test.position, 19876);
+assert.equal(test.position, 20876);
 test.engine.handlers.error({ code: 1 });
 await flush();
 assert.equal(sources.at(-1), true);
@@ -1176,4 +1187,128 @@ sourceFailure = undefined;
   stale({ volume: 1 });
   assert.equal(hints.length, last);
   console.log('PASS media volume bounds, readback, keys, route changes and disposal');
+}
+
+// Exercise real watchdog callbacks, including late samples after a user decision.
+{
+  mobile = true;
+  const active = new TestPlayer();
+  const windows = [];
+  adaptiveSource = { url: 'mobile', quality: 80, low: 32, initial: 200, upgrade: 500, codec: 1,
+    codecs: [1], choices: [80, 32], verifyUrl: 'https://example.org/v',
+    reserve: (...args) => windows.push(args) };
+  active.defaults(80, 1);
+  active.start('test', 45, 'surface');
+  await flush();
+  const p = active.engine;
+  const h = p.handlers;
+  h.availableBitrates([200, 500]);
+  h.stateChange('initialized');
+  await flush();
+  assert.equal(p.strategy.preferredBufferDuration, 60);
+  h.stateChange('prepared');
+  h.stateChange('playing');
+  h.startRenderFrame();
+  h.bitrateDone(200);
+  canUpgrade = true;
+  const tick = timers.get(active.recovery.watchdog).fn;
+  async function sample(seconds, speed) {
+    p.getPlaybackInfo = async () => ({ buffer_duration: seconds, download_rate: speed });
+    now += 1000;
+    h.timeUpdate(active.position + 1000);
+    tick();
+    await flush();
+  }
+  for (let i = 0; i < 4; i++) await sample(40+i, 1000);
+  assert.equal(p.events.at(-1)[1], 500);
+  assert.equal(windows.at(-1)[1], 120000);
+  h.bitrateDone(500);
+  for (const value of [13, 12, 11, 10]) await sample(value, 40);
+  assert.equal(p.events.at(-1)[1], 200);
+  assert.equal(active.quality, 80);
+  h.bitrateDone(200);
+  assert.equal(active.quality, 32);
+  assert.equal(active.target, 80);
+  for (const value of [62,63,64,65,66]) await sample(value, 1000);
+  assert.equal(p.events.at(-1)[1], 500);
+  h.bitrateDone(500);
+  assert.equal(active.quality, 80);
+  active.networkChanged(false);
+  assert.equal(windows.at(-1)[3], true);
+  assert.equal(active.reconnecting, '');
+  h.bufferingUpdate(1, 0);
+  assert.match(active.reconnecting, /等待恢复/);
+  for (let i=0; i<12; i++) { now+=1000; tick(); }
+  assert.equal(active.engine, p);
+  assert.equal(active.recovery.retries, 0);
+  await active.setPlaying(false);
+  h.stateChange('paused');
+  active.networkChanged(true);
+  assert.equal(active.reconnecting, '');
+  assert.equal(active.wanted, false);
+  assert.equal(active.engine, p);
+  active.stop();
+  adaptiveSource = undefined;
+  mobile = false;
+  assert.equal(timers.size, 0);
+  console.log('PASS mobile forward reserve, bitrate hysteresis, offline drain, pause and reconnect');
+}
+
+{
+  const BufferPolicy = runInNewContext(stripTypeScriptTypes(read('player/PlaybackBuffer')) + '\nPlaybackBuffer');
+  const policy = new BufferPolicy();
+  const coverage = JSON.stringify({ a: { disk: [18000, 91000] }, hd: { disk: [19000, 105000] } });
+  assert.equal(BufferPolicy.ahead(15000, 5000, false, coverage), 86000);
+  assert.equal(BufferPolicy.ahead(12000, 5000, false, coverage), 12000, 'gap before disk');
+  assert.equal(BufferPolicy.ahead(15000, 5000, true, coverage), 15000, 'unrelated rendition');
+  policy.sample(15000, 180000, 1, 0, 0, 0);
+  assert.equal(policy.target, 60000);
+  policy.sample(16000, 180000, 1, 0, 0, 0);
+  assert.equal(policy.target, 120000);
+  policy.sample(18000, 180000, 2, 0, 0, 0);
+  assert.equal(policy.target, 0);
+  policy.sample(-1, 180000, 1, 0, 0, 0);
+  assert.equal(policy.direction, 0);
+  BufferPolicy.pressure++;
+  policy.sample(44000, 180000, 1, 999, 10, 20);
+  assert.equal(policy.target, 0);
+  policy.wait(true, 100);
+  policy.wait(true, 200);
+  policy.wait(false, 400);
+  assert.match(policy.summary(), /stalls=1 waitMs=300/);
+  console.log('PASS non-overlapping relay coverage, memory pressure, speed and wait accounting');
+}
+
+// A single-track decoder cannot switch mid-frame. Only reopen after the
+// watchdog confirms a real stall, and keep the user's original target.
+{
+  mobile = true;
+  adaptiveSource = quality => ({ url: 'single', quality, choices: [80, 32], codec: 1, codecs: [1] });
+  const active = new TestPlayer();
+  active.defaults(80, 1);
+  active.start('single', 30, 'surface');
+  await flush();
+  const engine = active.engine;
+  engine.handlers.stateChange('prepared');
+  engine.handlers.stateChange('playing');
+  engine.handlers.startRenderFrame();
+  engine.handlers.timeUpdate(4185);
+  const watch = timers.get(active.recovery.watchdog).fn;
+  engine.handlers.bufferingUpdate(1, 0);
+  for (let i = 0; i < 10; i++) { now += 1000; watch(); }
+  assert.equal(active.engine, engine);
+  now += 1000;
+  watch();
+  await flush();
+  assert.notEqual(active.engine, engine);
+  assert.equal(active.position, 4185);
+  assert.equal(active.quality, 32);
+  assert.equal(active.target, 80);
+  assert.equal(requestedQualities.at(-1), 32);
+  active.engine.handlers.stateChange('prepared');
+  active.engine.handlers.startRenderFrame();
+  assert.match(active.buffer.summary(), /recoveries=1/);
+  active.stop();
+  assert.equal(timers.size, 0);
+  console.log('PASS single track waits for an actual stall, reopens lower and preserves target');
 }

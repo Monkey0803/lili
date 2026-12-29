@@ -6,3 +6,4 @@ export const closeManifest: (port: number) => number;
 export const startAnime: (surface: string, event: (value: string) => void) => number;
 export const setAnime: (handle: number, width: number, height: number, mode: number, ratio: number) => void;
 export const manifestStats: (port: number) => string;
+export const setWindow: (port: number, position: number, target: number, flags: number, duration: number) => void;

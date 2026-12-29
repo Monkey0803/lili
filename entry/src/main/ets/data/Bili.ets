@@ -299,8 +299,57 @@ export function selectVideo(tracks: Representation[], target: number, preferred:
 }
 interface Dash { audio?: Representation[]; video: Representation[] }
 interface DashData { dash: Dash; is_preview?: number }
-interface DashReply { route?: number; agent?: string; referer?: string; code?: number; message?: string; data: DashData; prefixSize?: number }
-export interface Source { audioUrl?: string; identity?: (name: string) => string; stats?: () => string; cached?: boolean; close?: () => void; verifyUrl?: string; upgrade?: number; initial?: number; low?: number; codec: number; codecs: number[]; preview: boolean; url: string; quality: number; choices: number[] }
+interface DashReply { cacheDir?: string; route?: number; agent?: string; referer?: string; code?: number; message?: string; data: DashData; prefixSize?: number }
+export interface Source {
+  reserve?: (position: number, target: number, low: boolean, offline: boolean, duration: number) => void;
+  bandwidth?: number;
+  audioBandwidth?: number;
+  audioUrl?: string;
+  identity?: (name: string) => string;
+  stats?: () => string;
+  cached?: boolean;
+  close?: () => void;
+  verifyUrl?: string;
+  upgrade?: number;
+  initial?: number;
+  low?: number;
+  codec: number;
+  codecs: number[];
+  preview: boolean;
+  url: string;
+  quality: number;
+  choices: number[]
+}
+
+function reserveFor(port: number): (position: number, target: number, low: boolean, offline: boolean,
+  duration: number) => void {
+  return (position: number, target: number, low: boolean, offline: boolean, duration: number): void => {
+    core.setWindow(port, position, target, (low ? 1 : 0) + (offline ? 2 : 0), duration);
+  };
+}
+
+interface ProgressiveRequest {
+  progressive: RepresentationUrl;
+  cacheDir: string;
+  route: number;
+  agent: string;
+  referer: string;
+}
+interface RepresentationUrl { baseUrl: string }
+
+// Attach only after a backup has won selection. Unused MP4 lookups own no listener.
+export function reserveProgressive(source: Source, dir: string): Source {
+  if (source.preview || !dir || !isMediaUrl(source.url)) { return source; }
+  const request: ProgressiveRequest = { progressive: { baseUrl: source.url }, cacheDir: dir,
+    route: routeId(), agent: AGENT, referer: REFERER };
+  try {
+    const url = core.manifest(new util.TextEncoder().encodeInto(JSON.stringify(request)).buffer as ArrayBuffer);
+    const port = Number(url.split('/')[2].split(':')[1]);
+    return { url: url, quality: source.quality, choices: source.choices, codec: source.codec, codecs: source.codecs,
+      preview: false, reserve: reserveFor(port), stats: (): string => core.manifestStats(port),
+      close: (): void => { core.closeManifest(port); } };
+  } catch (_) { return source; }
+}
 
 export const QUALITIES: number[] = [0, 16, 32, 64, 74, 80, 112, 116, 120];
 
@@ -378,7 +427,7 @@ export async function warmStream(bvid: string, cid: number, epId: number, target
 
 export async function stream(bvid: string, cid: number, dash: boolean, target: number, epId: number = 0,
   preferred: number = 0, excluded: number = 0, accelerate: boolean = false, fresh: boolean = false,
-  mpv: boolean = false): Promise<Source> {
+  mpv: boolean = false, cacheDir: string = ''): Promise<Source> {
   const path = 'player/playurl?bvid=' + encodeURIComponent(bvid) + '&cid=' + cid;
   const episode = 'player/web/playurl?ep_id=' + epId + '&cid=' + cid;
   if (dash) {
@@ -403,6 +452,7 @@ export async function stream(bvid: string, cid: number, dash: boolean, target: n
       isMediaUrl(selected.track.baseUrl) && isMediaUrl(first.baseUrl);
     console.info('Lili DASH relay=' + relay + ' low=' + isMediaUrl(first.baseUrl) +
       ' target=' + isMediaUrl(selected.track.baseUrl) + ' audio=' + (!!audio && isMediaUrl(audio.baseUrl)));
+    response.cacheDir = relay ? cacheDir : '';
     response.route = routeId();
     response.agent = relay ? AGENT : undefined;
     response.referer = relay ? REFERER : undefined;
@@ -424,6 +474,8 @@ export async function stream(bvid: string, cid: number, dash: boolean, target: n
       if (cached) { console.info('Lili servedPrefixBytes=' + served); }
     };
     return { preview: !!response.data.is_preview, url: url,
+      reserve: relay ? reserveFor(port) : undefined,
+      bandwidth: selected.track.bandwidth, audioBandwidth: audio?.bandwidth,
       identity: identity, stats: relay ? (): string => core.manifestStats(port) : undefined,
       cached: cached, close: cached || relay ? close : undefined,
       verifyUrl: pair ? (relay ? url + '/hd' : selected.track.baseUrl) : undefined,

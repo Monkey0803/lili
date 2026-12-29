@@ -1,13 +1,14 @@
 import { PlaybackRecovery, routeTiming } from './PlaybackRecovery';
 import { PlaybackOutput } from './PlaybackOutput';
-import { readableTrack, routeId } from '../data/MediaPrefix';
+import { PlaybackBuffer, RESERVE_MAX, RESERVE_MIN } from './PlaybackBuffer';
+import { prefixRoute, readableTrack, routeId } from '../data/MediaPrefix';
 import { audio } from '@kit.AudioKit';
 import { media } from '@kit.MediaKit';
 import { MpvSession } from './MpvSession';
 import { HuiVideoSource, HuiVideoSession, HUI_VIDEO_RATES } from 'harmony_ui';
 import { AGENT, REFERER } from '../data/Transport';
 import { LinkMonitor } from './LinkMonitor';
-import { VideoUnavailable, Source, stream, qualityLabel, CODECS } from '../data/Bili';
+import { VideoUnavailable, Source, reserveProgressive, stream, qualityLabel, CODECS } from '../data/Bili';
 
 export const RATES: number[] = HUI_VIDEO_RATES;
 
@@ -141,6 +142,13 @@ export class Playback {
   reconnecting: string = '';
   private link: LinkMonitor = new LinkMonitor();
   private offline: boolean = false;
+  cacheDir: string = '';
+  private directMp4: boolean = false;
+  private routeChanged: boolean = false;
+  private mobile: boolean = false;
+  private buffer: PlaybackBuffer = new PlaybackBuffer();
+  private sampleBuffer?: () => void;
+  private updateWindow?: (target: number) => void;
   private wanted: boolean = false;
   private resumeOnFocus: boolean = false;
   private lastWasMp4: boolean = false;
@@ -180,7 +188,15 @@ export class Playback {
   private timeout: number = -1;
   private foreground: boolean = true;
 
+  private suspendWindow(): void {
+    this.buffer.resetTrend();
+    this.updateWindow?.(0);
+  }
+
   stop(): void {
+    this.buffer.recovery(false, Date.now());
+    this.buffer.wait(false, Date.now());
+    if (this.firstFrame) { console.info('Lili continuity ' + this.buffer.summary()); }
     this.link.stop();
     this.offline = false;
     this.wanted = false;
@@ -192,6 +208,11 @@ export class Playback {
     this.boosting = false;
     this.rate = this.selectedRate;
     ++this.version;
+    this.routeChanged = false;
+    this.sampleBuffer = undefined;
+    this.updateWindow = undefined;
+    this.buffer.wait(false, Date.now());
+    this.buffer.resetTrend();
     this.switchingAnime = false;
     this.detachOutput();
     this.recovery.cancel();
@@ -216,6 +237,9 @@ export class Playback {
   start(bvid: string, cid: number, surface: string, resume: number = 0, epId: number = 0, autoplay: boolean = true,
     clicked: number = 0): void {
     this.animeFallback = false;
+    this.directMp4 = false;
+    this.buffer = new PlaybackBuffer();
+    this.mobile = prefixRoute()?.mobile ?? false;
     this.clicked = clicked || Date.now();
     this.firstFrame = 0;
     this.stalls = 0;
@@ -241,6 +265,15 @@ export class Playback {
 
   private networkChanged(online: boolean): void {
     this.offline = !online;
+    if (online) { this.mobile = prefixRoute()?.mobile ?? false; }
+    this.suspendWindow();
+    // A route event says nothing about how much playable media remains.
+    if (this.ready) {
+      this.routeChanged = online;
+      this.reconnecting = !online && this.buffering && this.wanted ? '网络已断开，等待恢复' : '';
+      this.recovery.moved = Date.now();
+      return;
+    }
     if (!online) {
       this.release();
       this.error = '';
@@ -387,6 +420,7 @@ export class Playback {
     };
     const fail = (reason: string): void => {
       if (this.version !== token) { return; }
+      if (rendered && this.wanted && !this.seeking) { this.buffer.recovery(true, Date.now()); }
       snapshot('failed');
       const elapsed = Date.now() - this.started;
       const expired = this.recovery.failure(this.format, this.quality, selected, reason, stats?.() || '');
@@ -395,9 +429,19 @@ export class Playback {
         !this.sleeping && route === routeId() && elapsed < 12000 && reason !== 'seek-stall' && reason !== 'timeout';
       console.info('Lili recovery elapsed=' + elapsed + ' expired=' + expired + trace);
       console.warn('Lili ' + this.format + ' failed ' + reason + trace);
+      if (!dash && current?.reserve && !this.directMp4 && !this.offline) {
+        this.directMp4 = true;
+        this.open(false, this.position, this.wanted, 0, undefined, early);
+        return;
+      }
       if (this.output.attached && !this.offline && !dash && reason !== 'source' && reason !== '5411006') {
         this.fallbackOutput();
         this.reloadOutput();
+        return;
+      }
+      if (rendered && this.routeChanged && !this.offline) {
+        this.accelerated = false;
+        this.retry();
         return;
       }
       if (rendered && !this.offline && restoreQuality && initialChoice === this.manualChoice &&
@@ -435,8 +479,9 @@ export class Playback {
       const pending = this.mpv ? Promise.resolve(undefined) : this.primed ?? this.session.create().catch(() => undefined);
       this.primed = undefined;
       let denied = false;
-      const source = await (fallback ?? stream(this.bvid, this.cid, dash, recoveryQuality || this.target, this.epId,
-        excluded ? 1 : this.preferred, excluded, this.accelerated && !this.recovery.retries, !!expiredTrack, !!this.mpv).catch((err: Error) => {
+      const resolvedSource = await (fallback ?? stream(this.bvid, this.cid, dash, recoveryQuality || this.target, this.epId,
+        excluded ? 1 : this.preferred, excluded, this.accelerated && !this.recovery.retries, !!expiredTrack, !!this.mpv,
+        this.mobile ? this.cacheDir : '').catch((err: Error) => {
           denied = err instanceof VideoUnavailable;
           const stage = denied ? 'access' : err.message === 'Invalid media response' ? 'manifest' :
             err.message === '没有可解码的视频轨道' ? 'codec' : 'lookup';
@@ -453,16 +498,18 @@ export class Playback {
         this.unavailable();
         return;
       }
-      if ((!player && !this.mpv) || !source || this.version !== token) {
-        source?.close?.();
+      if ((!player && !this.mpv) || !resolvedSource || this.version !== token) {
+        resolvedSource?.close?.();
         fail('source');
         return;
       }
-      if (expiredTrack && source.identity?.(expiredTrack) === previousKey) {
-        source.close?.();
+      if (expiredTrack && resolvedSource.identity?.(expiredTrack) === previousKey) {
+        resolvedSource.close?.();
         fail('unchanged');
         return;
       }
+      const source = this.mobile && !this.mpv && !dash && !this.directMp4 && this.cacheDir ?
+        reserveProgressive(resolvedSource, this.cacheDir) : resolvedSource;
       current = source;
       if (dash && !this.recovery.requested) { this.recovery.requested = source.quality; }
       stats = source.stats;
@@ -483,12 +530,52 @@ export class Playback {
       this.quality = source.quality;
       let applyInitial: (() => void) | undefined;
       let prepared = false;
+      let sampling = false;
+      let adjust: ((direction: number) => void) | undefined;
+      this.updateWindow = (target: number): void => {
+        source.reserve?.(this.position, target, this.quality === source.low, this.offline, this.duration);
+      };
+      this.sampleBuffer = async (): Promise<void> => {
+        if (!rendered || !this.mobile || sampling || this.offline || this.seeking || this.buffering) { return; }
+        sampling = true;
+        try {
+          const info = player ? await player.getPlaybackInfo() : undefined;
+          if (token !== this.version || !this.playing || !this.wanted || this.seeking ||
+            this.offline || this.buffering || !this.mobile) { return; }
+          const ms = info ? Math.round(Number(info['buffer_duration']) * 1000) : this.mpv?.cachedMs() ?? -1;
+          const speed = info ? Number(info['download_rate']) : 0;
+          const high = source.bandwidth || source.upgrade || 0;
+          const currentRate = this.quality === source.low ? source.initial || 0 : high;
+          const audioRate = source.audioBandwidth || 0;
+          const ahead = PlaybackBuffer.ahead(ms, this.position, this.quality === source.low, stats?.() || '');
+          this.buffer.sample(ms, this.duration - this.position, this.rate, speed,
+            currentRate + audioRate, high + audioRate, ahead);
+          this.updateWindow?.(this.buffer.target);
+          if (this.buffer.direction !== 0 && !this.promote) { adjust?.(this.buffer.direction); }
+        } catch (_) {
+          if (token === this.version) { this.suspendWindow(); }
+        } finally { sampling = false; }
+      };
       if (player && source.upgrade && source.initial && canIUse('SystemCapability.Multimedia.Media.Core')) {
         const choice = this.manualChoice;
         const high = source.upgrade;
         const low = source.initial;
         let available = false;
         let applied = false;
+        let pendingRate = 0;
+        let reduced = false;
+        adjust = (direction: number): void => {
+          if (!available || !applied || pendingRate || this.manualChoice !== choice ||
+            this.version !== token || !this.wanted || this.seeking || this.offline || this.sleeping) { return; }
+          const down = direction < 0;
+          if (down ? this.quality !== source.quality : !reduced || this.quality !== source.low) { return; }
+          pendingRate = down ? low : high;
+          this.suspendWindow();
+          restoreQuality = down ? 0 : source.low || 0;
+          upgradeTime = Date.now();
+          try { player.setBitrate(pendingRate); }
+          catch (_) { pendingRate = 0; restoreQuality = 0; }
+        };
         applyInitial = (): void => {
           if (!prepared || !available || applied || rendered || choice !== this.manualChoice ||
             token !== this.version || this.engine !== player) { return; }
@@ -506,7 +593,7 @@ export class Playback {
                   try { player.setBitrate(high); }
                   catch (_) { restoreQuality = 0; console.info('Lili upgrade unavailable'); }
                 };
-                if (this.playing && this.wanted && this.foreground && !this.buffering) { switchTrack(); }
+                if (this.playing && this.wanted && this.foreground && !this.buffering && !this.offline && !this.seeking) { switchTrack(); }
                 else { this.promote = switchTrack; }
               }).catch(() => console.info('Lili upgrade unavailable'));
             };
@@ -520,7 +607,13 @@ export class Playback {
         });
         player.on('bitrateDone', (value: number) => {
           if (token !== this.version || choice !== this.manualChoice) { return; }
+          if (value !== low && value !== high) { return; }
+          if (pendingRate === value) {
+            pendingRate = 0;
+            reduced = value === low;
+          }
           this.quality = value === low ? (source.low || source.quality) : source.quality;
+          this.suspendWindow();
           console.info('Lili bitrate=' + value + ' elapsed=' + (Date.now() - this.clicked) + trace);
         });
       }
@@ -569,7 +662,15 @@ export class Playback {
       if (dash && resume) { console.info('Lili rangeHD=' + rangeHD + trace); }
       const config: HuiVideoSource = {
         url: source.url, headers: { 'Referer': REFERER, 'User-Agent': AGENT }, surface: input,
-        resume: resume, useRange: () => rangeHD || (!dash && !this.recovery.retries), showFirstFrame: !autoplay,
+        resume: resume, showFirstFrame: !autoplay,
+        useRange: (): boolean => {
+          // HuiVideoSession invokes this in initialized, before prepare().
+          if (player && this.mobile) {
+            player.setPlaybackStrategy({ preferredBufferDuration: RESERVE_MIN / 1000,
+              showFirstFrameOnPrepare: !autoplay }).catch(() => console.info('Lili native buffer default'));
+          }
+          return rangeHD || (!dash && !this.recovery.retries);
+        },
         shouldPlay: () => this.foreground && this.wanted && !this.sleeping,
         onInterrupt: (event: audio.InterruptEvent) => this.interrupt(event),
         onError: (code: number) => {
@@ -578,6 +679,11 @@ export class Playback {
           fail(String(code));
         },
         onBuffer: (busy: boolean) => {
+          if (busy) { this.suspendWindow(); }
+          if (this.offline && rendered) {
+            this.reconnecting = busy && this.wanted ? '网络已断开，等待恢复' : '';
+          }
+          this.buffer.wait(busy && rendered && !this.seeking && this.wanted, Date.now());
           if (busy && !this.buffering && this.firstFrame && Date.now() - this.firstFrame <= 10000) {
             console.info('Lili startupStalls=' + (++this.stalls) + trace);
           }
@@ -615,6 +721,7 @@ export class Playback {
         onFrame: () => {
           if (rendered) { return; }
           rendered = true;
+          this.buffer.recovery(false, Date.now());
           this.frameShown();
           this.recovery.cancelSeek();
           backup = undefined;
@@ -646,15 +753,30 @@ export class Playback {
         }
       };
       if (player) { await this.session.load(player, config); }
-      else { this.mpv?.load(config, source.audioUrl); }
+      else { this.mpv?.load(config, source.audioUrl, this.mobile ? RESERVE_MAX / 1000 : 0); }
     } catch (_) { fail('load'); }
   }
 
   private watchForStall(token: number): void {
     this.recovery.watch(() => this.version === token, () => this.playing && this.wanted && this.foreground,
       () => this.buffering, () => {
-        if (this.promote && this.firstFrame && !this.seeking && !this.sleeping) { this.promote(); this.promote = undefined; }
-      }, () => this.recover());
+        if (!this.offline && this.promote && this.firstFrame && !this.seeking && !this.sleeping) { this.promote(); this.promote = undefined; }
+      }, () => {
+        if (this.offline) {
+          this.reconnecting = '网络已断开，等待恢复';
+          return;
+        }
+        if (!this.seeking) { this.buffer.recovery(true, Date.now()); }
+        // Only replace a single-track source after an observed stall. Keep
+        // target untouched so the next natural reopen restores the user's choice.
+        const lower = this.mobile && this.buffering && !this.seeking && !this.preview ?
+          this.recovery.lower(this.choices, this.quality) : 0;
+        if (lower) {
+          this.accelerated = false;
+          this.started = Date.now();
+          this.open(true, this.position, this.wanted, 0, undefined, true, lower);
+        } else { this.recover(); }
+      }, () => this.sampleBuffer?.());
   }
 
   private transition(player: media.AVPlayer | undefined, state: string, resume: number): void {
@@ -680,6 +802,8 @@ export class Playback {
     } else if (state === 'playing') {
       this.playing = true;
     } else if (state === 'paused' || state === 'completed') {
+      this.suspendWindow();
+      this.buffer.wait(false, Date.now());
       this.boost(false);
       this.playing = false;
       if (state === 'paused') { this.paused(); }
@@ -726,7 +850,13 @@ export class Playback {
   async setPlaying(play: boolean): Promise<void> {
     this.resumeOnFocus = false;
     this.wanted = play && this.foreground;
-    if (!this.wanted) { this.recovery.cancelSeek(); }
+    if (!this.wanted) {
+      this.buffer.recovery(false, Date.now());
+      if (this.offline && this.ready) { this.reconnecting = ''; }
+      this.suspendWindow();
+      this.buffer.wait(false, Date.now());
+      this.recovery.cancelSeek();
+    }
     if (this.wanted) { this.sleeping = false; this.recovery.moved = Date.now(); }
     else if (this.ready) { clearTimeout(this.timeout); }
     try {
@@ -740,6 +870,7 @@ export class Playback {
       this.recovery.cancelSeek();
       const next = (this.mpv ?? this.session).seek(ms);
       if (next >= 0) {
+        this.suspendWindow();
         this.seeking = true;
         this.seekResult = result;
         this.position = next;

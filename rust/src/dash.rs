@@ -103,7 +103,12 @@ pub fn open(data: &[u8]) -> Option<String> {
     let mut chunks = data.splitn(2, |b| *b == 0);
     let json = chunks.next()?;
     let meta: Value = serde_json::from_slice(json).ok()?;
-    let mut body = manifest(&meta)?;
+    let progressive = meta["progressive"].is_object();
+    let mut body = if progressive {
+        String::new()
+    } else {
+        manifest(&meta)?
+    };
     let bytes = chunks.next().unwrap_or(&[]);
     if bytes.len() > 2097152 {
         return None;
@@ -113,11 +118,17 @@ pub fn open(data: &[u8]) -> Option<String> {
     let addr = server.local_addr().ok()?;
     let token = std::collections::hash_map::RandomState::new();
     use std::hash::BuildHasher;
-    let path = format!("/{}.mpd", token.hash_one(&body));
+    let extension = if progressive { "mp4" } else { "mpd" };
+    let path = format!("/{}.{extension}", token.hash_one(&body));
     let url = format!("http://{addr}{path}");
     let port = addr.port();
     let mut tracks = HashMap::new();
-    if meta["agent"].is_string() {
+    if progressive {
+        if !bytes.is_empty() {
+            return None;
+        }
+        tracks.insert(path.clone(), Rendition::new(&meta, &meta["progressive"])?);
+    } else if meta["agent"].is_string() {
         let videos = meta["data"]["dash"]["video"].as_array()?;
         for (i, video) in videos.iter().take(2).enumerate() {
             let track = Rendition::new(&meta, video)?;
@@ -192,18 +203,60 @@ fn serve(
     // One owner per representation. At most one active read and one queued socket per track.
     thread::scope(|scope| {
         let mut workers = HashMap::new();
-        for (key, track) in tracks {
-            let name = key.rsplit_once('/').unwrap().1.to_owned();
+        for (key, mut track) in tracks {
+            let name = if key == path {
+                "mp4".to_owned()
+            } else {
+                key.rsplit_once('/').unwrap().1.to_owned()
+            };
             let prefix = cached
                 .as_ref()
                 .filter(|p| name != "a" && p.cdn == track.url());
             track.prepare(&name, prefix.map_or(0, |p| p.total as u64));
-            let (tx, rx) = std::sync::mpsc::sync_channel::<(std::net::TcpStream, String, bool)>(1);
-            workers.insert(key, tx);
+            // The native player reconnects on read timeout while old requests
+            // are still waiting for the CDN. Keep only the newest pending socket.
+            let pending = std::sync::Arc::new(std::sync::Mutex::new(
+                None::<(std::net::TcpStream, String, bool)>,
+            ));
+            let (tx, rx) = std::sync::mpsc::sync_channel::<()>(1);
+            workers.insert(key, (tx, pending.clone()));
             if thread::Builder::new()
                 .name(format!("lili-{name}"))
                 .spawn_scoped(scope, move || {
-                    for (mut conn, range, head) in rx {
+                    let mut disk = std::mem::take(&mut track.reserve);
+                    let mut filling = false;
+                    // RCP exposes a complete range only after its last byte. Feed
+                    // the MP4 demuxer early instead of holding the first MiB.
+                    let mut bootstrap: usize = if name == "mp4" { 512 * 1024 } else { 0 };
+                    loop {
+                        let signal = if disk.dir.is_empty() {
+                            rx.recv().ok()
+                        } else {
+                            use std::sync::mpsc::RecvTimeoutError;
+                            match rx.recv_timeout(if filling {
+                                Duration::ZERO
+                            } else {
+                                Duration::from_millis(500)
+                            }) {
+                                Ok(r) => Some(r),
+                                Err(RecvTimeoutError::Disconnected) => None,
+                                Err(RecvTimeoutError::Timeout) => {
+                                    if session.closed.load(Ordering::Acquire) {
+                                        break;
+                                    }
+                                    filling = disk
+                                        .fill(session, &name, |pos, buf| track.prefetch(pos, buf));
+                                    continue;
+                                }
+                            }
+                        };
+                        if signal.is_none() {
+                            break;
+                        }
+                        let Some((mut conn, range, head)) = pending.lock().unwrap().take() else {
+                            continue;
+                        };
+                        filling = false;
                         if session.closed.load(Ordering::Acquire) {
                             break;
                         }
@@ -216,7 +269,7 @@ fn serve(
                             if name == "a" { "audio" } else { "video" },
                             |pos, buf| {
                                 if session.closed.load(Ordering::Acquire) {
-                                    return 0;
+                                    return (0, 0);
                                 }
                                 if let Some(item) = prefix
                                     && let Some(bytes) = item
@@ -226,9 +279,27 @@ fn serve(
                                 {
                                     buf.copy_from_slice(bytes);
                                     hits += buf.len() as u32;
-                                    return item.total as u64;
+                                    disk.observe(pos, buf, item.total as u64);
+                                    return (item.total as u64, buf.len());
                                 }
-                                track.fetch(pos, buf, session, &name)
+                                let n = disk.read(pos, buf);
+                                if n > 0 {
+                                    session.reused.fetch_add(n as u64, Ordering::Relaxed);
+                                    return (disk.total(), n);
+                                }
+                                let len = if bootstrap > 0 {
+                                    buf.len().min(64 * 1024)
+                                } else {
+                                    buf.len()
+                                };
+                                let buf = &mut buf[..len];
+                                let size =
+                                    session.demand(&name, || track.fetch(pos, buf, session, &name));
+                                if !head && size > 0 {
+                                    bootstrap = bootstrap.saturating_sub(len);
+                                    disk.observe(pos, buf, size);
+                                }
+                                (size, buf.len())
                             },
                         );
                         session.hits.fetch_add(hits, Ordering::Relaxed);
@@ -263,6 +334,7 @@ fn serve(
                 continue;
             };
             let track = workers.get(resource);
+            let direct = resource == path;
             let prefix = cached
                 .as_ref()
                 .filter(|_| workers.is_empty() && resource == format!("{path}/v"));
@@ -286,11 +358,13 @@ fn serve(
                 }
             }
             if let Some(worker) = track {
-                if let Err(err) = worker.try_send((conn, range, head)) {
-                    use std::sync::mpsc::TrySendError::*;
-                    let (Full((mut socket, _, _)) | Disconnected((mut socket, _, _))) = err;
-                    let _=socket.write_all(b"HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+                if !served && direct {
+                    served = true;
+                    let _ = server.set_nonblocking(false);
                 }
+                let (wake, pending) = worker;
+                *pending.lock().unwrap() = Some((conn, range, head));
+                let _ = wake.try_send(());
                 continue;
             }
             if let Some(prefix) = prefix {
@@ -493,4 +567,54 @@ fn audio_and_video_must_overlap() {
     }
     lili_close(addr.port());
     handle.join().unwrap();
+}
+
+#[test]
+fn reconnects_during_outage_keep_newest_range_and_do_not_return_503() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    listener.set_nonblocking(true).unwrap();
+    let addr = listener.local_addr().unwrap();
+    let session = relay_stats::register(addr.port());
+    relay_stats::lili_window(addr.port(), 0, 0, 2, 0);
+    let track = Rendition::new(
+        &serde_json::json!({"agent":"ua","referer":"ref"}),
+        &serde_json::json!({"baseUrl":"https://test.bilivideo.com/video"}),
+    )
+    .unwrap();
+    let live = session.clone();
+    let worker = thread::spawn(move || {
+        serve(
+            listener,
+            "/m".into(),
+            String::new(),
+            None,
+            &live,
+            HashMap::from([("/m/hd".into(), track)]),
+        )
+    });
+    let connect = |path: &str| {
+        let mut socket = std::net::TcpStream::connect(addr).unwrap();
+        socket
+            .set_read_timeout(Some(Duration::from_secs(2)))
+            .unwrap();
+        write!(socket, "GET {path} HTTP/1.1\r\nRange: bytes=0-2\r\n\r\n").unwrap();
+        socket
+    };
+    let mut sockets: Vec<_> = (0..5).map(|_| connect("/m/hd")).collect();
+    // Manifest reply is a barrier: all preceding sockets have been accepted.
+    let mut manifest = String::new();
+    connect("/m").read_to_string(&mut manifest).unwrap();
+    assert!(manifest.contains("200 OK"));
+    assert!(session.tracks.lock().unwrap().is_empty());
+    relay_stats::lili_window(addr.port(), 0, 0, 0, 0);
+    let mut response = String::new();
+    sockets
+        .last_mut()
+        .unwrap()
+        .read_to_string(&mut response)
+        .unwrap();
+    // Host test transport deliberately fails. The newest request got through.
+    assert!(response.contains("502 Bad Gateway"));
+    lili_close(addr.port());
+    worker.join().unwrap();
 }

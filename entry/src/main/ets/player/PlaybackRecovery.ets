@@ -102,7 +102,7 @@ export class PlaybackRecovery {
   }
 
   watch(current: () => boolean, active: () => boolean, buffering: () => boolean,
-    promote: () => void, recover: () => void): void {
+    promote: () => void, recover: () => void, sample?: () => void): void {
     clearInterval(this.watchdog);
     let stable = 0;
     let previous = Date.now();
@@ -118,6 +118,7 @@ export class PlaybackRecovery {
         stable = 0;
         return;
       }
+      sample?.();
       const idle = now - this.moved;
       if (buffering() || idle >= 1500) { stable = 0; }
       if (stable >= 2) {

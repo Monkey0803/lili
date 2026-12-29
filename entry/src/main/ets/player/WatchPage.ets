@@ -238,6 +238,7 @@ export struct WatchPage {
     this.shot.saved = () => { this.thumbnail = true; };
     this.shot.notify = (message: string) => this.feedback(message);
     if (this.recent.option(this.uid, 'playerBackend', [0, 1], 0) === 1) { this.surface = this.player.useMpv(); }
+    this.player.cacheDir = this.getUIContext().getHostContext()?.cacheDir ?? '';
     this.player.animeMode = this.player.usingMpv ? 0 : this.recent.option(this.uid, 'anime4k', [0, 1, 2], 0);
     this.player.preferred = this.recent.option(this.uid, 'codec', [0, 1, 2, 3], 0);
     this.player.defaults(this.recent.option(this.uid, 'quality', QUALITIES, 0), this.recent.option(this.uid, 'rate', RATES, 1));

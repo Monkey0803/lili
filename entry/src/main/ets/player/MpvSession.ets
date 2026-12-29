@@ -19,7 +19,12 @@ export class MpvSession extends XComponentController {
   duration: number = 0;
   currentTime: number = 0;
 
-  load(source: HuiVideoSource, audioUrl?: string): void {
+  cachedMs(): number {
+    const value = this.engine?.getProperty('demuxer-cache-duration');
+    return value === undefined ? -1 : Math.round(value * 1000);
+  }
+
+  load(source: HuiVideoSource, audioUrl?: string, reserveSeconds: number = 0): void {
     this.close();
     // OHCodec setup crashes the native vo thread on the DevEco emulator.
     const model = deviceInfo.productModel.trim().toLowerCase();
@@ -85,6 +90,13 @@ export class MpvSession extends XComponentController {
     engine.addEventObserver(observer);
     engine.registerEventCallback();
     engine.create();
+    if (reserveSeconds > 0) {
+      engine.setOptionString('cache', 'yes');
+      engine.setOptionString('cache-secs', String(reserveSeconds));
+      engine.setOptionString('demuxer-readahead-secs', String(reserveSeconds));
+      // Bound packet memory even for high bitrate sources.
+      engine.setOptionString('demuxer-max-bytes', '60MiB');
+    }
     engine.setOptionString('vo', 'gpu');
     engine.setOptionString('opengl-es', 'yes');
     engine.setOptionString('egl-output-format', 'rgba8');

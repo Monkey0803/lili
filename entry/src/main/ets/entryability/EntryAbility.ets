@@ -1,11 +1,19 @@
+import { PlaybackBuffer } from '../player/PlaybackBuffer';
 import { appearanceStore } from '../ui/Appearance';
 import { HuiAppearance } from 'harmony_ui';
-import { Configuration, ConfigurationConstant, UIAbility } from '@kit.AbilityKit';
+import { AbilityConstant, Configuration, ConfigurationConstant, UIAbility } from '@kit.AbilityKit';
 import { window } from '@kit.ArkUI';
 
 export default class EntryAbility extends UIAbility {
   onCreate(): void {
     HuiAppearance.restore(this.context, appearanceStore(this.context));
+  }
+
+  onMemoryLevel(level: AbilityConstant.MemoryLevel): void {
+    if (level === AbilityConstant.MemoryLevel.MEMORY_LEVEL_LOW ||
+      level === AbilityConstant.MemoryLevel.MEMORY_LEVEL_CRITICAL) {
+      PlaybackBuffer.pressure++;
+    }
   }
 
   private main?: window.Window;
