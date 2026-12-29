@@ -51,7 +51,7 @@ export struct PlaySheet {
   preference(timer: boolean) {
     Row() {
       HuiSettingRow({ title: timer ? '定时关闭' : '播放模式' }) {
-        MenuLabel({ label: timer ? (this.plan.remaining ? '剩余 ' + timeLabel(this.plan.remaining) :
+        MenuLabel({ compact: true, label: timer ? (this.plan.remaining ? '剩余 ' + timeLabel(this.plan.remaining) :
           this.plan.endAfter ? '播完本集' : '关闭') : MODES[this.plan.mode] }).constraintSize({ maxWidth: PREFERENCE_VALUE_MAX })
       }
     }.width('100%').accessibilityGroup(true).accessibilityRole(AccessibilityRoleType.BUTTON)
@@ -74,26 +74,28 @@ export struct PlaySheet {
           }.width('100%')
           Text('开启后可在锁屏或切换应用时继续播放').fontSize($r('app.float.hui_font_size_caption')).fontColor($r('app.color.secondary'))
           Divider().color($r('app.color.subtle'))
-          this.preference(false)
-          this.preference(true)
-          if (PHONE_ROTATION) {
-            RotationSetting({ recent: this.recent, uid: this.uid, changed: this.rotationChanged })
-          }
-          Row() {
-            HuiSettingRow({ title: 'Anime4K 超分' }) {
-              MenuLabel({ label: this.fallback ? '已回退原画' : ANIME_MODES[this.animeMode] })
+          Column() {
+            this.preference(false)
+            this.preference(true)
+            if (PHONE_ROTATION) {
+              RotationSetting({ compact: true, recent: this.recent, uid: this.uid, changed: this.rotationChanged })
             }
-          }.width('100%').accessibilityGroup(true).accessibilityRole(AccessibilityRoleType.BUTTON)
-            .enabled(this.canChange).opacity(this.canChange ? 1 : 0.5)
-            .bindMenu(this.animeOptions(), huiMenuOptions(this.ui, { placement: Placement.BottomRight }))
-          if (this.community) {
-            HuiSettingRow({ title: '空降助手', clickable: true, onAction: () => { this.panel = '空降助手'; } }) {
+            Row() {
+              HuiSettingRow({ title: 'Anime4K 超分' }) {
+                MenuLabel({ compact: true, label: this.fallback ? '已回退原画' : ANIME_MODES[this.animeMode] })
+              }
+            }.width('100%').accessibilityGroup(true).accessibilityRole(AccessibilityRoleType.BUTTON)
+              .enabled(this.canChange).opacity(this.canChange ? 1 : 0.5)
+              .bindMenu(this.animeOptions(), huiMenuOptions(this.ui, { placement: Placement.BottomRight }))
+            if (this.community) {
+              HuiSettingRow({ title: '空降助手', clickable: true, onAction: () => { this.panel = '空降助手'; } }) {
+                SymbolGlyph($r('sys.symbol.chevron_right')).fontSize($r('app.float.hui_icon_14')).fontColor([$r('app.color.secondary')])
+              }
+            }
+            HuiSettingRow({ title: '字幕与画面', clickable: true, onAction: () => { this.panel = '字幕与画面'; } }) {
               SymbolGlyph($r('sys.symbol.chevron_right')).fontSize($r('app.float.hui_icon_14')).fontColor([$r('app.color.secondary')])
             }
-          }
-          HuiSettingRow({ title: '字幕与画面', clickable: true, onAction: () => { this.panel = '字幕与画面'; } }) {
-            SymbolGlyph($r('sys.symbol.chevron_right')).fontSize($r('app.float.hui_icon_14')).fontColor([$r('app.color.secondary')])
-          }
+          }.width('100%')
         }.width('100%').alignItems(HorizontalAlign.Start).padding({ bottom: $r('app.float.hui_space_m') })
       }.scrollBar(BarState.Off).layoutWeight(1).align(Alignment.Top)
         .edgeEffect(EdgeEffect.Spring, SHORT_SCROLL)

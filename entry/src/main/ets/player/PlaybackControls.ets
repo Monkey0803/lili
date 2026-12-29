@@ -107,7 +107,7 @@ export struct PlaybackControls {
   @Builder
   quickChoices() {
     this.action(() => qualityLabel(this.player.quality), () => { if (this.player.ready) { this.panel = '画质'; } })
-    this.action(() => this.player.rate + '×', () => { if (this.player.ready) { this.panel = '倍速'; } })
+    this.action(() => String(this.player.rate), () => { if (this.player.ready) { this.panel = '倍速'; } })
     if (this.fullscreen && this.multiple && this.total <= 1) {
       this.action(() => '合集', () => { this.panel = '视频合集'; })
     } else if (this.total > 1) {

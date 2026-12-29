@@ -50,7 +50,7 @@ export struct WatchPicker {
       List({ initialIndex: this.initialRow() }) {
         if (this.sheetKind === '倍速') {
           ForEach(RATES, (rate: number) => {
-            ListItem() { this.choice(rate + '×', this.player.rate === rate, () => this.player.setRate(rate)) }
+            ListItem() { this.choice(String(rate), this.player.rate === rate, () => this.player.setRate(rate)) }
           })
         } else if (this.sheetKind === '视频章节') {
           ForEach(this.points, (p: Point) => {

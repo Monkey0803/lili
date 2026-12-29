@@ -885,7 +885,7 @@ export struct WatchPage {
           .attributeModifier(new HuiSurface(HuiMaterial.glassInteractive(this.ui.immersive, this.ui)))
       }
       if (this.player.boosting) {
-        GestureHint({ label: '2× 加速中' })
+        GestureHint({ label: this.player.rate + ' 倍加速中' })
       } else if (this.panKind && this.hint) {
         GestureHint({ label: this.hint, level: this.hintLevel,
           positionMs: this.drag, durationMs: this.player.duration })

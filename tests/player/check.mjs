@@ -180,8 +180,8 @@ let backupUrl;
 let adaptiveSource;
 let canUpgrade = false;
 let now = 10000;
-const { Playback: TestPlayer, routeTiming } = runInNewContext(stripTypeScriptTypes(
-  playbackSource) + '\n({Playback, routeTiming})', {
+const { Playback: TestPlayer, RATES, RATE_LABELS, routeTiming } = runInNewContext(stripTypeScriptTypes(
+  playbackSource) + '\n({Playback, RATES, RATE_LABELS, routeTiming})', {
   connection, prefixRoute: () => ({ mobile }), routeId: () => route, setTimeout: schedule, setInterval: schedule,
   clearTimeout: id => timers.delete(id), clearInterval: id => timers.delete(id),
   VideoUnavailable, readableTrack: async () => canUpgrade,
@@ -345,7 +345,7 @@ console.log('PASS stop during backup, recovery and expired resume position');
 
 const speedEngine = await begin();
 const speedCalls = [];
-speedEngine.setSpeed = value => speedCalls.push(value);
+speedEngine.setPlaybackRate = value => speedCalls.push(value);
 speedEngine.handlers.stateChange('initialized');
 await flush();
 speedEngine.handlers.stateChange('prepared');
@@ -357,11 +357,38 @@ await flush();
 test.setRate(1.5);
 test.boost(true);
 test.boost(true);
-assert.equal(test.rate, 2);
+assert.equal(test.rate, 3);
 test.boost(false);
-speedEngine.handlers.speedDone(4);
+speedEngine.handlers.playbackRateDone(3);
 assert.equal(test.rate, 1.5);
-assert.deepEqual(speedCalls, [6, 4, 6]);
+assert.deepEqual(speedCalls, [1.5, 3, 1.5]);
+assert.deepEqual([...RATES], [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3, 3.5, 4]);
+assert.deepEqual([...RATE_LABELS], [...RATES].map(String));
+for (const mpv of [false, true]) {
+  if (mpv) test.mpv = { setRate(value) { speedCalls.push(value); return true; } };
+  for (const rate of RATES) {
+    speedCalls.length = 0;
+    test.setRate(rate);
+    test.boost(true);
+    test.boost(true);
+    const target = Math.min(4, rate * 2);
+    assert.equal(test.rate, target);
+    assert.equal(test.boosting, rate < 4);
+    test.boost(false);
+    assert.equal(test.rate, rate);
+    assert.deepEqual(speedCalls, rate === 4 ? [4] : [rate, target, rate]);
+  }
+  test.setRate(1.25);
+  const applyRate = speedEngine.setPlaybackRate;
+  if (mpv) test.mpv.setRate = () => false;
+  else speedEngine.setPlaybackRate = () => { throw new Error('unsupported'); };
+  test.boost(true);
+  assert.equal(test.rate, 1.25);
+  assert.equal(test.boosting, false);
+  speedEngine.setPlaybackRate = applyRate;
+  test.mpv = undefined;
+}
+test.setRate(1.5);
 test.boost(true);
 speedEngine.handlers.stateChange('paused');
 await flush();

@@ -7,6 +7,7 @@ export const PREFERENCE_VALUE_MAX: string = '55%';
 export struct MenuLabel {
   @Consume ui: HuiTheme;
   @Prop label: string;
+  @Prop compact: boolean = false;
 
   build() {
     Row({ space: $r('app.float.hui_space_compact') }) {
@@ -14,7 +15,7 @@ export struct MenuLabel {
         .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).flexShrink(1)
         .textAlign(TextAlign.End)
       SymbolGlyph($r('sys.symbol.chevron_down')).fontSize($r('app.float.hui_icon_14')).fontColor([this.ui.accent])
-    }.height($r('app.float.hui_control_small')).accessibilityGroup(true).accessibilityRole(AccessibilityRoleType.BUTTON)
+    }.height(this.compact ? 'auto' : $r('app.float.hui_control_small')).accessibilityGroup(true).accessibilityRole(AccessibilityRoleType.BUTTON)
       .accessibilityText(this.label)
   }
 }

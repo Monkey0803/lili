@@ -10,7 +10,9 @@ import { AGENT, REFERER } from '../data/Transport';
 import { LinkMonitor } from './LinkMonitor';
 import { VideoUnavailable, Source, reserveProgressive, stream, qualityLabel, CODECS } from '../data/Bili';
 
-export const RATES: number[] = HUI_VIDEO_RATES;
+const MAX_RATE: number = 4;
+export const RATES: number[] = HUI_VIDEO_RATES.concat([2.5, 3, 3.5, MAX_RATE]);
+export const RATE_LABELS: string[] = RATES.map((rate: number) => String(rate));
 
 @Observed
 export class Playback {
@@ -352,12 +354,21 @@ export class Playback {
 
   boost(active: boolean): void {
     if (active === this.boosting || (active && !this.playing)) { return; }
-    if (this.requestRate(active ? 2 : this.selectedRate)) { this.boosting = active; }
+    const target = active ? Math.min(this.selectedRate * 2, MAX_RATE) : this.selectedRate;
+    if (active && target === this.selectedRate) { return; }
+    if (this.requestRate(target)) { this.boosting = active; }
   }
 
   private requestRate(rate: number): boolean {
     try {
-      if (!(this.mpv ?? this.session).setRate(rate)) { return false; }
+      if (!this.ready || !RATES.includes(rate)) { return false; }
+      if (this.mpv) {
+        if (!this.mpv.setRate(rate)) { return false; }
+      } else {
+        const player = this.engine;
+        if (!player) { return false; }
+        player.setPlaybackRate(rate);
+      }
       this.rate = rate;
       return true;
     } catch (_) {
@@ -752,7 +763,12 @@ export class Playback {
           this.transition(player, state, resume);
         }
       };
-      if (player) { await this.session.load(player, config); }
+      if (player) {
+        player.on('playbackRateDone', (rate: number) => {
+          if (token === this.version && player === this.engine) { config.onSpeed?.(rate); }
+        });
+        await this.session.load(player, config);
+      }
       else { this.mpv?.load(config, source.audioUrl, this.mobile ? RESERVE_MAX / 1000 : 0); }
     } catch (_) { fail('load'); }
   }

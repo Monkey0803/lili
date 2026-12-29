@@ -11,7 +11,7 @@ import { Toast } from 'toast_kit';
 import { bundleManager } from '@kit.AbilityKit';
 import { Recent } from '../data/Recent';
 import { CODECS, QUALITIES, qualityLabel } from '../data/Bili';
-import { RATES } from '../player/Playback';
+import { RATES, RATE_LABELS } from '../player/Playback';
 import { MODES } from '../player/PlayPlan';
 import { Composer, DanmakuStyle, styleFrom, resetDisplay } from '../player/Danmaku';
 import { DanmakuSheet } from '../player/DanmakuSheet';
@@ -173,7 +173,7 @@ export struct SettingsPage {
     if (kind === PLAYER) { return ['AVPlayer', 'libmpv']; }
     if (kind === QUALITY) { return QUALITIES.map((q: number) => qualityLabel(q)); }
     if (kind === CODEC) { return CODECS; }
-    if (kind === RATE) { return RATES.map((r: number) => r + '×'); }
+    if (kind === RATE) { return RATE_LABELS; }
     return MODES;
   }
 

@@ -6,6 +6,7 @@ import { rotationMode, ROTATION_KEY, ROTATION_MODES } from './VideoRotation';
 @Component
 export struct RotationSetting {
   @Consume ui: HuiTheme;
+  @Prop compact: boolean = false;
   recent: Recent = new Recent();
   @Prop @Watch('load') uid: string;
   @State private mode: number = 0;
@@ -29,7 +30,7 @@ export struct RotationSetting {
   build() {
     Row() {
       HuiSettingRow({ title: '视频自动旋转' }) {
-        MenuLabel({ label: ROTATION_MODES[this.mode] }).constraintSize({ maxWidth: PREFERENCE_VALUE_MAX })
+        MenuLabel({ compact: this.compact, label: ROTATION_MODES[this.mode] }).constraintSize({ maxWidth: PREFERENCE_VALUE_MAX })
       }
     }.width('100%').accessibilityGroup(true).accessibilityRole(AccessibilityRoleType.BUTTON)
       .bindMenu(this.options(), huiMenuOptions(this.ui, { placement: Placement.BottomRight }))
