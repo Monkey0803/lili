@@ -46,6 +46,65 @@ export struct PlaySheet {
   }
 
   @Builder
+  streamMenu(title: string, labels: string[], selected: number) {
+    HuiMenu(choiceMenu(labels, selected, this.player.bindStreamChoice((index: number) => {
+      this.player.selectStream(title, index);
+    })).inWindow(this.getUIContext()), this.ui)
+  }
+
+  @Builder
+  streamRow(title: string, labels: string[], selected: number) {
+    Row() {
+      HuiSettingRow({ title: title }) {
+        MenuLabel({ compact: true, label: labels[selected] ?? labels[0] })
+          .constraintSize({ maxWidth: PREFERENCE_VALUE_MAX })
+      }
+    }.width('100%').accessibilityGroup(true).accessibilityRole(AccessibilityRoleType.BUTTON)
+      .bindMenu(this.streamMenu(title, labels, selected), huiMenuOptions(this.ui, { placement: Placement.BottomRight }))
+  }
+
+  @Builder
+  streamSettings() {
+    if (this.player.options && this.player.ready) {
+      HuiSettingRow({ title: '仅音频' }) {
+        SwitchControl({ label: '仅音频', checked: this.player.audioOnly,
+          change: (value: boolean) => this.player.selectStream('仅音频', value ? 1 : 0) })
+      }
+      if (this.player.options.hosts.length > 1) {
+        this.streamRow('线路', ['自动'].concat(this.player.options.hosts), this.player.options.hosts.indexOf(this.player.host) + 1)
+      }
+      if (this.player.options.tracks.length > 1) {
+        this.streamRow('音轨', ['自动'].concat(this.player.options.trackLabels),
+          this.player.options.tracks.indexOf(this.player.audioTrack) + 1)
+      }
+      if (this.player.options.languages.length > 1) {
+        this.streamRow('原声翻译', this.player.options.languageLabels, this.player.options.languages.indexOf(this.player.language))
+      }
+      if (this.player.canBalance) {
+        HuiSettingRow({ title: '响度平衡' }) {
+          SwitchControl({ label: '响度平衡', checked: this.player.balanced,
+            change: (value: boolean) => this.player.balance(value) })
+        }
+      }
+      if (this.player.decoderChoice) {
+        this.streamRow('视频解码', ['硬解优先', '软解'], this.player.software ? 1 : 0)
+      }
+    }
+    if (!this.player.audioOnly && this.player.ready) {
+      HuiSettingRow({ title: '水平镜像' }) {
+        SwitchControl({ label: '水平镜像', checked: this.player.mirrored,
+          change: (value: boolean) => { this.player.mirrored = value; } })
+      }
+      if (this.player.usingMpv) {
+        HuiSettingRow({ title: '画质增强' }) {
+          SwitchControl({ label: '画质增强', checked: this.player.enhanced,
+            change: (value: boolean) => this.player.enhance(value) })
+        }
+      }
+    }
+  }
+
+  @Builder
   codecOptions() {
     HuiMenu(this.codecMenu().inWindow(this.getUIContext()), this.ui)
   }
@@ -78,8 +137,10 @@ export struct PlaySheet {
       Scroll() {
         Column({ space: $r('app.float.hui_space_m') }) {
           Row() {
-            HuiButton({ theme: this.ui, showIcon: true, icon: $r('sys.symbol.smal_window_playback'), label: '画中画',
+            if (!this.player.audioOnly) {
+              HuiButton({ theme: this.ui, showIcon: true, icon: $r('sys.symbol.smal_window_playback'), label: '画中画',
               compact: true, onTap: () => { this.panel = ''; this.pip(); } })
+            }
             Blank()
             Text('后台播放').flexShrink(1).fontSize($r('app.float.hui_font_size_compact')).fontColor($r('app.color.ink')).margin({ right: $r('app.float.hui_space_dense') })
             SwitchControl({ label: '后台播放', checked: this.backgroundPlay,
@@ -93,22 +154,27 @@ export struct PlaySheet {
             if (PHONE_ROTATION) {
               RotationSetting({ compact: true, recent: this.recent, uid: this.uid, changed: this.rotationChanged })
             }
-            Row() {
-              HuiSettingRow({ title: '视频编码' }) {
-                MenuLabel({ compact: true, label: this.player.preferred === this.player.codec || !this.player.codec ?
-                  CODECS[this.player.preferred] : CODECS[this.player.preferred] + ' · 当前 ' + CODECS[this.player.codec] })
-                  .constraintSize({ maxWidth: PREFERENCE_VALUE_MAX })
-              }
-            }.width('100%').accessibilityGroup(true).accessibilityRole(AccessibilityRoleType.BUTTON)
-              .enabled(this.player.ready).opacity(this.player.ready ? 1 : 0.5)
-              .bindMenu(this.codecOptions(), huiMenuOptions(this.ui, { placement: Placement.BottomRight }))
-            Row() {
-              HuiSettingRow({ title: 'Anime4K 超分' }) {
-                MenuLabel({ compact: true, label: this.fallback ? '已回退原画' : ANIME_MODES[this.animeMode] })
-              }
-            }.width('100%').accessibilityGroup(true).accessibilityRole(AccessibilityRoleType.BUTTON)
-              .enabled(this.canChange).opacity(this.canChange ? 1 : 0.5)
-              .bindMenu(this.animeOptions(), huiMenuOptions(this.ui, { placement: Placement.BottomRight }))
+            this.streamSettings()
+            if (!this.player.audioOnly && this.player.codecs.length > 1) {
+              Row() {
+                HuiSettingRow({ title: '视频编码' }) {
+                  MenuLabel({ compact: true, label: this.player.preferred === this.player.codec || !this.player.codec ?
+                    CODECS[this.player.preferred] : CODECS[this.player.preferred] + ' · 当前 ' + CODECS[this.player.codec] })
+                    .constraintSize({ maxWidth: PREFERENCE_VALUE_MAX })
+                }
+              }.width('100%').accessibilityGroup(true).accessibilityRole(AccessibilityRoleType.BUTTON)
+                .enabled(this.player.ready).opacity(this.player.ready ? 1 : 0.5)
+                .bindMenu(this.codecOptions(), huiMenuOptions(this.ui, { placement: Placement.BottomRight }))
+            }
+            if (!this.player.audioOnly && !this.player.usingMpv) {
+              Row() {
+                HuiSettingRow({ title: 'Anime4K 超分' }) {
+                  MenuLabel({ compact: true, label: this.fallback ? '已回退原画' : ANIME_MODES[this.animeMode] })
+                }
+              }.width('100%').accessibilityGroup(true).accessibilityRole(AccessibilityRoleType.BUTTON)
+                .enabled(this.canChange).opacity(this.canChange ? 1 : 0.5)
+                .bindMenu(this.animeOptions(), huiMenuOptions(this.ui, { placement: Placement.BottomRight }))
+            }
             if (this.community) {
               HuiSettingRow({ title: '空降助手', clickable: true, onAction: () => { this.panel = '空降助手'; } }) {
                 SymbolGlyph($r('sys.symbol.chevron_right')).fontSize($r('app.float.hui_icon_14')).fontColor([$r('app.color.secondary')])

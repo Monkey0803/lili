@@ -54,14 +54,14 @@ console.log('PASS segment parsing, overlap, retries, manual, mute and replay');
 
 const pending = [];
 const http = {
-  RequestMethod: {GET:'GET'}, HttpDataType: {STRING:'string'},
+  RequestMethod: {GET:'GET', POST:'POST'}, HttpDataType: {STRING:'string'},
   createHttp: () => ({
     request: (url,options) => new Promise((resolve,reject) => pending.push({url,options,resolve,reject})),
     destroy() {}
   })
 };
 const api = runInNewContext(stripTypeScriptTypes([source('Segments'),source('../data/Transport'),
-  source('SegmentService')].join('\n'))+'\n({SegmentService,useSession})',{http,encodeURIComponent});
+  source('SegmentService')].join('\n'))+'\n({SegmentService,useSession,Clip,draftError})',{http,encodeURIComponent,util:{generateRandomUUID:()=> 'a'.repeat(32)}});
 api.useSession('private',()=>assert.fail('must not log out'));
 const service = new api.SegmentService();
 const reply = (request, result='[]', responseCode=200) => request.resolve({result,responseCode,header:{'content-type':'text/plain'}});
@@ -179,3 +179,70 @@ await offline;
 assert.equal(service.status,'查询失败');
 assert.equal(service.rows.length,0);
 console.log('PASS offline response is isolated from playback');
+
+const storage = new Map();
+const prefs = { getSync:(k,v)=>storage.get(k) ?? v, putSync:(k,v)=>storage.set(k,v),
+  deleteSync:k=>storage.delete(k), flush:async()=>{} };
+const load = service.load('BVtest',42,true);
+reply(pending.shift(), JSON.stringify([{...clip([1,2]), UUID:'real-id'}]));
+await load;
+const draft = (a,b) => new api.Clip(0,'skip',a,b,'');
+for (const c of [draft(-1,1),draft(0,0),draft(1,1001),draft(2000,3001),draft(2500,2499)]) {
+  assert.ok(api.draftError(c,3000,service.rows));
+}
+assert.equal(api.draftError(draft(0,1000),3000,service.rows),'');
+assert.equal(api.draftError(draft(2000,3000),3000,service.rows),'');
+const submission = service.contribute(prefs,'private',draft(0,1000),3000);
+assert.match(await service.contribute(prefs,'private',draft(0,1000),3000),/正在提交/);
+const post = pending.shift();
+assert.equal(post.options.method,'POST');
+assert.equal(post.options.header['Content-Type'],'application/json');
+assert.ok(!JSON.stringify(post).includes('private'));
+assert.equal(post.options.maxRedirects,0);
+assert.deepEqual(JSON.parse(post.options.extraData).segments,[{category:'sponsor',actionType:'skip',segment:[0,1]}]);
+post.reject(new Error('timeout'));
+assert.match(await submission,/未确认/);
+assert.match(await service.contribute(prefs,'private',draft(0,1000),3000),/未确认/);
+assert.equal(pending.length,0);
+const vote = service.contribute(prefs,'private',service.rows[0],3000,0);
+await new Promise(resolve=>setImmediate(resolve));
+const ballot = pending.shift();
+assert.ok(ballot.url.endsWith('/voteOnSponsorTime'));
+assert.deepEqual(JSON.parse(ballot.options.extraData),{userID:'a'.repeat(64),UUID:'real-id',type:0});
+reply(ballot);
+assert.equal(await vote,'投票成功');
+assert.match(await service.contribute(prefs,'private',service.rows[0],3000,-1,2),/匹配/);
+const correction = service.contribute(prefs,'private',service.rows[0],3000,-1,5);
+await new Promise(resolve=>setImmediate(resolve));
+const changed = pending.shift();
+assert.deepEqual(JSON.parse(changed.options.extraData),{userID:'a'.repeat(64),UUID:'real-id',category:'intro'});
+reply(changed,'forbidden',403);
+assert.match(await correction,/拒绝/);
+const conflict = service.contribute(prefs,'another',draft(2000,3000),3000);
+await new Promise(resolve=>setImmediate(resolve));
+reply(pending.shift(),'exists',409);
+assert.match(await conflict,/已存在/);
+assert.match(await service.contribute(prefs,'another',draft(2000,3000),3000),/已存在/);
+assert.equal(pending.length,0);
+const stale = service.contribute(prefs,'private',draft(2000,3000),3000);
+service.clear();
+await stale;
+assert.equal(pending.length,0);
+watch.video.seasonId=0;
+watch.player.position=100;
+watch.active=true;
+watch.player.setPlaying = value=>watch.player.playing=value;
+watch.previewClip(draft(2000,3000));
+assert.equal(seek.at(-1),2000);
+watch.checkClips(2200);
+assert.equal(seek.at(-1),2000);
+watch.restoreClip();
+assert.equal(seek.at(-1),100);
+assert.equal(watch.player.playing,true);
+assert.equal(watch.clipPreview,undefined);
+watch.player.playing=false;
+watch.previewClip(draft(2000,3000));
+watch.checkClips(3000);
+assert.equal(watch.player.playing,false);
+assert.equal(seek.at(-1),100);
+console.log('PASS segment boundaries, voting, ambiguous writes, stale reservation and preview cancellation');

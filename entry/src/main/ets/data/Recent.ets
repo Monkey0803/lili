@@ -8,7 +8,7 @@ import { preferences } from '@kit.ArkData';
 import { EntryItem } from './LibraryEntry';
 import { VideoInfo } from './Bili';
 
-const OPTIONS: string[] = ['codec', 'quality', 'rate', 'startPlay', 'resume', 'showDm', 'showSub', 'watchLog', 'searchLog', 'suggest', 'episodeList',
+const OPTIONS: string[] = ['codec', 'quality', 'mobileQuality', 'rate', 'startPlay', 'resume', 'showDm', 'showSub', 'watchLog', 'searchLog', 'suggest', 'episodeList',
   'segments', 'segments.minimum', 'segments.modes'];
 
 export class Recent implements RankStore {
@@ -17,6 +17,11 @@ export class Recent implements RankStore {
   private readonly options: UserPreferences = new UserPreferences(this.storage);
 
   private get store(): preferences.Preferences | undefined { return this.storage.store; }
+
+  playbackQuality(uid: string, mobile: boolean, allowed: number[]): number {
+    const quality = this.option(uid, 'quality', allowed, 0);
+    return mobile ? this.option(uid, 'mobileQuality', allowed, quality) : quality;
+  }
 
   async reserveMobilePrefix(): Promise<boolean> {
     if (!this.store) { return false; }
@@ -185,6 +190,13 @@ export class Recent implements RankStore {
       this.store?.deleteSync('auto.' + (uid || 'guest'));
       this.store?.deleteSync('skip.' + (uid || 'guest'));
       this.store?.deleteSync('terms.' + (uid || 'guest'));
+      const owner = 'segments.contributor.' + (uid || 'guest');
+      const preferencesStore = this.store;
+      if (preferencesStore && preferencesStore.getSync(owner, '')) {
+        Object.keys(preferencesStore.getAllSync()).forEach((key: string) => {
+          if (key === owner || key.startsWith(owner + '.')) { this.store?.deleteSync(key); }
+        });
+      }
     } catch (_) { console.warn('Lili history clear failed'); }
     this.store?.flush().catch(() => console.warn('Lili history clear failed'));
   }

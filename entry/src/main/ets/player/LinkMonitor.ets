@@ -1,3 +1,4 @@
+import { prefixRoute } from '../data/MediaPrefix';
 import { connection } from '@kit.NetworkKit';
 
 // Debounce the lost/available pair emitted when the default route changes.
@@ -5,6 +6,8 @@ export class LinkMonitor {
   private listener?: connection.NetConnection;
   private timer: number = -1;
   private current: number = -1;
+
+  mobile(): boolean { return prefixRoute()?.mobile ?? false; }
 
   start(change: (online: boolean) => void): void {
     if (this.listener) { return; }

@@ -63,15 +63,31 @@ export function parseLocal(text: string): Caption[] {
   return normalize(rows);
 }
 
-export function captionAt(rows: Caption[], ms: number): string {
-  const time = ms / 1000;
+export interface CaptionHit {
+  start: number;
+  text: string;
+  secondary: boolean;
+}
+
+function cueTime(seconds: number, offset: number): number {
+  return Math.round(seconds * 1000) + offset;
+}
+
+export function captionAt(rows: Caption[], ms: number, offset: number = 0): string {
   let l = 0;
   let r = rows.length;
   while (l < r) {
     const mid = Math.floor((l + r) / 2);
-    if (rows[mid].from <= time) { l = mid + 1; } else { r = mid; }
+    if (cueTime(rows[mid].from, offset) <= ms) { l = mid + 1; } else { r = mid; }
   }
-  return l && rows[l - 1].to > time ? rows[l - 1].content : '';
+  if (!l) { return ''; }
+  const start = cueTime(rows[l - 1].from, offset);
+  let text = '';
+  while (l && cueTime(rows[l - 1].from, offset) === start) {
+    const row = rows[--l];
+    if (cueTime(row.to, offset) > ms) { text = row.content + (text ? '\n' + text : ''); }
+  }
+  return text;
 }
 
 export class Channel {
@@ -92,6 +108,7 @@ export class Captions {
   first: string = '';
   second: string = '';
   offset: number = 0;
+  secondaryOffset: number = 0;
   generation: number = 0;
   private cid: number = 0;
   private aid: number = 0;
@@ -112,6 +129,7 @@ export class Captions {
     this.first = '';
     this.second = '';
     this.offset = 0;
+    this.secondaryOffset = 0;
     this.aid = aid;
     this.cid = cid;
     this.bvid = bvid;
@@ -163,6 +181,7 @@ export class Captions {
 
   async select(track: Track | undefined, second: boolean): Promise<void> {
     if (track && track.id === (second ? this.primary.id : this.secondary.id)) { return; }
+    if ((second ? this.secondary.id : this.primary.id) !== track?.id) { this.shift(second, 0); }
     const language = track && !track.local ? track.id : '';
     if (second) { this.alternate = language; }
     else { this.preferred = language; this.autoSelect = false; }
@@ -181,9 +200,30 @@ export class Captions {
     if (second) { this.secondary = result; } else { this.primary = result; }
   }
 
+  shift(second: boolean, ms: number): void {
+    const offset = Math.max(-10000, Math.min(10000, Math.round(ms / 100) * 100));
+    if (second) { this.secondaryOffset = offset; } else { this.offset = offset; }
+  }
+
+  search(query: string, duration: number): CaptionHit[] {
+    const needle = query.trim().toLowerCase();
+    const hits: CaptionHit[] = [];
+    [this.primary, this.secondary].forEach((track: Channel, index: number) => {
+      const offset = index === 1 ? this.secondaryOffset : this.offset;
+      track.rows.forEach((row: Caption) => {
+        const start = Math.max(0, cueTime(row.from, offset));
+        if (cueTime(row.to, offset) <= start || (duration > 0 && start >= duration) ||
+          !row.content.toLowerCase().includes(needle)) { return; }
+        if (start === 0 && !captionAt(track.rows, start, offset).includes(row.content)) { return; }
+        hits.push({ start: start, text: row.content, secondary: index === 1 });
+      });
+    });
+    return hits.sort((a: CaptionHit, b: CaptionHit) => a.start - b.start);
+  }
+
   tick(ms: number): void {
-    const a = captionAt(this.primary.rows, ms - this.offset);
-    const b = captionAt(this.secondary.rows, ms - this.offset);
+    const a = captionAt(this.primary.rows, ms, this.offset);
+    const b = captionAt(this.secondary.rows, ms, this.secondaryOffset);
     if (a !== this.first) { this.first = a; }
     if (b !== this.second) { this.second = b; }
   }

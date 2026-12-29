@@ -1,3 +1,5 @@
+import { Timeline } from './Timeline';
+import { TimelineThumbnail } from './TimelineOverlay';
 import { accessibility } from '@kit.AccessibilityKit';
 import { RestoreFrame } from '../ui/ListPositions';
 import { GestureHint } from './GestureHint';
@@ -13,13 +15,13 @@ import { WatchInfo } from './WatchInfo';
 import { WatchActions } from './WatchActions';
 import { WatchPicker } from './WatchPicker';
 import { resumePoint, watchProgress } from './WatchProgress';
-import { panPosition, panLevel } from './WatchGesture';
+import { doubleTapDirection, panPosition, panLevel } from './WatchGesture';
 import { detailWidth, PANE_GAP, PLAYER_FOOTER } from '../ui/Responsive';
 import { EpisodeWalk, collectionOrder, hasNeighbor } from './EpisodeOrder';
 import { startup } from './Startup';
 import { EDITOR_SHEET_HEIGHT, SHORT_SCROLL } from '../ui/ScrollNavigation';
 import { SegmentSheet } from './SegmentSheet';
-import { Clip, LABELS, Rules, SegmentRun } from './Segments';
+import { Clip, LABELS, Rules, SegmentRun, draftError, SegmentPreview } from './Segments';
 import { SegmentService, readRules } from './SegmentService';
 import { PlaybackControls } from './PlaybackControls';
 import { Updates } from '../series/Updates';
@@ -46,7 +48,7 @@ import { Recommendations } from './Recommendations';
 import { chapters, Point, publicLink, Suggestions } from './VideoDetails';
 import { VideoShot } from './VideoShot';
 import { copyLink, shareLink, shareFrame } from './ShareVideo';
-import { detail, VideoUnavailable, CollectionItem, VideoInfo, Part, count, timeLabel, QUALITIES } from '../data/Bili';
+import { Line, detail, VideoUnavailable, CollectionItem, VideoInfo, Part, count, timeLabel, QUALITIES } from '../data/Bili';
 import { Playback, RATES } from './Playback';
 import { DanmakuSheet } from './DanmakuSheet';
 import { Composer, DanmakuStyle, styleFrom, resetDisplay } from './Danmaku';
@@ -85,6 +87,44 @@ export struct WatchPage {
   private rules: Rules = new Rules();
   private clipDuration: number = 0;
 
+  @State private clipPreview: SegmentPreview | undefined = undefined;
+
+  private previewClip(clip?: Clip): void {
+    if (!clip) { this.restoreClip(); return; }
+    if (this.clipPreview || !this.player.ready || this.changing || this.player.preview ||
+      draftError(clip, this.player.duration, this.segments.rows)) {
+      this.social.toast('当前片段无法预览');
+      return;
+    }
+    const preview = new SegmentPreview(this.currentCid(), this.player.position, this.player.playing, clip.end);
+    this.clipPreview = preview;
+    this.manualClip = undefined;
+    this.player.segmentMute(false);
+    this.player.seek(clip.start, (success: boolean) => {
+      if (preview !== this.clipPreview || preview.restoring) { return; }
+      if (success) { this.player.setPlaying(true); }
+      else { this.clipPreview = undefined; this.social.toast('预览定位失败'); }
+    });
+  }
+
+  private restoreClip(): void {
+    const preview = this.clipPreview;
+    if (!preview || preview.restoring) { return; }
+    if (!this.player.ready || preview.cid !== this.currentCid() || this.changing) {
+      this.clipPreview = undefined;
+      return;
+    }
+    preview.restoring = true;
+    this.player.setPlaying(false);
+    this.segmentRun.inspect(preview.position);
+    this.player.seek(preview.position, (success: boolean) => {
+      if (preview !== this.clipPreview) { return; }
+      this.clipPreview = undefined;
+      if (success && preview.playing && this.active) { this.player.setPlaying(true); }
+      if (!success) { this.social.toast('恢复原进度失败'); }
+    });
+  }
+
   private updateClips(): void {
     this.clipDuration = this.player.duration;
     this.segmentRun.configure(this.segments.rows, this.clipDuration, this.rules);
@@ -115,6 +155,10 @@ export struct WatchPage {
   }
 
   private checkClips(ms: number): void {
+    if (this.clipPreview) {
+      if (ms >= this.clipPreview.end) { this.restoreClip(); }
+      return;
+    }
     if (!this.rules.enabled || !this.segments.rows.length || !this.player.ready || this.drag >= 0 ||
       this.player.preview || this.changing) { return; }
     if (this.clipDuration !== this.player.duration) { this.updateClips(); }
@@ -162,6 +206,7 @@ export struct WatchPage {
   // Keep the outgoing card's content mounted until HuiSheet finishes sliding out.
   @State sheetKind: string = '';
   panelChanged(): void {
+    if (this.panel !== '空降助手') { this.restoreClip(); }
     if (this.panel !== '截图预览' && this.previewUri) {
       this.previewUri = '';
       this.shot.endPreview();
@@ -209,6 +254,7 @@ export struct WatchPage {
   private hintTimer: number = -1;
   @State locked: boolean = false;
   private wasPlaying: boolean = false;
+  @State timeline: Timeline = new Timeline();
   @State quickMenu: string = '';
   private hideTimer: HuiVideoControlsTimer = new HuiVideoControlsTimer();
   @State detailPane: number = 0;
@@ -263,7 +309,10 @@ export struct WatchPage {
     this.player.cacheDir = this.getUIContext().getHostContext()?.cacheDir ?? '';
     this.player.animeMode = this.player.usingMpv ? 0 : this.recent.option(this.uid, 'anime4k', [0, 1, 2], 0);
     this.player.preferred = this.recent.option(this.uid, 'codec', [0, 1, 2, 3], 0);
-    this.player.defaults(this.recent.option(this.uid, 'quality', QUALITIES, 0), this.recent.option(this.uid, 'rate', RATES, 1));
+    this.plan.qualities(this.recent.playbackQuality(this.uid, false, QUALITIES),
+      this.recent.playbackQuality(this.uid, true, QUALITIES));
+    this.player.networkQuality = (mobile: boolean) => this.plan.quality(mobile);
+    this.player.defaults(this.plan.quality(false), this.recent.option(this.uid, 'rate', RATES, 1));
     this.showDanmaku = this.recent.setting(this.uid, 'showDm', true);
     this.captions.autoSelect = this.recent.setting(this.uid, 'showSub', false);
     this.resumeEnabled = this.recent.setting(this.uid, 'resume', true);
@@ -299,6 +348,7 @@ export struct WatchPage {
     this.player.confirmed = (ms: number) => this.checkClips(ms);
     this.player.paused = () => this.record();
     this.player.completed = () => {
+      if (this.clipPreview) { this.restoreClip(); return; }
       this.record(true);
       if (this.plan.endAfter || this.plan.expired()) {
         this.plan.schedule(0);
@@ -358,12 +408,19 @@ export struct WatchPage {
     this.look = readStyle(this.recent.captionStyle(this.uid));
     this.dm = styleFrom(this.recent.danmaku(this.uid));
     this.barrage.configure(this.dm);
+    this.barrage.surface = () => this.surface.getXComponentSurfaceId();
+    this.composer.posted = (line: Line) => this.barrage.sent(line);
     this.barrage.status = (message: string) => { this.status = message; };
     this.progressTimer = setInterval(() => {
       if (this.player.playing) { this.record(); }
     }, this.video.seasonId ? 5000 : 15000);
     this.timer = setInterval(() => {
       if (this.active) {
+        if (this.player.ready && !this.player.preview && !this.clipPreview) {
+          const part = this.video.parts[this.part];
+          this.timeline.update(part?.aid || this.video.aid, this.currentCid(), part?.bvid || this.video.bvid,
+            this.player.duration, this.player.position, this.player.playing && this.drag < 0, this.player.rate);
+        }
         if (this.skip && this.player.playing && this.drag < 0 && !this.player.preview) { this.skipCredits(); }
         if (this.captions.primary.id || this.captions.secondary.id) {
           this.captions.tick(this.drag >= 0 ? this.drag : this.player.position);
@@ -385,8 +442,9 @@ export struct WatchPage {
     this.cancelSwitch();
     this.page.unlockPlayer = undefined;
     this.page.blocksDismiss = () => false;
-    if (this.player.ready) { this.savePosition(this.currentCid(), this.player.position); }
+    if (this.player.ready) { this.savePosition(this.currentCid(), this.clipPreview?.position ?? this.player.position); }
     this.record();
+    this.clipPreview = undefined;
     clearInterval(this.timer);
     clearInterval(this.progressTimer);
     this.hideTimer.cancel();
@@ -412,7 +470,7 @@ export struct WatchPage {
   }
 
   visibilityChanged(): void {
-    if (!this.active) { this.resetChrome(); this.displayWindow.restoreBack(); this.cancelGesture(); this.record(); }
+    if (!this.active) { this.restoreClip(); this.resetChrome(); this.displayWindow.restoreBack(); this.cancelGesture(); this.record(); }
     if (this.active) {
       this.refreshRules();
       if (this.controls && !this.mini) { this.reveal(); }
@@ -451,6 +509,7 @@ export struct WatchPage {
   }
 
   private record(done: boolean = false): void {
+    if (this.clipPreview) { return; }
     const player = this.player;
     const value = watchProgress(player.ready, player.position, player.duration, player.preview, done);
     if (value !== undefined) { this.recent.save(this.uid, this.video, this.currentCid(), value); }
@@ -724,6 +783,8 @@ export struct WatchPage {
   }
 
   private start(): void {
+    this.clipPreview = undefined;
+    this.timeline = new Timeline();
     this.quickMenu = '';
     this.thumbnail = false;
     this.shot.reset();
@@ -806,7 +867,7 @@ export struct WatchPage {
       }
     }
     if (this.panKind === '进度') {
-      this.drag = panPosition(this.initial, event.offsetX, this.widthVp, this.player.duration);
+      this.drag = panPosition(this.initial, this.player.mirrored && !this.player.audioOnly ? -event.offsetX : event.offsetX, this.widthVp, this.player.duration);
       this.feedback(timeLabel(this.drag / 1000) + ' / ' + timeLabel(this.player.duration / 1000));
     } else if (this.panKind === '亮度') {
       const value = panLevel(this.initial, event.offsetY, this.heightVp);
@@ -833,6 +894,8 @@ export struct WatchPage {
     this.composer.target(this.video.parts[this.part]?.aid || this.video.aid, this.currentCid(), this.player.position);
     this.panel = '发弹幕';
   }
+
+  private captionDragStart: number = 0;
 
   private captionPadding(): Padding {
     const preferred = this.heightVp * this.look.bottom / 100;
@@ -937,6 +1000,8 @@ export struct WatchPage {
     return Math.min(width / this.player.width, height / this.player.height) / this.sourceScale();
   }
 
+  private touchX: number = -1;
+
   private holdingCover(): boolean {
     return !!this.cover && this.awaitingFrame && !this.mini && !this.fullscreen;
   }
@@ -967,7 +1032,15 @@ export struct WatchPage {
         },
         onToggle: () => {
           if (this.locked || this.panel || this.mini) { this.reveal(); return; }
-          if (this.active && this.player.ready) { this.displayWindow.guardDoubleTap(); }
+          if (!this.active || !this.player.ready) { return; }
+          this.displayWindow.guardDoubleTap();
+          const direction = doubleTapDirection(this.touchX, this.widthVp);
+          if (direction) {
+            this.system.skip(direction);
+            this.feedback(timeLabel(this.player.position / 1000) + ' / ' + timeLabel(this.player.duration / 1000));
+            this.reveal();
+            return;
+          }
           this.player.toggle();
           this.reveal();
           this.feedback(this.player.playing ? '暂停' : '播放');
@@ -976,7 +1049,11 @@ export struct WatchPage {
           // A constrained window may accept the orientation request without resizing.
           if (this.awaitingLayout) { this.resetChrome(); this.reveal(); return; }
           if (this.controls) { this.controls = false; } else { this.reveal(); }
-        } })
+        } }).scale({ x: this.player.mirrored && !this.player.audioOnly ? -1 : 1, y: 1 })
+      if (this.player.audioOnly && this.player.ready) {
+        Text('仅音频').fontColor(Color.White).fontSize($r('app.float.hui_font_size_section'))
+          .position({ top: '25%', left: '50%' }).markAnchor({ x: '50%' }).hitTestBehavior(HitTestMode.None)
+      }
       if (this.holdingCover()) {
         if (this.flying) {
           Row().width('100%').height('100%').backgroundColor($r('app.color.start'))
@@ -1001,7 +1078,18 @@ export struct WatchPage {
             if (this.captions.second) { this.subtitle(() => this.captions.second, true) }
           }.constraintSize({ maxWidth: '94%' }).padding({ left: $r('app.float.hui_space_compact'), right: $r('app.float.hui_space_compact'), top: $r('app.float.hui_space_xxs'), bottom: $r('app.float.hui_space_xxs') })
             .borderRadius($r('app.float.hui_radius_badge')).backgroundColor('rgba(0,0,0,' + this.look.shade / 100 + ')')
-        }.width('100%').height('100%').hitTestBehavior(HitTestMode.None)
+            .hitTestBehavior(this.locked || !!this.panel ? HitTestMode.None : HitTestMode.Default)
+            .gesture(PanGesture({ direction: PanDirection.Vertical })
+              .onActionStart(() => { this.captionDragStart = this.look.bottom; })
+              .onActionUpdate((event: GestureEvent) => {
+                if (this.heightVp > 0) {
+                  this.look.bottom = Math.max(0, Math.min(50,
+                    Math.round(this.captionDragStart - event.offsetY * 100 / this.heightVp)));
+                }
+              })
+              .onActionCancel(() => { this.look.bottom = this.captionDragStart; })
+              .onActionEnd(() => { clearTimeout(this.captionTimer); this.saveCaptionStyle(); }))
+        }.width('100%').height('100%').hitTestBehavior(HitTestMode.Transparent)
           .padding(this.captionPadding())
       }
       if (this.mini) {
@@ -1024,6 +1112,9 @@ export struct WatchPage {
           .backgroundColor($r('app.color.hui_overlay_controls')).borderRadius($r('app.float.hui_radius_round_22'))
           .attributeModifier(new HuiSurface(HuiMaterial.glassInteractive(this.ui.immersive, this.ui)))
       }
+      if (this.drag >= 0 && !this.mini) {
+        TimelineThumbnail({ timeline: this.timeline, ms: this.drag }).translate({ y: this.panKind ? -65 : -14 })
+      }
       if (this.player.boosting) {
         GestureHint({ label: this.player.rate + ' 倍加速中' })
       } else if (this.panKind && this.hint) {
@@ -1037,7 +1128,7 @@ export struct WatchPage {
         GestureHint({ label: this.hint, level: this.hintLevel })
       }
       if (this.controls && !this.locked && !this.mini) {
-        PlaybackControls({ quickMenu: $quickMenu, markers: this.markers, player: this.player,
+        PlaybackControls({ timeline: this.timeline, quickMenu: $quickMenu, markers: this.markers, player: this.player,
           fullscreen: this.fullLayout(), setFullscreen: (full: boolean) => { this.fullscreen = full; }, panel: this.$panel, controlsHeight: $controlsHeight,
           insets: this.insets, drag: $drag, total: this.video.parts.length, multiple: this.multiple(),
           previousEnabled: this.canStep(-1), nextEnabled: this.canStep(1),
@@ -1070,6 +1161,9 @@ export struct WatchPage {
           .position({ x: this.insets.left + (this.fullscreen ? 92 : 12), y: '50%' }).translate({ y: '-50%' })
       }
     }.id(this.screenId)
+      .onTouch((event: TouchEvent) => {
+        if (event.type === TouchType.Down) { this.touchX = event.touches[0]?.x ?? -1; }
+      })
       // Keep the live surface at its measured size until the phone window turns.
       .width(this.enteringLandscape || this.restoringPortrait ? this.widthVp : '100%')
       .height(this.enteringLandscape || this.restoringPortrait ? this.heightVp : (this.fullscreen ? '100%' : undefined))
@@ -1091,7 +1185,7 @@ export struct WatchPage {
       return;
     }
     this.cancelSwitch();
-    this.navigate(target, this.currentCid(), this.player.position);
+    this.navigate(target, this.currentCid(), this.clipPreview?.position ?? this.player.position);
   }
 
   private async share(copy: boolean): Promise<void> {
@@ -1291,6 +1385,13 @@ export struct WatchPage {
               selectPart: (index: number) => this.selectPart(index) })
           } else if (this.sheetKind === '字幕与画面') {
             CaptionSheet({ captions: this.captions, look: this.look, back: this.backFromCaptions,
+              duration: this.player.duration, notify: (text: string) => this.social.toast(text),
+              locate: (ms: number) => {
+                if (!this.player.ready || this.changing) { this.social.toast('请等待视频加载'); return; }
+                this.panel = '';
+                this.segmentRun.inspect(ms);
+                this.player.seek(ms);
+              },
               panel: this.$panel, ratio: $ratio, apply: () => {
                 clearTimeout(this.captionTimer);
                 this.captionTimer = setTimeout(() => this.saveCaptionStyle(), 250);
@@ -1298,6 +1399,9 @@ export struct WatchPage {
             })
           } else if (this.sheetKind === '空降助手') {
             SegmentSheet({ panel: this.$panel, uid: this.uid, recent: this.recent, playback: true,
+              service: this.segments, cid: this.currentCid(), duration: this.player.preview ? 0 : this.player.duration,
+              currentTimeMs: () => this.player.position, previewing: !!this.clipPreview,
+              preview: (clip?: Clip) => this.previewClip(clip),
               status: this.segments.status, clips: this.markers, changed: () => this.refreshRules(),
               retry: () => this.loadClips(true), locate: (ms: number) => {
                 this.segmentRun.inspect(ms);
@@ -1326,6 +1430,10 @@ export struct WatchPage {
             })
           } else if (this.sheetKind === '发弹幕' || this.sheetKind === '弹幕设置') {
             DanmakuSheet({ model: this.dm, composer: this.composer, panel: this.$panel,
+              page: this.barrage.page, cid: this.currentCid(),
+              ensure: () => this.barrage.ensure(this.currentCid(), this.player.position),
+              seek: (ms: number) => { this.panel = ''; this.player.seek(ms); },
+              removed: (id: string) => this.barrage.remove(id),
               title: this.sheetKind, inlineSend: this.fullscreen,
               uid: this.uid, login: () => { this.fullscreen = false; this.login(); },
               apply: () => this.updateStyle(),

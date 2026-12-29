@@ -14,6 +14,7 @@ import { CODECS, QUALITIES, qualityLabel } from '../data/Bili';
 import { RATES, RATE_LABELS } from '../player/Playback';
 import { MODES } from '../player/PlayPlan';
 import { Composer, DanmakuStyle, styleFrom, resetDisplay } from '../player/Danmaku';
+import { DanmakuPage } from '../player/Barrage';
 import { DanmakuSheet } from '../player/DanmakuSheet';
 import { Captions, CaptionStyle, readStyle } from '../player/Captions';
 import { SegmentSheet } from '../player/SegmentSheet';
@@ -22,7 +23,8 @@ import { CaptionSheet } from '../player/CaptionSheet';
 const IMMERSIVE: string = '沉浸光感';
 const MATERIAL: string = '材质等级';
 const PLAYER: string = '播放器';
-const QUALITY: string = '默认画质';
+const QUALITY: string = 'Wi-Fi 默认画质';
+const MOBILE: string = '移动网络默认画质';
 const CODEC: string = '优先编码';
 const RATE: string = '默认倍速';
 const MODE: string = '视频播放模式';
@@ -85,9 +87,11 @@ export struct SettingsPage {
   @State backend: number = 0;
   @State codec: number = 0;
   @State quality: number = 0;
+  @State mobileQuality: number = 0;
   @State rate: number = 1;
   @State mode: number = 0;
   @State series: number = 1;
+  @State dmPage: DanmakuPage = new DanmakuPage();
   @State dm: DanmakuStyle = new DanmakuStyle();
   @State look: CaptionStyle = new CaptionStyle();
   @State composer: Composer = new Composer();
@@ -124,6 +128,7 @@ export struct SettingsPage {
     this.backend = this.recent.option(this.uid, 'playerBackend', [0, 1], 0);
     this.codec = this.recent.option(this.uid, 'codec', [0, 1, 2, 3], 0);
     this.quality = this.recent.option(this.uid, 'quality', QUALITIES, 0);
+    this.mobileQuality = this.recent.option(this.uid, 'mobileQuality', QUALITIES, this.quality);
     this.rate = this.recent.option(this.uid, 'rate', RATES, 1);
     this.mode = this.recent.playbackMode(this.uid, false);
     this.series = this.recent.playbackMode(this.uid, true);
@@ -171,7 +176,7 @@ export struct SettingsPage {
     if (kind === '外观模式') { return HuiAppearance.labels; }
     if (kind === '主题色') { return ['品牌粉', '鸿蒙蓝']; }
     if (kind === PLAYER) { return ['AVPlayer', 'libmpv']; }
-    if (kind === QUALITY) { return QUALITIES.map((q: number) => qualityLabel(q)); }
+    if (kind === QUALITY || kind === MOBILE) { return QUALITIES.map((q: number) => qualityLabel(q)); }
     if (kind === CODEC) { return CODECS; }
     if (kind === RATE) { return RATE_LABELS; }
     return MODES;
@@ -182,7 +187,7 @@ export struct SettingsPage {
     if (kind === '外观模式') { return HuiAppearance.modes.indexOf(this.colorMode); }
     if (kind === '主题色') { return this.blue ? 1 : 0; }
     if (kind === PLAYER) { return this.backend; }
-    if (kind === QUALITY) { return QUALITIES.indexOf(this.quality); }
+    if (kind === QUALITY || kind === MOBILE) { return QUALITIES.indexOf(kind === QUALITY ? this.quality : this.mobileQuality); }
     if (kind === CODEC) { return this.codec; }
     if (kind === RATE) { return RATES.indexOf(this.rate); }
     return kind === SERIES ? this.series : this.mode;
@@ -195,7 +200,11 @@ export struct SettingsPage {
     if (kind === PLAYER) {
       this.backend = index;
       this.recent.saveOption(this.uid, 'playerBackend', index);
+    } else if (kind === MOBILE) {
+      this.mobileQuality = QUALITIES[index];
+      this.recent.saveOption(this.uid, 'mobileQuality', this.mobileQuality);
     } else if (kind === QUALITY) {
+      this.recent.saveOption(this.uid, 'mobileQuality', this.mobileQuality);
       this.quality = QUALITIES[index];
       this.recent.saveOption(this.uid, 'quality', this.quality);
     } else if (kind === CODEC) {
@@ -301,6 +310,7 @@ export struct SettingsPage {
             HuiCard({ theme: this.ui, surface: $r('app.color.surface') }) {
               this.preference(PLAYER)
               this.preference(QUALITY)
+              this.preference(MOBILE)
               this.preference(CODEC)
               this.note('所选画质不可用或编码不受支持时自动切换。')
               this.preference(RATE)
@@ -347,7 +357,7 @@ export struct SettingsPage {
         if (this.panel === '空降助手') {
           SegmentSheet({ panel: this.$panel, uid: this.uid, recent: this.recent })
         } else if (this.panel === '弹幕设置') {
-          DanmakuSheet({ model: this.dm, composer: this.composer, panel: this.$panel,
+          DanmakuSheet({ page: this.dmPage, cid: 0, model: this.dm, composer: this.composer, panel: this.$panel,
             uid: this.uid, apply: () => this.changed(), reset: () => {
               this.dm = resetDisplay(this.dm);
               this.changed();

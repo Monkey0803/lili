@@ -265,6 +265,7 @@ const { Playback: TestPlayer, RATES, RATE_LABELS, routeTiming } = runInNewContex
     timer + '\nclass Controls {\n' + methods('PlaybackControls', ['menuSpec', 'dismissQuickMenu']) +
     '\n' + methods('PlaySheet', ['codecMenu']) + '\n}\nclass Watch {\n' +
     methods('WatchPage', ['start', 'modeChanged', 'reveal', 'settleLayout', 'settleChrome', 'resetChrome', 'stableFrame']) + '\n}\n') + '({Controls, Watch, HuiVideoControlsTimer})', {
+    Timeline: class {},
     RATES, RATE_LABELS, CODECS: ['自动', 'AVC'], qualityLabel: String, choiceMenu: (_, __, pick) => pick,
     setTimeout: schedule, clearTimeout: id => timers.delete(id), PHONE_ROTATION: true, MotionPolicy: { reduced: true }, RestoreFrame: class {}
   });
@@ -1468,4 +1469,104 @@ sourceFailure = undefined;
   active.stop();
   assert.equal(timers.size, 0);
   console.log('PASS single track waits for an actual stall, reopens lower and preserves target');
+}
+
+{
+  const { doubleTapDirection } = runInNewContext(stripTypeScriptTypes(read('player/WatchGesture')) +
+    '\n({doubleTapDirection})');
+  assert.deepEqual([-1, 0, 99, 100, 150, 200, 201, 300, 301].map(x => doubleTapDirection(x, 300)),
+    [0, -1, -1, 0, 0, 0, 1, 1, 0]);
+  const seeks = [];
+  const player = { duration: 40000, position: 9000, seek: value => seeks.push(value) };
+  const commands = new SystemPlayer(player);
+  commands.skip(-1);
+  commands.skip(1);
+  player.position = 31000;
+  commands.skip(1);
+  assert.deepEqual(seeks, [0, 24000, 40000]);
+  console.log('PASS side taps share bounded system seek, center and out-of-range taps retain toggle');
+}
+
+{
+  let url = '';
+  const track = (id, codecs, bandwidth) => ({ id, codecs, bandwidth, width: 1080, height: 720,
+    baseUrl: 'https://a.bilivideo.com/' + id, backupUrl: ['https://b.bilivideo.com/' + id] });
+  const data = {
+    dash: { video: [track(80, 'avc1', 5000000)], audio: [track(30216, 'mp4a', 64000), track(30280, 'mp4a', 192000)] },
+    volume: { measured_i: -10, target_i: -14, measured_tp: -1, target_tp: -1 },
+    language: { items: [{ lang: 'en', title: '英语', production_type: 2 }, { lang: 'en' }] }
+  };
+  const { stream } = runInNewContext(stripTypeScriptTypes(read('data/StartupCache') + '\n' + read('data/Bili'),
+    { mode: 'transform' }) + '\n({stream})', {
+    sessionVersion: 1, routeId: () => 42, isMediaUrl: item => item.includes('.bilivideo.com/'),
+    signedQuery: fields => 'cur_language=' + fields.cur_language,
+    core: { supportsVideo: () => true, manifest: () => assert.fail('audio-only must not create a video manifest') },
+    requestApi: async path => {
+      url = path;
+      return { result: JSON.stringify({ code: 0, data }) };
+    }
+  });
+  const choose = (mpv, choice) => stream('BV', 1, true, 80, 0, 0, 0, true, false, mpv, '', choice);
+  const source = await choose(true, { host: 'b.bilivideo.com', audio: 30216 });
+  assert.equal(source.url, 'https://b.bilivideo.com/80');
+  assert.equal(source.audioUrl, 'https://b.bilivideo.com/30216');
+  assert.deepEqual([...source.options.tracks], [30280, 30216]);
+  assert.deepEqual([...source.options.languageLabels], ['原声', '英语（AI）']);
+  assert.equal(source.options.gain, Math.pow(10, -4 / 20));
+  await assert.rejects(choose(true, { host: 'untrusted.example' }), /线路/);
+  await assert.rejects(choose(true, { language: 'en' }), /原声翻译/);
+  data.cur_language = 'en';
+  for (const mpv of [true, false]) {
+    const result = await choose(mpv, { audioOnly: true, language: 'en' });
+    assert.equal(result.url, 'https://a.bilivideo.com/30280');
+    assert.equal(result.audioUrl, undefined);
+    assert.equal(result.upgrade, undefined);
+    assert.equal(result.choices.length, 0);
+    assert.match(url, /player\/wbi\/playurl\?cur_language=en/);
+  }
+  console.log('PASS manifest-backed CDN, track, translation, gain and audio-only URLs for both backends');
+}
+
+{
+  const active = new TestPlayer();
+  const options = { hosts: ['a', 'b'], tracks: [30280], languages: [''], gain: 0.5 };
+  const plan = new PlayPlan();
+  plan.qualities(80, 32);
+  active.networkQuality = mobile => plan.quality(mobile);
+  let rejectOnce = false;
+  adaptiveSource = quality => {
+    if (rejectOnce) { rejectOnce = false; throw new Error('lost route'); }
+    return { url: 'ok', quality, choices: [80, 32], codec: 1, codecs: [1], options };
+  };
+  mobile = false;
+  active.start('BV', 1, 'surface', 123000, 0, false);
+  await flush();
+  const first = active.engine;
+  first.handlers.stateChange('prepared');
+  assert.equal(active.quality, 80);
+  rejectOnce = true;
+  active.selectStream('线路', 2);
+  await flush();
+  const restored = active.engine;
+  restored.handlers.stateChange('prepared');
+  assert.equal(active.host, '');
+  assert.equal(active.position, 123000);
+  assert.deepEqual(restored.events, [['seek', 123000]]);
+  const volumes = [];
+  restored.setVolume = level => volumes.push(level);
+  active.balance(true);
+  active.segmentMute(true);
+  active.segmentMute(false);
+  assert.deepEqual(volumes, [0.5, 0, 0.5]);
+  mobile = true;
+  active.networkChanged(true);
+  assert.equal(active.engine, restored);
+  assert.equal(active.quality, 80);
+  active.start('BV', 2, 'surface');
+  await flush();
+  assert.equal(active.quality, 32);
+  active.stop();
+  adaptiveSource = undefined;
+  mobile = false;
+  console.log('PASS paused selection rollback, gain after segment mute and network defaults on next start');
 }

@@ -4,7 +4,10 @@ import { huiExtent, huiMenuOptions, HuiMenu, HuiSettingRow, MenuSpec } from 'har
 import { HuiButton, AppButtonVariant, HuiSheetHeader, HuiTheme, HuiSlider, HuiSliderRow, HuiChoiceChip } from 'harmony_ui';
 import { ColorChoice, IconAction, RetryAction } from '../ui/Appearance';
 import { fileIo, picker } from '@kit.CoreFileKit';
-import { Captions, CaptionStyle, parseLocal, RATIOS, TINTS, Track } from './Captions';
+import { HuiSearch } from 'harmony_ui';
+import { timeLabel } from '../data/Bili';
+import { copyLink } from './ShareVideo';
+import { CaptionHit, Captions, CaptionStyle, parseLocal, RATIOS, TINTS, Track } from './Captions';
 
 @Component
 export struct CaptionSheet {
@@ -18,6 +21,17 @@ export struct CaptionSheet {
   @State warning: string = '';
   @State picking: boolean = false;
   apply: () => void = () => {};
+
+  @Prop duration: number = 0;
+  locate: (ms: number) => void = () => {};
+  notify: (message: string) => void = () => {};
+  @State private searching: boolean = false;
+  @State private query: string = '';
+  @State private hits: CaptionHit[] = [];
+  @State private limit: number = 40;
+  private primaryId: string = '';
+  private secondaryId: string = '';
+  private version: number = -1;
 
   aboutToAppear(): void { this.captions.discover(); }
 
@@ -109,7 +123,87 @@ export struct CaptionSheet {
       onChange: (n: number) => { change(Math.round(n)); this.apply(); } })
   }
 
+  @Builder
+  offsetRow(name: string, second: boolean, value: () => number) {
+    Row({ space: $r('app.float.hui_space_xs') }) {
+      Text(name + '偏移').flexShrink(1).fontColor($r('app.color.ink')).fontSize($r('app.float.hui_font_size_section'))
+      Blank()
+      IconAction({ glass: false, label: name + '提前 0.1 秒', symbol: $r('sys.symbol.minus'),
+        disabled: value() <= -10000, run: () => { this.captions.shift(second, value() - 100); } })
+      Text((value() > 0 ? '+' : '') + (value() / 1000).toFixed(1) + ' s')
+        .fontColor(this.ui.accent).fontSize($r('app.float.hui_font_size_section'))
+      IconAction({ glass: false, label: name + '延后 0.1 秒', symbol: $r('sys.symbol.plus'),
+        disabled: value() >= 10000, run: () => { this.captions.shift(second, value() + 100); } })
+      this.choice('归零', () => false, () => { this.captions.shift(second, 0); })
+    }.width('100%')
+    Row() {
+      Text('提前').fontSize($r('app.float.hui_font_size_label')).fontColor($r('app.color.secondary'))
+      HuiSlider({ theme: this.ui, value: value(), min: -10000, max: 10000, step: 100,
+        config: { selectedColor: this.ui.accent, immersive: this.ui.immersive },
+        onChange: (n: number) => { this.captions.shift(second, n); } }).layoutWeight(1)
+      Text('延后').fontSize($r('app.float.hui_font_size_label')).fontColor($r('app.color.secondary'))
+    }.height($r('app.float.hui_size_26')).width('100%')
+  }
+
+  @Builder
+  transcript() {
+    HuiSheetHeader({ theme: this.ui, title: '字幕全文搜索', showBack: true,
+      back: () => { this.searching = false; }, close: () => { this.panel = ''; } })
+    HuiSearch({ theme: this.ui, compact: true, inputId: 'captionQuery', limit: 100, text: this.query,
+      placeholder: '搜索主副字幕', onChange: (text: string) => this.search(text) })
+    List() {
+      if (!this.hits.length) {
+        ListItem() { Text('没有匹配的字幕').fontColor($r('app.color.secondary')).padding($r('app.float.hui_space_m')) }
+      }
+      ForEach(this.hits.slice(0, this.limit), (hit: CaptionHit) => {
+        ListItem() {
+          Row() {
+            Column() {
+              Text(this.stamp(hit)).fontColor(this.ui.accent).fontSize($r('app.float.hui_font_size_caption'))
+              Text(hit.text).fontColor($r('app.color.ink')).fontSize($r('app.float.hui_font_size_section'))
+            }.alignItems(HorizontalAlign.Start).layoutWeight(1).padding({ top: 8, bottom: 8 })
+              .onClick(() => {
+                if (this.version !== this.captions.generation || this.primaryId !== this.captions.primary.id ||
+                  this.secondaryId !== this.captions.secondary.id) { this.searching = false; return; }
+                this.locate(hit.start);
+              })
+            HuiButton({ theme: this.ui, compact: true, variant: AppButtonVariant.TEXT, label: '复制',
+              onTap: () => {
+                copyLink(hit.text).then(() => this.notify('字幕已复制')).catch(() => this.notify('复制失败'));
+              } })
+          }.width('100%')
+        }
+      }, (hit: CaptionHit, index: number) => index + ':' + this.stamp(hit) + hit.text)
+      if (this.limit < this.hits.length) {
+        ListItem() {
+          HuiButton({ theme: this.ui, label: '加载更多', onTap: () => { this.limit += 40; } })
+        }
+      }
+    }.width('100%').layoutWeight(1).edgeEffect(EdgeEffect.Spring, SHORT_SCROLL)
+  }
+
+  private search(text: string): void {
+    this.version = this.captions.generation;
+    this.primaryId = this.captions.primary.id;
+    this.secondaryId = this.captions.secondary.id;
+    this.query = text;
+    this.limit = 40;
+    this.hits = this.captions.search(text, this.duration);
+  }
+
+  private stamp(hit: CaptionHit): string {
+    return (hit.secondary ? '副 ' : '主 ') + timeLabel(hit.start / 1000) + '.' + (hit.start % 1000).toString().padStart(3, '0');
+  }
+
   build() {
+    Column() {
+      if (this.searching) { this.transcript() }
+      else { this.settings() }
+    }.width('100%').height('100%').padding({ left: $r('app.float.hui_space_l'), right: $r('app.float.hui_space_l') })
+  }
+
+  @Builder
+  settings() {
     Column() {
       HuiSheetHeader({ theme: this.ui, title: this.defaultsOnly ? '字幕样式' : '字幕与画面',
         showBack: !this.defaultsOnly, back: this.back, close: () => { this.panel = ''; } }) {
@@ -160,24 +254,15 @@ export struct CaptionSheet {
                 Text('字幕加载失败，请在菜单中重新选择轨道').fontColor(this.ui.accent).fontSize($r('app.float.hui_font_size_caption'))
               }
             }
-            Row({ space: $r('app.float.hui_space_xs') }) {
-              Text('时间偏移').flexShrink(1).fontColor($r('app.color.ink')).fontSize($r('app.float.hui_font_size_section'))
-              Blank()
-              IconAction({ glass: false, label: '字幕提前 0.1 秒', symbol: $r('sys.symbol.minus'),
-                disabled: this.captions.offset <= -10000, run: () => { this.captions.offset = Math.max(-10000, this.captions.offset - 100); } })
-              Text((this.captions.offset > 0 ? '+' : '') + (this.captions.offset / 1000).toFixed(1) + ' s')
-                .fontColor(this.ui.accent).fontSize($r('app.float.hui_font_size_section'))
-              IconAction({ glass: false, label: '字幕延后 0.1 秒', symbol: $r('sys.symbol.plus'),
-                disabled: this.captions.offset >= 10000, run: () => { this.captions.offset = Math.min(10000, this.captions.offset + 100); } })
-              this.choice('归零', () => false, () => { this.captions.offset = 0; })
-            }.width('100%')
-            Row() {
-              Text('提前').fontSize($r('app.float.hui_font_size_label')).fontColor($r('app.color.secondary'))
-              HuiSlider({ theme: this.ui, value: this.captions.offset, min: -10000, max: 10000, step: 100,
-                config: { selectedColor: this.ui.accent, immersive: this.ui.immersive },
-                onChange: (n: number) => { this.captions.offset = Math.round(n / 100) * 100; } }).layoutWeight(1)
-              Text('延后').fontSize($r('app.float.hui_font_size_label')).fontColor($r('app.color.secondary'))
-            }.height($r('app.float.hui_size_26')).width('100%')
+            if (this.captions.primary.id) { this.offsetRow('主字幕', false, () => this.captions.offset) }
+            if (this.captions.secondary.id) { this.offsetRow('副字幕', true, () => this.captions.secondaryOffset) }
+            if (!this.captions.primary.loading && !this.captions.secondary.loading &&
+              (this.captions.primary.rows.length || this.captions.secondary.rows.length)) {
+              HuiSettingRow({ title: '字幕全文搜索', clickable: true, onAction: () => {
+                this.search('');
+                this.searching = true;
+              } }) {}
+            }
           }
           Row() {
             Text(this.defaultsOnly ? '默认样式' : '字幕样式').fontWeight(FontWeight.Medium).fontSize($r('app.float.hui_font_size_compact')).fontColor($r('app.color.ink'))
@@ -213,6 +298,6 @@ export struct CaptionSheet {
           .padding({ right: $r('app.float.hui_space_m'), bottom: $r('app.float.hui_space_m') })
       }.scrollBar(BarState.Off).layoutWeight(1).align(Alignment.Top)
         .edgeEffect(EdgeEffect.Spring, SHORT_SCROLL)
-    }.width('100%').height('100%').padding({ left: $r('app.float.hui_space_l'), right: $r('app.float.hui_space_l') })
+    }.width('100%').height('100%')
   }
 }

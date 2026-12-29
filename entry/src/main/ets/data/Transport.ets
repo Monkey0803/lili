@@ -60,10 +60,10 @@ export async function messageRequest(path: string, fields?: Record<string, strin
   return response.result as string;
 }
 
-const SEGMENT_URL: string = 'https://bsb.prts.cc/api/skipSegments?';
+const SEGMENT_URL: string = 'https://bsb.prts.cc/api/';
 
 export async function requestSegments(bvid: string, cid: number, categories: string[]): Promise<string> {
-  const url = SEGMENT_URL + 'videoID=' + encodeURIComponent(bvid) + '&cid=' + cid +
+  const url = SEGMENT_URL + 'skipSegments?videoID=' + encodeURIComponent(bvid) + '&cid=' + cid +
     '&categories=' + encodeURIComponent(JSON.stringify(categories));
   const reply = await request(url, false, '', undefined, false, undefined, true);
   const body = String(reply.result);
@@ -71,6 +71,12 @@ export async function requestSegments(bvid: string, cid: number, categories: str
     String(reply.header['content-type']).toLowerCase().startsWith('text/plain')) { return '[]'; }
   if (reply.responseCode !== 200) { throw new Error('片段查询失败'); }
   return body;
+}
+
+export async function writeSegment(vote: boolean, body: string): Promise<number> {
+  const route = vote ? 'voteOnSponsorTime' : 'skipSegments';
+  const reply = await request(SEGMENT_URL + route, false, '', body, false, undefined, true);
+  return reply.responseCode;
 }
 
 async function request(url: string, binary: boolean, cookie: string, body?: string, messaging: boolean = false, parts?: http.MultiFormData[], returnStatus: boolean = false): Promise<http.HttpResponse> {
@@ -91,7 +97,7 @@ async function request(url: string, binary: boolean, cookie: string, body?: stri
       headers['Accept'] = 'application/json';
     }
     if (!anonymous && cookie) { headers['Cookie'] = cookie; }
-    if (body) { headers['Content-Type'] = 'application/x-www-form-urlencoded'; }
+    if (body) { headers['Content-Type'] = anonymous ? 'application/json' : 'application/x-www-form-urlencoded'; }
     if (parts) { headers['Content-Type'] = 'multipart/form-data'; }
     const response = await client.request(url, {
       multiFormDataList: parts, method: body || parts ? http.RequestMethod.POST : http.RequestMethod.GET, extraData: body,
@@ -133,4 +139,14 @@ export async function subtitleText(path: string): Promise<string> {
 export function passportRequest(path: string, cookie: string, fields?: Record<string, string>): Promise<http.HttpResponse> {
   const url = path.startsWith('correspond/1/') ? REFERER + path : PASSPORT + path;
   return request(url, false, cookie, fields ? authenticatedForm(cookie, fields) : undefined);
+}
+
+export async function storyboardIndex(url: string): Promise<ArrayBuffer> {
+  if (!/^https:\/\/[a-z0-9.-]+\.hdslb\.com\//i.test(url)) { throw new Error('无效预览地址'); }
+  return (await request(url, true, '')).result as ArrayBuffer;
+}
+
+export async function heatData(aid: number, cid: number, bvid: string): Promise<string> {
+  const url = 'https://bvc.bilivideo.com/pbp/data?r=loader&aid=' + aid + '&cid=' + cid + '&bvid=' + encodeURIComponent(bvid);
+  return String((await request(url, false, '')).result);
 }

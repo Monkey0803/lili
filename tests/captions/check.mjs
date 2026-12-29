@@ -30,12 +30,21 @@ assert.equal(player.second, en[1].content);
 player.offset = 9900;
 player.tick(68705);
 assert.equal(player.first, zh[0].content);
-assert.equal(player.second, en[0].content);
+assert.equal(player.second, en[1].content);
+player.shift(true, -500);
+assert.equal(player.search('Part TWO', 100000)[0].start, 60500);
+assert.equal(player.search('第二段', 100000)[0].start, 69900);
+assert.equal(player.search('第二段', 69900).length, 0);
+for (const hit of player.search('', 100000)) {
+  player.tick(hit.start);
+  assert.equal(hit.secondary ? player.second : player.first, hit.text);
+}
 player.offset = -500;
 player.tick(59600);
 assert.equal(player.first, zh[1].content);
 player.reset(42, 51);
 assert.equal(player.offset, 0);
+assert.equal(player.secondaryOffset, 0);
 assert.equal(player.first + player.second, '');
 const old = player.discover();
 player.reset(43, 52);
@@ -64,6 +73,10 @@ await Promise.all([first,second]);
 player.tick(60000);
 assert.equal(player.first, zh[1].content);
 assert.equal(player.second, en[0].content);
+player.shift(true, 500);
+assert.equal(player.search('Part two', 100000)[0].start, 61500);
+player.tick(61500);
+assert.equal(player.second, en[1].content);
 files.length = 0;
 player.reset(44, 53);
 requests.shift().resolve(listing);
@@ -114,8 +127,28 @@ assert.equal(dual.secondary.id, 'local-b');
 assert.deepEqual(dual.availableTracks(false), [dual.tracks[0]]);
 await dual.select(dual.tracks[1], false);
 assert.equal(dual.primary.id, 'local-a');
+dual.shift(false, 20000);
+assert.equal(dual.offset, 10000);
 await dual.select(undefined, false);
+assert.equal(dual.offset, 0);
 assert.deepEqual(dual.availableTracks(true), dual.tracks);
 await dual.select(undefined, true);
 assert.deepEqual(dual.availableTracks(false), dual.tracks);
 console.log('PASS same-name subtitle tracks, mutual exclusion and independent off');
+
+const overlap = new Captions();
+await overlap.select({ id:'same-time', local:[
+  {from:0, to:0.3, content:'expired'},
+  {from:0.75, to:2, content:'active'},
+  {from:0.75, to:3, content:'parallel'},
+  {from:3.125, to:4.5, content:'later'}
+]},false);
+overlap.shift(false,-1000);
+assert.deepEqual([...overlap.search('',3000)].map(v=>v.start), [0,0,2125]);
+for (const hit of overlap.search('',3000)) {
+  overlap.tick(hit.start);
+  assert.ok(overlap.first.includes(hit.text));
+}
+overlap.shift(false,0);
+assert.equal(overlap.search('later',4000)[0].start,3125);
+console.log('PASS clipped, simultaneous and millisecond cue times');

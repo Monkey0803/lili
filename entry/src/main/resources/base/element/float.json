@@ -1,5 +1,8 @@
 {
   "float": [
+    { "name": "jump_form_width", "value": "288vp" },
+    { "name": "timeline_height", "value": "14vp" },
+    { "name": "timeline_preview_width", "value": "128vp" },
     {
       "name": "category_min_font",
       "value": "12vp"

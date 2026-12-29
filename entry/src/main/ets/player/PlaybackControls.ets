@@ -1,6 +1,8 @@
+import { Timeline, parsePosition } from './Timeline';
+import { TimelineOverlay } from './TimelineOverlay';
 import { separateSeek } from '../ui/Responsive';
 import { Motion, MotionStyle } from 'harmony_motion';
-import { HuiEdges, HuiVideoSeekBar, HuiTheme, HuiMenu, huiMenuOptions, MenuSpec } from 'harmony_ui';
+import { HuiButton, HuiTextInput, HuiEdges, HuiVideoSeekBar, HuiTheme, HuiMenu, huiMenuOptions, MenuSpec } from 'harmony_ui';
 import { IconAction } from '../ui/Appearance';
 import { qualityLabel, timeLabel } from '../data/Bili';
 import { Clip } from './Segments';
@@ -11,6 +13,8 @@ import { Playback, RATES, RATE_LABELS } from './Playback';
 @Component
 export struct PlaybackControls {
   @Consume ui: HuiTheme;
+  @ObjectLink timeline: Timeline;
+  @State jump: string = '';
   @ObjectLink player: Playback;
   @Prop markers: Clip[] = [];
   @Link drag: number;
@@ -56,6 +60,11 @@ export struct PlaybackControls {
   @Builder
   seekTrack() {
     Stack() {
+      if (this.player.duration > 0) {
+        Column() {
+          TimelineOverlay({ timeline: this.timeline, duration: this.player.duration })
+        }.width('100%').padding({ left: 10, right: 10 }).hitTestBehavior(HitTestMode.None)
+      }
       HuiVideoSeekBar({ theme: this.ui, preview: this.drag, currentTime: this.player.ready ? this.player.position : 0,
       duration: this.player.duration, config: { selectedColor: this.ui.accent, trackColor: $r('app.color.hui_overlay_track'),
         blockColor: Color.White, immersive: this.ui.immersive, enabled: this.player.ready && this.player.duration > 0 },
@@ -75,6 +84,24 @@ export struct PlaybackControls {
           .hitTestBehavior(HitTestMode.None)
       }
     }.width('100%')
+  }
+
+  private jumpTo(): void {
+    const target = parsePosition(this.jump, this.player.duration);
+    if (target < 0 || !this.player.ready) { return; }
+    this.quickMenu = '';
+    this.player.seek(target);
+    this.reveal();
+  }
+
+  @Builder
+  jumpForm() {
+    Row({ space: $r('app.float.hui_space_s') }) {
+      HuiTextInput({ theme: this.ui, text: this.jump, placeholder: '秒 / 分:秒 / 时:分:秒', limit: 13,
+        onChange: (text: string) => { this.jump = text; }, onSubmit: () => this.jumpTo() }).layoutWeight(1)
+      HuiButton({ theme: this.ui, label: '跳转', disabled: parsePosition(this.jump, this.player.duration) < 0,
+        onTap: () => this.jumpTo() })
+    }.padding($r('app.float.hui_space_m')).width($r('app.float.jump_form_width'))
   }
 
   @Builder
@@ -99,6 +126,14 @@ export struct PlaybackControls {
       }
       Text(timeLabel((this.drag >= 0 ? this.drag : this.player.position) / 1000) + ' / ' +
         timeLabel(this.player.duration / 1000)).fontSize($r('app.float.hui_font_size_metadata')).fontColor(Color.White)
+        .accessibilityDescription('点击输入时间跳转')
+        .onClick(() => {
+          if (this.player.ready) { this.jump = ''; this.quickMenu = '跳转'; }
+        })
+        .bindPopup(this.quickMenu === '跳转', { builder: this.jumpForm, placement: Placement.Top,
+          onStateChange: (event: PopupStateChangeParam) => {
+            if (!event.isVisible && this.quickMenu === '跳转') { this.quickMenu = ''; this.reveal(); }
+          } })
         .onSizeChange((_old: SizeOptions, size: SizeOptions) => { this.labelWidth = Number(size.width); })
       IconAction({ label: this.fullscreen ? '退出全屏' : '全屏', overVideo: true,
         symbol: this.fullscreen ? $r('sys.symbol.arrow_down_right_and_arrow_up_left') : $r('sys.symbol.arrow_up_left_and_arrow_down_right'),
@@ -149,7 +184,7 @@ export struct PlaybackControls {
 
   @Builder
   quickChoices() {
-    this.quickAction('画质', () => qualityLabel(this.player.quality))
+    if (!this.player.audioOnly) { this.quickAction('画质', () => qualityLabel(this.player.quality)) }
     this.quickAction('倍速', () => String(this.player.rate))
     if (this.fullscreen && this.multiple && this.total <= 1) {
       this.action(() => '合集', () => { this.panel = '视频合集'; })

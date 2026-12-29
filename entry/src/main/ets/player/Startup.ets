@@ -163,7 +163,7 @@ class Startup {
   }
 
   private source(id: string, cid: number, ep: number): Promise<string> {
-    return warmStream(id, cid, ep, this.recent?.option(this.uid, 'quality', QUALITIES, 0) || 0,
+    return warmStream(id, cid, ep, this.recent?.playbackQuality(this.uid, !!prefixRoute()?.mobile, QUALITIES) || 0,
       this.recent?.option(this.uid, 'codec', [0, 1, 2, 3], 0) || 0);
   }
 

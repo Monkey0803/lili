@@ -45,8 +45,8 @@ export class SystemPlayer {
       session.on('pause', () => this.command(false));
       session.on('stop', () => this.command(false));
       session.on('seek', (ms: number) => this.player.seek(Math.min(this.player.duration, Math.max(0, ms))));
-      session.on('fastForward', () => this.skip(15000));
-      session.on('rewind', () => this.skip(-15000));
+      session.on('fastForward', () => this.skip(1));
+      session.on('rewind', () => this.skip(-1));
       if (multiple) {
         session.on('playPrevious', () => this.change(-1));
         session.on('playNext', () => this.change(1));
@@ -93,8 +93,12 @@ export class SystemPlayer {
     } catch (_) { console.warn('Lili media cover unavailable'); }
   }
 
-  private skip(offset: number): void {
-    this.player.seek(Math.max(0, Math.min(this.player.duration, this.player.position + offset)));
+  skip(direction: number): number {
+    const offset = direction * 15000;
+    const position = this.player.position;
+    const target = Math.max(0, Math.min(this.player.duration, position + offset));
+    if (target !== position) { this.player.seek(target); }
+    return target - position;
   }
 
   private command(play: boolean): void {
@@ -208,9 +212,9 @@ export class SystemPlayer {
           if (event.controlType === PiPWindow.PiPControlType.VIDEO_PLAY_PAUSE) {
             this.command(event.status === PiPWindow.PiPControlStatus.PLAY);
           } else if (event.controlType === PiPWindow.PiPControlType.FAST_FORWARD) {
-            this.skip(15000);
+            this.skip(1);
           } else if (event.controlType === PiPWindow.PiPControlType.FAST_BACKWARD) {
-            this.skip(-15000);
+            this.skip(-1);
           }
         });
       }

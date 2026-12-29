@@ -24,11 +24,16 @@ export class MpvSession extends XComponentController {
     return value === undefined ? -1 : Math.round(value * 1000);
   }
 
-  load(source: HuiVideoSource, audioUrl?: string, reserveSeconds: number = 0): void {
-    this.close();
+  supportsHardware(): boolean {
     // OHCodec setup crashes the native vo thread on the DevEco emulator.
     const model = deviceInfo.productModel.trim().toLowerCase();
-    const hwdec = !model || model.includes('emulator') || model.startsWith('phemu-') ? 'no' : 'ohcodec';
+    return !!model && !model.includes('emulator') && !model.startsWith('phemu-');
+  }
+
+  load(source: HuiVideoSource, audioUrl?: string, reserveSeconds: number = 0, software: boolean = false,
+    audioOnly: boolean = false, enhanced: boolean = false): void {
+    this.close();
+    const hwdec = !software && !audioOnly && this.supportsHardware() ? 'ohcodec' : 'no';
     const engine = new MpvLib();
     this.engine = engine;
     let ready = false;
@@ -41,7 +46,7 @@ export class MpvSession extends XComponentController {
           this.width = engine.getProperty('width');
           this.height = engine.getProperty('height');
           this.duration = Math.round(engine.getProperty('duration') * 1000);
-          if (!this.width) { source.onError(-1); return; }
+          if (!audioOnly && !this.width) { source.onError(-1); return; }
           ready = true;
           source.onState('prepared');
           if (this.engine !== engine) { return; }
@@ -62,7 +67,7 @@ export class MpvSession extends XComponentController {
           if (!rendered && this.engine === engine) {
             const channels = engine.getProperty('audio-params/channel-count');
             console.info('Lili libmpv video=' + this.width + 'x' + this.height + ' channels=' + channels);
-            if (audioUrl && !channels) { source.onError(-1); return; }
+            if ((audioOnly || audioUrl) && !channels) { source.onError(-1); return; }
             rendered = true;
             source.onFrame?.();
           }
@@ -96,6 +101,12 @@ export class MpvSession extends XComponentController {
       engine.setOptionString('demuxer-readahead-secs', String(reserveSeconds));
       // Bound packet memory even for high bitrate sources.
       engine.setOptionString('demuxer-max-bytes', '60MiB');
+    }
+    if (audioOnly) { engine.setOptionString('vid', 'no'); }
+    if (!audioOnly && enhanced) {
+      engine.setOptionString('scale', 'spline36');
+      engine.setOptionString('deband', 'yes');
+      engine.setOptionString('sharpen', '0.3');
     }
     engine.setOptionString('vo', 'gpu');
     engine.setOptionString('opengl-es', 'yes');
@@ -143,7 +154,10 @@ export class MpvSession extends XComponentController {
     return !!this.engine;
   }
 
-  mute(muted: boolean): void { this.engine?.setProperty('mute', muted); }
+  mute(muted: boolean, gain: number = 1): void {
+    this.engine?.setProperty('volume', Math.min(130, gain * 100));
+    this.engine?.setProperty('mute', muted);
+  }
 
   setRatio(mode: number): void {
     this.engine?.setProperty('keepaspect', mode < 2);

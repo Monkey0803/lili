@@ -3,7 +3,7 @@ import { fileIo, fileUri } from '@kit.CoreFileKit';
 import { image } from '@kit.ImageKit';
 import { photoAccessHelper } from '@kit.MediaLibraryKit';
 
-async function frame(surface: string): Promise<image.PixelMap | undefined> {
+export async function frame(surface: string): Promise<image.PixelMap | undefined> {
   try {
     return await image.createPixelMapFromSurfaceWithTransformation(surface, true);
   } catch (_) { return undefined; }

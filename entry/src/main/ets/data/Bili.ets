@@ -1,3 +1,4 @@
+import { signedQuery } from './Wbi';
 import { coverUrl } from './CoverUrl';
 import { Credits } from '../series/Progress';
 import { plain, Query } from '../search/Query';
@@ -60,7 +61,13 @@ interface Payload extends Raw {
   quality?: number;
 }
 interface Reply<T> { code: number; message: string; data: T }
-export interface Line { at: number; text: string; color: string }
+export interface DanmakuMotion {
+  x: number; y: number; endX: number; endY: number; duration: number; movement: number;
+  delay: number; rotation: number; from: number; to: number;
+}
+export interface Line {
+  at: number; text: string; color: string; id?: string; level?: number; sender?: string; motion?: DanmakuMotion;
+}
 
 export function count(n: number): string {
   if (n >= 100000000) { return (n / 100000000).toFixed(1) + '亿'; }
@@ -298,9 +305,76 @@ export function selectVideo(tracks: Representation[], target: number, preferred:
   return { choices: choices, quality: quality, codecs: codecs, codec: codec, track: track };
 }
 interface Dash { audio?: Representation[]; video: Representation[] }
-interface DashData { dash: Dash; is_preview?: number }
+interface Translation { lang: string; title?: string; production_type?: number }
+interface Languages { support?: boolean; items?: Translation[] }
+interface Volume { measured_i: number; target_i: number; measured_tp: number; target_tp: number }
+interface DashData {
+  dash: Dash;
+  is_preview?: number;
+  language?: Languages;
+  cur_language?: string;
+  volume?: Volume;
+}
+export interface StreamChoice {
+  host: string;
+  audio: number;
+  language?: string;
+  audioOnly: boolean;
+}
+export interface StreamOptions {
+  hosts: string[];
+  tracks: number[];
+  trackLabels: string[];
+  languages: string[];
+  languageLabels: string[];
+  gain?: number;
+}
+
+function volumeGain(v?: Volume): number | undefined {
+  if (!v || !Number.isFinite(v.measured_i) || !Number.isFinite(v.target_i) ||
+    !Number.isFinite(v.measured_tp) || !Number.isFinite(v.target_tp) || v.measured_i >= 0 || v.target_i >= 0) {
+    return undefined;
+  }
+  const db = Math.min(v.target_i - v.measured_i, v.target_tp - v.measured_tp);
+  return Math.pow(10, Math.max(-20, Math.min(12, db)) / 20);
+}
+
+function mediaHosts(track: Representation): string[] {
+  return Array.from(new Set<string>([track.baseUrl].concat(track.backupUrl ?? [])
+    .filter((url: string) => isMediaUrl(url)).map((url: string) => url.split('/')[2])));
+}
+
+function pinHost(track: Representation, host: string): boolean {
+  const url = [track.baseUrl].concat(track.backupUrl ?? [])
+    .find((item: string) => isMediaUrl(item) && item.split('/')[2] === host);
+  if (!url) { return false; }
+  track.baseUrl = url;
+  track.backupUrl = [];
+  return true;
+}
+
+function streamOptions(data: DashData, primary: Representation, tracks: Representation[]): StreamOptions {
+  const languages: string[] = [''];
+  const labels: string[] = ['原声'];
+  if (data.language?.support !== false) {
+    for (const item of data.language?.items ?? []) {
+      if (!item.lang || languages.includes(item.lang)) { continue; }
+      languages.push(item.lang);
+      labels.push((item.title?.trim() || item.lang) + (item.production_type === 2 ? '（AI）' : ''));
+    }
+  }
+  if (data.cur_language && !languages.includes(data.cur_language)) {
+    languages.push(data.cur_language);
+    labels.push(data.cur_language);
+  }
+  return { hosts: mediaHosts(primary), tracks: tracks.map((a: Representation) => a.id),
+    trackLabels: tracks.map((a: Representation) => 'AAC · ' + Math.round(a.bandwidth / 1000) + ' kbps'),
+    languages: languages, languageLabels: labels, gain: volumeGain(data.volume) };
+}
 interface DashReply { cacheDir?: string; route?: number; agent?: string; referer?: string; code?: number; message?: string; data: DashData; prefixSize?: number }
 export interface Source {
+  options?: StreamOptions;
+  language?: string;
   reserve?: (position: number, target: number, low: boolean, offline: boolean, duration: number) => void;
   bandwidth?: number;
   audioBandwidth?: number;
@@ -367,14 +441,23 @@ export function qualityLabel(id: number): string {
   }
 }
 
-async function dashInfo(bvid: string, cid: number, epId: number, target: number, warm: boolean, fresh: boolean = false): Promise<DashReply> {
+async function dashInfo(bvid: string, cid: number, epId: number, target: number, warm: boolean, fresh: boolean = false, language?: string): Promise<DashReply> {
   const path = epId ? 'player/web/playurl?ep_id=' + epId + '&cid=' + cid :
     'player/playurl?bvid=' + encodeURIComponent(bvid) + '&cid=' + cid;
   const query = path + '&qn=' + (target || 120) + '&fnval=4048&fourk=1';
   if (!sources) { sources = new StartupCache<DashReply>('dash'); }
-  const key = sessionVersion + ':' + routeId() + ':' + query;
+  const key = sessionVersion + ':' + routeId() + ':' + query + ':' + (language ?? 'default');
   const resolve = async (): Promise<DashReply> => {
-    const reply: DashReply = epId ? { data: await pgc<DashData>(query) } : JSON.parse(await get(query) as string) as DashReply;
+    let pathWithLanguage = query;
+    if (language !== undefined) {
+      const fields: Record<string, string> = { 'bvid': bvid, 'cid': String(cid), 'qn': String(target || 120),
+        'fnval': '4048', 'fourk': '1', 'cur_language': language };
+      pathWithLanguage = epId ? query + '&cur_language=' + encodeURIComponent(language) :
+        'player/wbi/playurl?' + await signedQuery(fields);
+    }
+    const reply: DashReply = epId ? { data: await pgc<DashData>(pathWithLanguage) } :
+      JSON.parse(await get(pathWithLanguage) as string) as DashReply;
+    if (language !== undefined && language !== (reply.data?.cur_language ?? '')) { throw new Error('原声翻译不可用'); }
     if (!epId && reply.code) { checkVideoReply(reply.code, reply.message ?? ''); }
     if (!reply.data?.dash?.video?.length) { throw new Error('没有可播放的轨道'); }
     if (!reply.data.is_preview && !epId) {
@@ -427,22 +510,36 @@ export async function warmStream(bvid: string, cid: number, epId: number, target
 
 export async function stream(bvid: string, cid: number, dash: boolean, target: number, epId: number = 0,
   preferred: number = 0, excluded: number = 0, accelerate: boolean = false, fresh: boolean = false,
-  mpv: boolean = false, cacheDir: string = ''): Promise<Source> {
+  mpv: boolean = false, cacheDir: string = '', choice?: StreamChoice): Promise<Source> {
   const path = 'player/playurl?bvid=' + encodeURIComponent(bvid) + '&cid=' + cid;
   const episode = 'player/web/playurl?ep_id=' + epId + '&cid=' + cid;
   if (dash) {
-    const response = await dashInfo(bvid, cid, epId, target, false, fresh);
+    const response = await dashInfo(bvid, cid, epId, target, false, fresh, choice?.language);
     const tracks = response.data.dash.video;
     const selected = selectVideo(tracks, target, preferred, core.supportsVideo, excluded);
-    const fast = !mpv && accelerate && !excluded && !response.data.is_preview;
+    const fast = !choice?.host && !mpv && accelerate && !excluded && !response.data.is_preview;
     const startup = fast ? startTrack(tracks, selected) : selected.track;
     const first = !epId && isMediaUrl(selected.track.baseUrl) && !isMediaUrl(startup.baseUrl) ? selected.track : startup;
     const pair = first !== selected.track;
-    const audio = response.data.dash.audio?.filter((v: Representation) => v.codecs.startsWith('mp4a'))
-      .sort((a: Representation, b: Representation) => b.bandwidth - a.bandwidth)[0];
+    const audioTracks = (response.data.dash.audio ?? []).filter((v: Representation) =>
+      v.codecs.startsWith('mp4a') && v.id > 0 && v.bandwidth > 0 && v.baseUrl.startsWith('https://'))
+      .sort((a: Representation, b: Representation) => b.bandwidth - a.bandwidth);
+    const audio = choice?.audio ? audioTracks.find((v: Representation) => v.id === choice.audio) : audioTracks[0];
+    if (!audio) { throw new Error('没有可用的音轨'); }
+    const primary = choice?.audioOnly ? audio : selected.track;
+    const options = streamOptions(response.data, primary, audioTracks);
+    const language = response.data.cur_language || '';
+    if (choice?.host) {
+      if (!pinHost(primary, choice.host)) { throw new Error('所选线路不可用'); }
+      if (!choice.audioOnly) { pinHost(audio, choice.host); }
+    }
+    if (choice?.audioOnly) {
+      return { options: options, language: language, preview: !!response.data.is_preview, url: audio.baseUrl,
+        audioBandwidth: audio.bandwidth, quality: 0, choices: [], codec: 0, codecs: [] };
+    }
+    response.data.dash.audio = [audio];
     if (mpv) {
-      if (!audio?.baseUrl.startsWith('https://')) { throw new Error('没有可用的音轨'); }
-      return { preview: !!response.data.is_preview, url: selected.track.baseUrl, audioUrl: audio.baseUrl,
+      return { options: options, language: language, preview: !!response.data.is_preview, url: selected.track.baseUrl, audioUrl: audio.baseUrl,
         quality: selected.quality, choices: selected.choices, codec: selected.codec, codecs: selected.codecs };
     }
     const identity = (name: string): string => trackKey(name === 'a' ? audio : name === 'v' ? first : selected.track);
@@ -473,7 +570,7 @@ export async function stream(bvid: string, cid: number, dash: boolean, target: n
       const served = core.closeManifest(port);
       if (cached) { console.info('Lili servedPrefixBytes=' + served); }
     };
-    return { preview: !!response.data.is_preview, url: url,
+    return { options: options, language: language, preview: !!response.data.is_preview, url: url,
       reserve: relay ? reserveFor(port) : undefined,
       bandwidth: selected.track.bandwidth, audioBandwidth: audio?.bandwidth,
       identity: identity, stats: relay ? (): string => core.manifestStats(port) : undefined,

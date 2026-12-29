@@ -1,14 +1,14 @@
 import { PlaybackRecovery, routeTiming } from './PlaybackRecovery';
 import { PlaybackOutput } from './PlaybackOutput';
 import { PlaybackBuffer, RESERVE_MAX, RESERVE_MIN } from './PlaybackBuffer';
-import { prefixRoute, readableTrack, routeId } from '../data/MediaPrefix';
+import { readableTrack, routeId } from '../data/MediaPrefix';
 import { audio } from '@kit.AudioKit';
 import { media } from '@kit.MediaKit';
 import { MpvSession } from './MpvSession';
 import { HuiVideoSource, HuiVideoSession, HUI_VIDEO_RATES } from 'harmony_ui';
 import { AGENT, REFERER } from '../data/Transport';
 import { LinkMonitor } from './LinkMonitor';
-import { VideoUnavailable, Source, reserveProgressive, stream, qualityLabel, CODECS } from '../data/Bili';
+import { StreamOptions, VideoUnavailable, Source, reserveProgressive, stream, qualityLabel, CODECS } from '../data/Bili';
 
 const MAX_RATE: number = 4;
 export const RATES: number[] = HUI_VIDEO_RATES.concat([2.5, 3, 3.5, MAX_RATE]);
@@ -62,7 +62,7 @@ export class Playback {
   private readonly recovery: PlaybackRecovery = new PlaybackRecovery();
 
   get canCapture(): boolean {
-    return this.ready && !this.switchingAnime && (!this.output.attached || this.activeAnime === this.animeMode);
+    return this.ready && !this.audioOnly && !this.switchingAnime && (!this.output.attached || this.activeAnime === this.animeMode);
   }
 
   private detachOutput(): void {
@@ -84,7 +84,7 @@ export class Playback {
 
   private async inputSurface(token: number, live: boolean = false): Promise<string> {
     return this.output.input(this.surface, () => this.version === token,
-      () => !!this.animeMode && !this.animeFallback, (mode: number) => { this.activeAnime = mode; },
+      () => !this.audioOnly && !!this.animeMode && !this.animeFallback, (mode: number) => { this.activeAnime = mode; },
       () => {
         if (live && !this.activeAnime) { this.detachOutput(); }
         else { this.fallbackOutput(); }
@@ -180,7 +180,111 @@ export class Playback {
   }
   buffering: boolean = false;
   loading: (waiting: boolean) => void = () => {};
+  networkQuality?: (mobile: boolean) => number;
+  options?: StreamOptions;
+  audioTrack: number = 0;
+  host: string = '';
+  language: string = '';
+  private requestedLanguage?: string;
+  software: boolean = false;
+  balanced: boolean = false;
+  audioOnly: boolean = false;
+  mirrored: boolean = false;
+  enhanced: boolean = false;
+  private customQuality: boolean = false;
   private target: number = 0;
+
+  get decoderChoice(): boolean { return !!this.mpv?.supportsHardware() && !this.audioOnly; }
+  get canBalance(): boolean {
+    const gain = this.options?.gain;
+    return gain !== undefined && gain !== 1 && (gain < 1 || !!this.mpv);
+  }
+
+  enhance(enabled: boolean): void {
+    if (!this.mpv || !this.ready || this.audioOnly || this.enhanced === enabled) { return; }
+    this.rememberStream();
+    this.enhanced = enabled;
+    this.manualRetry();
+  }
+
+  balance(enabled: boolean): void {
+    this.balanced = enabled;
+    this.applySegmentMute();
+  }
+
+  private requireQuality: boolean = false;
+  private requireCodec: boolean = false;
+
+  private rememberStream(): void {
+    this.requireQuality = false;
+    this.requireCodec = false;
+    const quality = this.target;
+    const actual = this.quality;
+    const custom = this.customQuality;
+    const codec = this.preferred;
+    const currentCodec = this.codec;
+    const host = this.host;
+    const language = this.requestedLanguage;
+    const audio = this.audioTrack;
+    const software = this.software;
+    const enhanced = this.enhanced;
+    const audioOnly = this.audioOnly;
+    const mp4 = this.lastWasMp4;
+    const position = this.position;
+    this.recovery.restore = () => {
+      this.position = position;
+      this.customQuality = custom;
+      this.target = actual || quality;
+      this.preferred = currentCodec || codec;
+      this.host = host;
+      this.audioTrack = audio;
+      this.requestedLanguage = language;
+      this.software = software;
+      this.enhanced = enhanced;
+      this.audioOnly = audioOnly;
+      this.notify('切换失败，正在恢复原流');
+      this.retry(mp4);
+      this.target = quality;
+      this.preferred = codec;
+    };
+  }
+
+  selectStream(kind: string, index: number): void {
+    if (!this.ready || !this.options || index < 0 || !Number.isInteger(index)) { return; }
+    const options = this.options;
+    if (kind === '线路' && index <= options.hosts.length) {
+      const host = options.hosts[index - 1] || '';
+      if (host === this.host) { return; }
+      this.rememberStream();
+      this.host = host;
+    } else if (kind === '音轨' && index <= options.tracks.length) {
+      const audio = options.tracks[index - 1] || 0;
+      if (audio === this.audioTrack) { return; }
+      this.rememberStream();
+      this.audioTrack = audio;
+    } else if (kind === '原声翻译' && index < options.languages.length) {
+      const language = options.languages[index];
+      if (language === this.language) { return; }
+      this.rememberStream();
+      this.requestedLanguage = language;
+      this.audioTrack = 0;
+      this.host = '';
+    } else if (kind === '视频解码' && this.decoderChoice && index <= 1) {
+      if (this.software === !!index) { return; }
+      this.rememberStream();
+      this.software = !!index;
+    } else if (kind === '仅音频' && this.audioOnly !== !!index) {
+      this.rememberStream();
+      this.audioOnly = !!index;
+      this.host = '';
+    } else { return; }
+    this.manualRetry();
+  }
+
+  private get needsDash(): boolean {
+    return this.audioOnly || !!this.host || !!this.audioTrack || this.requestedLanguage !== undefined;
+  }
+
   private bvid: string = '';
   private cid: number = 0;
   private surface: string = '';
@@ -200,6 +304,7 @@ export class Playback {
     this.buffer.wait(false, Date.now());
     if (this.firstFrame) { console.info('Lili continuity ' + this.buffer.summary()); }
     this.link.stop();
+    this.recovery.restore = undefined;
     this.offline = false;
     this.wanted = false;
     this.release();
@@ -241,7 +346,16 @@ export class Playback {
     this.animeFallback = false;
     this.directMp4 = false;
     this.buffer = new PlaybackBuffer();
-    this.mobile = prefixRoute()?.mobile ?? false;
+    this.mobile = this.link.mobile();
+    this.recovery.restore = undefined;
+    this.options = undefined;
+    this.host = '';
+    this.audioTrack = 0;
+    this.language = '';
+    this.requestedLanguage = undefined;
+    this.audioOnly = false;
+    this.customQuality = false;
+    this.target = this.networkQuality?.(this.mobile) ?? this.target;
     this.clicked = clicked || Date.now();
     this.firstFrame = 0;
     this.stalls = 0;
@@ -267,7 +381,10 @@ export class Playback {
 
   private networkChanged(online: boolean): void {
     this.offline = !online;
-    if (online) { this.mobile = prefixRoute()?.mobile ?? false; }
+    if (online) {
+      this.mobile = this.link.mobile();
+      if (!this.customQuality) { this.target = this.networkQuality?.(this.mobile) ?? this.target; }
+    }
     this.suspendWindow();
     // A route event says nothing about how much playable media remains.
     if (this.ready) {
@@ -339,6 +456,8 @@ export class Playback {
   selectCodec(id: number): void {
     if (!this.canSelectCodec(id)) { return; }
     if (this.preferred === id && (id === 0 || this.codec === id)) { return; }
+    this.rememberStream();
+    this.requireCodec = !!id;
     this.preferred = id;
     this.manualRetry();
   }
@@ -353,6 +472,8 @@ export class Playback {
     if (!this.ready || !this.choices.includes(target)) { return; }
     this.promote = undefined;
     this.manualChoice++;
+    if (target !== this.quality) { this.rememberStream(); this.requireQuality = true; }
+    this.customQuality = true;
     this.target = target;
     if (target !== this.quality) { this.manualRetry(); }
   }
@@ -390,15 +511,16 @@ export class Playback {
   }
 
   private applySegmentMute(): void {
-    if (this.mpv) { this.mpv.mute(this.segmentMuted); return; }
+    const gain = this.canBalance && this.balanced ? this.options?.gain ?? 1 : 1;
+    if (this.mpv) { this.mpv.mute(this.segmentMuted, gain); return; }
     if (!this.engine || !this.ready) { return; }
     try {
-      this.engine.setVolume(this.segmentMuted ? 0 : 1);
+      this.engine.setVolume(this.segmentMuted ? 0 : gain);
     } catch (_) { this.notify('音量设置失败'); }
   }
 
   private canSwitchEarly(): boolean {
-    return !this.preferred && !this.recovery.retries && this.quality > 0 && !this.preview;
+    return !this.recovery.restore && !this.needsDash && !this.preferred && !this.recovery.retries && this.quality > 0 && !this.preview;
   }
 
   private async open(dash: boolean, resume: number, autoplay: boolean, excluded: number = 0,
@@ -445,6 +567,17 @@ export class Playback {
       if (this.version !== token) { return; }
       if (rendered && this.wanted && !this.seeking) { this.buffer.recovery(true, Date.now()); }
       snapshot('failed');
+      if (this.recovery.rollback()) { return; }
+      if (this.needsDash) {
+        if (this.host || this.audioTrack || this.requestedLanguage !== undefined) {
+          this.host = '';
+          this.audioTrack = 0;
+          this.requestedLanguage = undefined;
+          this.notify('当前线路或音轨不可用，尝试自动选择');
+        }
+        this.recover();
+        return;
+      }
       const elapsed = Date.now() - this.started;
       const expired = this.recovery.failure(this.format, this.quality, selected, reason, stats?.() || '');
       const alternate = route === routeId() ? backup : undefined;
@@ -504,7 +637,8 @@ export class Playback {
       let denied = false;
       const resolvedSource = await (fallback ?? stream(this.bvid, this.cid, dash, recoveryQuality || this.target, this.epId,
         excluded ? 1 : this.preferred, excluded, this.accelerated && !this.recovery.retries, !!expiredTrack, !!this.mpv,
-        this.mobile ? this.cacheDir : '').catch((err: Error) => {
+        this.mobile ? this.cacheDir : '', { host: this.host, audio: this.audioTrack, language: this.requestedLanguage,
+          audioOnly: this.audioOnly }).catch((err: Error) => {
           denied = err instanceof VideoUnavailable;
           const stage = denied ? 'access' : err.message === 'Invalid media response' ? 'manifest' :
             err.message === '没有可解码的视频轨道' ? 'codec' : 'lookup';
@@ -515,7 +649,7 @@ export class Playback {
       const player = await pending;
       console.info('Lili startup sourceWaitMs=' + (resolved - opened) + ' playerWaitMs=' +
         (Date.now() - resolved) + ' dash=' + dash + ' resume=' + (resume > 0) + trace);
-      if (denied && token === this.version && !this.offline) {
+      if (denied && token === this.version && !this.offline && !this.recovery.restore) {
         this.release();
         this.error = '视频已失效或无播放权限，点击重试';
         this.unavailable();
@@ -534,6 +668,13 @@ export class Playback {
       const source = this.mobile && !this.mpv && !dash && !this.directMp4 && this.cacheDir ?
         reserveProgressive(resolvedSource, this.cacheDir) : resolvedSource;
       current = source;
+      if (source.options && this.options && source.options.languages.length <= 2 &&
+        this.requestedLanguage !== undefined && this.options.languages.includes(this.requestedLanguage)) {
+        source.options.languages = this.options.languages;
+        source.options.languageLabels = this.options.languageLabels;
+      }
+      this.options = source.options;
+      this.language = source.language || '';
       if (dash && !this.recovery.requested) { this.recovery.requested = source.quality; }
       stats = source.stats;
       const close = source.close;
@@ -543,12 +684,17 @@ export class Playback {
         close();
       } : undefined;
       console.info('Lili cached=' + !!source.cached + ' adaptive=' + !!source.upgrade);
+      if (this.recovery.restore && !this.audioOnly &&
+        ((this.requireQuality && this.target !== source.quality) || (this.requireCodec && this.preferred !== source.codec))) {
+        fail('unavailable');
+        return;
+      }
       selected = source.codec;
       this.codec = selected;
       if (dash || !this.codecs.length) { this.codecs = source.codecs; }
       console.info('Lili codec ' + CODECS[selected] + ' available=' + source.codecs.join(',') +
         ' quality=' + source.quality + ' sourceMs=' + (Date.now() - this.started));
-      if (this.preferred && selected !== this.preferred) { this.notify('当前使用 ' + CODECS[selected] + ' 编码'); }
+      if (!this.audioOnly && this.preferred && selected !== this.preferred) { this.notify('当前使用 ' + CODECS[selected] + ' 编码'); }
       this.preview = source.preview;
       this.quality = source.quality;
       let applyInitial: (() => void) | undefined;
@@ -677,7 +823,7 @@ export class Playback {
       }
       const remaining = dash && early ? Math.max(0, 12000 - (Date.now() - this.started)) : 12000;
       this.timeout = setTimeout(() => {
-        if (!this.foreground || !this.wanted || this.sleeping || this.seeking) { return; }
+        if (!this.recovery.restore && (!this.foreground || !this.wanted || this.sleeping || this.seeking)) { return; }
         fail('timeout');
       }, remaining);
       const rangeHD = dash && resume > 0 && !this.epId && !source.preview && source.quality >= 64 &&
@@ -744,6 +890,7 @@ export class Playback {
         onFrame: () => {
           if (rendered) { return; }
           rendered = true;
+          this.recovery.restore = undefined;
           this.buffer.recovery(false, Date.now());
           this.frameShown();
           this.recovery.cancelSeek();
@@ -773,6 +920,7 @@ export class Playback {
           }
           console.info('Lili ' + this.format + ' state=' + state + ' ms=' + this.position);
           this.transition(player, state, resume);
+          if (player && this.audioOnly && state === 'prepared') { config.onFrame?.(); }
         }
       };
       if (player) {
@@ -781,7 +929,7 @@ export class Playback {
         });
         await this.session.load(player, config);
       }
-      else { this.mpv?.load(config, source.audioUrl, this.mobile ? RESERVE_MAX / 1000 : 0); }
+      else { this.mpv?.load(config, source.audioUrl, this.mobile ? RESERVE_MAX / 1000 : 0, this.software, this.audioOnly, this.enhanced); }
     } catch (_) { fail('load'); }
   }
 
@@ -794,6 +942,7 @@ export class Playback {
           this.reconnecting = '网络已断开，等待恢复';
           return;
         }
+        if (this.recovery.rollback()) { return; }
         if (!this.seeking) { this.buffer.recovery(true, Date.now()); }
         // Only replace a single-track source after an observed stall. Keep
         // target untouched so the next natural reopen restores the user's choice.
@@ -816,17 +965,20 @@ export class Playback {
       this.ready = true;
       this.lastWasMp4 = this.format === 'MP4' && !this.preview;
       if (resume >= this.duration) { this.position = 0; }
-      this.setRatio(this.ratio);
+      if (!this.audioOnly) { this.setRatio(this.ratio); }
       player?.getTrackDescription().then((tracks: media.MediaDescription[]) => {
         if (canIUse('SystemCapability.Multimedia.Media.Core')) {
           // @SuppressWarnings syscap
           console.info('Lili tracks ' + tracks.map((t: media.MediaDescription) => String(t[media.MediaDescriptionKey.MD_KEY_CODEC_MIME])).join(','));
         }
       }).catch(() => {});
-      if (!this.promote && this.target && this.quality !== this.target) { this.notify('所选画质不可用，已切换至 ' + qualityLabel(this.quality)); }
+      if (!this.audioOnly && !this.promote && this.target && this.quality !== this.target) { this.notify('所选画质不可用，已切换至 ' + qualityLabel(this.quality)); }
       if (this.rate !== 1) { this.setRate(this.rate); }
-      if (this.segmentMuted) { this.applySegmentMute(); }
-      if (!this.foreground || !this.wanted || this.sleeping) { clearTimeout(this.timeout); }
+      if (this.segmentMuted || this.balanced) { this.applySegmentMute(); }
+      if (!this.foreground || !this.wanted || this.sleeping) {
+        clearTimeout(this.timeout);
+        if (player) { this.recovery.restore = undefined; }
+      }
     } else if (state === 'playing') {
       this.playing = true;
     } else if (state === 'paused' || state === 'completed') {

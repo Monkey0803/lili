@@ -36,6 +36,16 @@ interface RelayTrack { exhausted: boolean; refresh: boolean; bytes: number }
 interface RelayStats { a?: RelayTrack; v?: RelayTrack; hd?: RelayTrack }
 
 export class PlaybackRecovery {
+  // Survives decoder teardown while switching. Consume once, before any format fallback.
+  restore?: () => void;
+
+  rollback(): boolean {
+    const restore = this.restore;
+    this.restore = undefined;
+    restore?.();
+    return !!restore;
+  }
+
   private refreshed: boolean = false;
   private reduced: boolean = false;
   private seekTimer: number = -1;

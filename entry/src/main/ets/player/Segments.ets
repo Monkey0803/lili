@@ -4,7 +4,7 @@ export const LABELS: string[] = ['赞助广告', '自我推广', '品牌合作',
   '开场动画', '片尾', '回顾概要', '填充内容', '离题闲聊', '音乐中的非音乐部分', '惊吓片段'];
 export const POLICIES: string[] = ['总是处理', '处理一次', '手动处理', '仅显示', '禁用'];
 export const MINIMUMS: number[] = [0, 1, 3, 5, 10, 15, 30];
-const ACTIONS: string[][] = [['skip','mute','full'], ['skip','mute','full'], ['full'], ['skip','mute'], ['poi'],
+export const ACTIONS: string[][] = [['skip','mute','full'], ['skip','mute','full'], ['full'], ['skip','mute'], ['poi'],
   ['skip','mute'], ['skip','mute'], ['skip','mute'], ['skip'], ['skip','mute'], ['skip'], ['mute']];
 
 export class Rules {
@@ -27,13 +27,15 @@ export class Clip {
   start: number;
   end: number;
   key: string;
+  uuid: string;
 
-  constructor(kind: number, action: string, start: number, end: number, key: string) {
+  constructor(kind: number, action: string, start: number, end: number, key: string, uuid: string = '') {
     this.kind = kind;
     this.action = action;
     this.start = start;
     this.end = end;
     this.key = key;
+    this.uuid = uuid;
   }
   contains(ms: number): boolean { return ms >= this.start && ms < this.end; }
 }
@@ -55,9 +57,22 @@ export function parseClips(body: string, cid: number): Clip[] {
     const key = typeof row.UUID === 'string' && row.UUID.trim() ? row.UUID : row.category + row.actionType + start + ':' + end;
     if (seen.has(key)) { continue; }
     seen.add(key);
-    result.push(new Clip(kind, row.actionType, start, row.actionType === 'full' ? 0 : end, key));
+    result.push(new Clip(kind, row.actionType, start, row.actionType === 'full' ? 0 : end, key, typeof row.UUID === 'string' ? row.UUID.trim() : ''));
   }
   return result.sort((a: Clip, b: Clip) => a.start - b.start);
+}
+
+export function draftError(clip: Clip, duration: number, rows: Clip[]): string {
+  if (!Number.isSafeInteger(duration) || duration <= 0 || !Number.isSafeInteger(clip.start) ||
+    !Number.isSafeInteger(clip.end) || clip.start < 0 || clip.end > duration || clip.start >= duration ||
+    clip.end <= clip.start) { return '结束时间须晚于开始时间且不超过视频时长'; }
+  if (!ACTIONS[clip.kind]?.includes(clip.action) || !['skip', 'mute'].includes(clip.action)) {
+    return '请选择可跳过或静音的片段类别';
+  }
+  if (rows.some((row: Clip) => row.end > row.start && clip.start < row.end && row.start < clip.end)) {
+    return '与已有片段重叠，请调整时间或投票纠错';
+  }
+  return '';
 }
 
 export class SegmentRun {
@@ -74,7 +89,7 @@ export class SegmentRun {
     this.rules = rules;
     this.visible = !rules.enabled || duration <= 0 ? [] : rows.filter((c: Clip) =>
       rules.modes[c.kind] !== 4 && c.start < duration).map((c: Clip) =>
-      new Clip(c.kind, c.action, c.start, Math.min(duration, c.end), c.key));
+      new Clip(c.kind, c.action, c.start, Math.min(duration, c.end), c.key, c.uuid));
     this.silenced.clear();
     this.manual = undefined;
     this.muted = false;
@@ -122,5 +137,21 @@ export class SegmentRun {
       }
     }
     return target;
+  }
+}
+
+@Observed
+export class SegmentPreview {
+  cid: number;
+  position: number;
+  playing: boolean;
+  end: number;
+  restoring: boolean = false;
+
+  constructor(cid: number, position: number, playing: boolean, end: number) {
+    this.cid = cid;
+    this.position = position;
+    this.playing = playing;
+    this.end = end;
   }
 }

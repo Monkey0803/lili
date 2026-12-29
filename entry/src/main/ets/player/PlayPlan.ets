@@ -12,6 +12,16 @@ export function playbackModes(multiple: boolean): number[] {
 
 @Observed
 export class PlayPlan {
+  private wifi: number = 0;
+  private cellular: number = 0;
+
+  qualities(wifi: number, cellular: number): void {
+    this.wifi = wifi;
+    this.cellular = cellular;
+  }
+
+  quality(mobile: boolean): number { return mobile ? this.cellular : this.wifi; }
+
   mode: number = 0;
   minutes: number = 0;
   remaining: number = 0;
