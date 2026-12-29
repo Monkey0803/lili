@@ -120,6 +120,7 @@ struct Index {
   @State private coverMotion: HomeTransition = new HomeTransition();
   @State playerId: number = -1;
   @State fullscreen: boolean = false;
+  @State restoringPortrait: boolean = false;
   @State panel: string = '';
   @State active: boolean = true;
   @State pendingPlayerId: number = -1;
@@ -278,6 +279,7 @@ struct Index {
   private leavePlayer(): void {
     this.panel = '';
     this.fullscreen = false;
+    this.restoringPortrait = false;
     this.pendingPlayerId = -1;
     this.playerId = -1;
   }
@@ -847,7 +849,7 @@ struct Index {
   }
 
   private destinationPadding(name: string, page: NavigationPage): Padding {
-    if (this.fullscreen) { return {}; }
+    if (this.fullscreen || this.restoringPortrait) { return {}; }
     // Scrollable pages reserve space after their last item, just like the four tabs.
     const fixedBottom = name === 'sms' || (name === 'inbox' && (page.inbox?.kind === -1 || !!page.inbox?.peer));
     return { top: this.destinationInset(name), bottom: fixedBottom ? this.edges.bottom : 0 };
@@ -904,7 +906,7 @@ struct Index {
               cover: this.coverMotion.coverFor(page.id), flying: !!this.coverMotion.image && !!this.coverMotion.coverFor(page.id),
               revealFrame: () => this.coverMotion.reveal(page.id), backFromCaptions: () => this.backFromCaptions(),
               clearance: this.pageClearance(), updates: this.updates, invalidate: () => { this.revision++; },
-              page: page, insets: this.edges, fullscreen: $fullscreen, panel: this.$panel, video: page.video, active: this.active,
+              page: page, insets: this.edges, fullscreen: $fullscreen, restoringPortrait: $restoringPortrait, panel: this.$panel, video: page.video, active: this.active,
               navigate: (target: VideoTarget, fromCid: number, ms: number) => {
                 page.cid = fromCid; page.ms = ms;
                 this.play(target, undefined, page.id);
@@ -921,7 +923,7 @@ struct Index {
       }.width('100%').height('100%').padding(this.destinationPadding(name, page))
     }.titleBar(this.pageTitle(name, page)).titleMode(HdsNavDestinationTitleMode.MINI)
       .bindToScrollable(name === 'search' ? [this.searchScroll, this.suggestions] : [page.scroller])
-      .hideTitleBar(!!page.timeline?.uid || this.fullscreen || this.collapsedTitle(name, page),
+      .hideTitleBar(!!page.timeline?.uid || this.fullscreen || this.restoringPortrait || this.collapsedTitle(name, page),
         name !== 'player').backgroundColor($r('app.color.start'))
       .onShown(() => {
         this.hiddenDestination = this.autoTop && page.motion.hidden ? page.id : -1;
@@ -964,7 +966,7 @@ struct Index {
           .attributeModifier(new HuiSurface(HuiMaterial.overlay(this.ui.immersive, this.ui)))
           .position({ x: '3%', y: this.edges.top + 12 })
       }
-    }.id('lili-motion-root').width('100%').height('100%').padding(this.fullscreen ? 0 : { left: this.edges.left, right: this.edges.right }).backgroundColor($r('app.color.start'))
+    }.id('lili-motion-root').width('100%').height('100%').padding(this.fullscreen || this.restoringPortrait ? 0 : { left: this.edges.left, right: this.edges.right }).backgroundColor($r('app.color.start'))
       .expandSafeArea([SafeAreaType.SYSTEM], this.extended ? [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM] : [])
   }
 }

@@ -63,7 +63,10 @@ export class PlayerWindow {
     this.inverted = inverted;
     this.restoreBack();
     this.full = full;
-    this.presentation?.setFull(full);
+    const token = ++this.orientationRequest;
+    this.presentation?.setFull(full, () => {
+      if (!this.disposed && !this.full && token === this.orientationRequest) { this.onRotationFailed(); }
+    });
     if (full) {
       this.rotate(inverted);
     }

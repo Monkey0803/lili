@@ -14,7 +14,8 @@ export struct PlaybackControls {
   @ObjectLink player: Playback;
   @Prop markers: Clip[] = [];
   @Link drag: number;
-  @Link fullscreen: boolean;
+  @Prop fullscreen: boolean;
+  setFullscreen: (full: boolean) => void = () => {};
   @Link panel: string;
   @Link quickMenu: string;
   @Link controlsHeight: number;
@@ -101,7 +102,7 @@ export struct PlaybackControls {
         .onSizeChange((_old: SizeOptions, size: SizeOptions) => { this.labelWidth = Number(size.width); })
       IconAction({ label: this.fullscreen ? '退出全屏' : '全屏', overVideo: true,
         symbol: this.fullscreen ? $r('sys.symbol.arrow_down_right_and_arrow_up_left') : $r('sys.symbol.arrow_up_left_and_arrow_down_right'),
-        run: () => { this.reveal(); this.fullscreen = !this.fullscreen; } })
+        run: () => { this.reveal(); this.setFullscreen(!this.fullscreen); } })
     }.padding({ left: $r('app.float.hui_space_dense'), right: $r('app.float.hui_space_dense') }).width('100%')
       .onSizeChange((_old: SizeOptions, size: SizeOptions) => { this.barWidth = Number(size.width); })
   }
@@ -161,7 +162,7 @@ export struct PlaybackControls {
     Column() {
       if (this.fullscreen) {
         Row({ space: $r('app.float.hui_space_m') }) {
-          IconAction({ label: '返回', symbol: $r('sys.symbol.chevron_left'), overVideo: true, run: () => { this.fullscreen = false; } })
+          IconAction({ label: '返回', symbol: $r('sys.symbol.chevron_left'), overVideo: true, run: () => { this.setFullscreen(false); } })
           Text(this.title)
             .fontSize($r('app.float.hui_font_size_compact')).fontColor(Color.White).maxLines(1).layoutWeight(1).textOverflow({ overflow: TextOverflow.Ellipsis })
           TextClock().format('HH:mm').fontColor(Color.White).fontSize($r('app.float.hui_font_size_caption'))

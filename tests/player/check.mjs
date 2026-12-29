@@ -264,9 +264,9 @@ const { Playback: TestPlayer, RATES, RATE_LABELS, routeTiming } = runInNewContex
   const { Controls, Watch, HuiVideoControlsTimer } = runInNewContext(stripTypeScriptTypes(
     timer + '\nclass Controls {\n' + methods('PlaybackControls', ['menuSpec', 'dismissQuickMenu']) +
     '\n' + methods('PlaySheet', ['codecMenu']) + '\n}\nclass Watch {\n' +
-    methods('WatchPage', ['start', 'modeChanged', 'reveal']) + '\n}\n') + '({Controls, Watch, HuiVideoControlsTimer})', {
+    methods('WatchPage', ['start', 'modeChanged', 'reveal', 'settleLayout', 'settleChrome', 'resetChrome', 'stableFrame']) + '\n}\n') + '({Controls, Watch, HuiVideoControlsTimer})', {
     RATES, RATE_LABELS, CODECS: ['自动', 'AVC'], qualityLabel: String, choiceMenu: (_, __, pick) => pick,
-    setTimeout: schedule, clearTimeout: id => timers.delete(id), MotionPolicy: { reduced: true }, RestoreFrame: class {}
+    setTimeout: schedule, clearTimeout: id => timers.delete(id), PHONE_ROTATION: true, MotionPolicy: { reduced: true }, RestoreFrame: class {}
   });
   const player = new TestPlayer();
   const picks = [];
@@ -275,10 +275,10 @@ const { Playback: TestPlayer, RATES, RATE_LABELS, routeTiming } = runInNewContex
   const reset = { reset() {} };
   const watch = Object.assign(new Watch(), {
     player, drag: -1, hideTimer: new HuiVideoControlsTimer(), cancelGesture() {},
-    rotation: { manual() {} }, chromeMotion: { cancel() {} }, displayWindow: { setFull() {} },
+    rotation: { manual() {} }, layoutMotion: { cancel() {} }, chromeMotion: { cancel() {} }, displayWindow: { setFull() {} },
     getUIContext: () => ({ postFrameCallback() {} }), shot: reset, composer: reset, barrage: reset,
     video: { bvid: 'next', parts: [{ cid: 102 }] }, part: 0, currentCid: () => 102, page: {}, resetSegments() {},
-    captions: { reset() {}, discover() {} }, system: { describe() {} }, surface: { getXComponentSurfaceId: () => 'surface' }
+    captions: { reset() {}, discover() {} }, system: { describe() {} }, surface: { getXComponentSurfaceId: () => 'surface', getXComponentSurfaceRect: () => ({}) }
   });
   const controls = Object.assign(new Controls(), { player, reveal: () => watch.reveal() });
   Object.defineProperty(controls, 'quickMenu', {
@@ -295,11 +295,16 @@ const { Playback: TestPlayer, RATES, RATE_LABELS, routeTiming } = runInNewContex
   assert.equal(watch.controls, false);
   for (const fullscreen of [true, false]) {
     watch.quickMenu = '倍速';
+    watch.viewport = watch.widthVp = fullscreen ? 800 : 368;
+    watch.pageHeight = fullscreen ? 368 : 710;
+    watch.heightVp = fullscreen ? 368 : 207;
     watch.fullscreen = fullscreen;
     watch.modeChanged();
     assert.equal(watch.quickMenu, '');
-    advance(4000);
-    assert.equal(watch.controls, false);
+    watch.settleLayout();
+    assert.equal(watch.awaitingLayout, false);
+    assert.equal(watch.controls, false, 'rotation must not reveal hidden controls');
+    assert.equal([...timers.values()].some(t => t.delay === 4000), false, 'hide timer suspended');
   }
   const oldChoices = [controls.menuSpec('画质'), controls.menuSpec('倍速'), controls.codecMenu()];
   watch.quickMenu = '画质';

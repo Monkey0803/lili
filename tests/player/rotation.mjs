@@ -102,15 +102,22 @@ console.log('PASS phone rotation, preferences, system lock, manual override, res
 
 // Execute the page's real layout callbacks with the window and player measured separately.
 const page = read('player/WatchPage');
-const methods = ['modeChanged', 'fullLayout', 'updateViewport', 'frameBoxWidth', 'frameBoxHeight', 'settleLayout']
+const methods = ['applyPose', 'modeChanged', 'fullLayout', 'updateViewport', 'frameBoxWidth', 'frameBoxHeight',
+  'stableFrame', 'sourceScale', 'displayScale', 'settleLayout', 'resetChrome']
   .map(name => page.match(new RegExp('^  (?:private )?' + name + '\\(.*(?: }$|\\n[\\s\\S]*?^  })', 'm'))[0]).join('\n');
 const Watch = runInNewContext(stripTypeScriptTypes('class Watch {\n' + methods + '\n}\nWatch'), {
-  PHONE_ROTATION: true, MotionPolicy: { reduced: false }, RestoreFrame: class {}
+  PHONE_ROTATION: true, MotionPolicy: { reduced: false }, RestoreFrame: class {},
+  Motion: { options() {} }, Tempo: {}, MotionStyle: {}, PANE_GAP: 12, PLAYER_FOOTER: 48
 });
+const immediateMotion = () => ({ cancel() {}, run(ui, options, apply, done) { apply(); done(); } });
 const watch = Object.assign(new Watch(), {
-  rotation: { manual() {} }, cancelGesture() {}, chromeMotion: { cancel() {} }, reveal() {},
+  updateDetailPane() { this.detailPane = 0; }, layoutRequest: 0, active: true, controls: false, chromeProgress: 1, hideTimer: { cancel() {} },
+  surface: { getXComponentSurfaceId: () => 'fixed', getXComponentSurfaceRect: () => ({}) },
+  rotation: { manual() {} }, cancelGesture() {},
+  layoutMotion: immediateMotion(), chromeMotion: immediateMotion(),
+  reveals: 0, reveal() { this.reveals++; },
   displayWindow: { setFull() {} }, getUIContext: () => ({ postFrameCallback() {} }),
-  widthVp: 368, heightVp: 207, detailPane: 0, settleChrome() {}
+  widthVp: 368, heightVp: 207, detailPane: 0, settleChrome() { this.chromeProgress = 1; }
 });
 const box = () => [watch.frameBoxWidth(), watch.frameBoxHeight()];
 watch.updateViewport(368, 710);
@@ -131,6 +138,60 @@ watch.widthVp = 810;
 watch.heightVp = 368;
 watch.settleLayout();
 assert.equal(watch.awaitingLayout, false);
+assert.equal(watch.reveals, 0);
+watch.fullscreen = false;
+watch.modeChanged();
+watch.detailPane = 320;
+watch.updateViewport(810, 320);
+watch.settleLayout();
+assert.equal(watch.fullLayout(), true, 'never render dual pane while returning');
+assert.equal(watch.awaitingLayout, true);
+watch.detailPane = 0;
+let finishResize;
+watch.layoutMotion.run = (ui, options, apply, done) => { apply(); finishResize = done; };
+watch.updateViewport(368, 710);
+assert.equal(watch.fullLayout(), false, 'allow portrait measurement before showing controls');
+watch.settleLayout();
+assert.equal(watch.awaitingLayout, true);
+watch.widthVp = 368;
+watch.heightVp = 207;
+watch.settleLayout();
+assert.equal(watch.awaitingLayout, true, 'keep chrome hidden while the surface is animating');
+finishResize();
+watch.layoutMotion = immediateMotion();
+assert.equal(watch.awaitingLayout, false);
+assert.equal(watch.reveals, 0);
+
+const finishes = [];
+watch.chromeMotion.run = (ui, options, apply, done) => { apply(); finishes.push(done); };
+watch.controls = true;
+watch.fullscreen = true;
+watch.modeChanged();
+watch.widthVp = 810;
+watch.heightVp = 368;
+watch.settleLayout();
+watch.updateViewport(810, 368);
+watch.settleLayout();
+assert.equal(watch.awaitingLayout, true, 'measurements precede fade completion');
+finishes.shift()();
+assert.equal(watch.reveals, 1);
+watch.fullscreen = false;
+watch.modeChanged();
+watch.fullscreen = true;
+watch.modeChanged();
+finishes.shift()();
+assert.equal(watch.awaitingLayout, true, 'old fade cannot finish reverse transition');
+assert.equal(watch.restorePortrait, true);
+watch.settleLayout();
+assert.equal(watch.reveals, 2);
+watch.fullscreen = false;
+watch.modeChanged();
+watch.resetChrome();
+finishes.shift()();
+assert.equal(watch.awaitingLayout, false);
+assert.equal(watch.restoringPortrait, false);
+assert.equal(watch.chromeProgress, 1);
+watch.fullscreen = true;
 watch.modeChanged();
 assert.equal(watch.enteringLandscape, false, 'already wide');
 watch.updateViewport(368, 710);
@@ -140,12 +201,84 @@ watch.modeChanged();
 watch.updateViewport(810, 368);
 assert.equal(watch.enteringLandscape, false, 'late resize after cancellation');
 
+// Drive the real pose policy and page together, simulating ArkUI's @Watch notification.
+watch.resetChrome();
+watch.fullscreen = false;
+watch.updateViewport(368, 710);
+watch.controls = false;
+watch.chromeMotion = immediateMotion();
+const requests = [];
+watch.displayWindow.setFull = (full, inverted) => requests.push([full, inverted]);
+const auto = new PhoneRotation(pose => {
+  const previous = watch.fullscreen;
+  watch.applyPose(pose);
+  if (previous !== watch.fullscreen) watch.modeChanged();
+});
+auto.start(ctx, 1);
+listener(up);
+for (const direction of [left, right]) {
+  for (let round = 0; round < 3; round++) {
+    listener(direction);
+    assert.deepEqual(requests.shift(), [true, direction === right]);
+    watch.updateViewport(810, 368);
+    Object.assign(watch, { widthVp: 810, heightVp: 368 });
+    watch.settleLayout();
+    assert.equal(watch.awaitingLayout, false);
+    listener(up);
+    assert.deepEqual(requests.shift(), [false, false]);
+    assert.equal(watch.fullLayout(), true);
+    watch.updateViewport(368, 710);
+    Object.assign(watch, { widthVp: 368, heightVp: 207 });
+    watch.settleLayout();
+    assert.equal(watch.awaitingLayout, false);
+    assert.equal(watch.controls, false);
+  }
+}
+auto.stop();
+console.log('PASS simulated left/right rotation with hidden controls, three round trips each');
+
+// Use one decoder buffer across orientation changes; only the presentation scale moves.
+for (const [width, height] of [[1920, 1080], [1080, 1920], [1920, 800], [640, 480]]) {
+  Object.assign(watch, { player: { width, height }, ratio: 0, surfaceShort: 368, surfaceLong: 810,
+    widthVp: 368, heightVp: 207, fullscreen: false, mini: false });
+  const scale = watch.sourceScale();
+  const size = () => [width, height].map(n => Math.round(n * scale * watch.displayScale()));
+  const fit = (w, h) => [width, height].map(n => Math.round(n * Math.min(w / width, h / height)));
+  assert.deepEqual(size(), fit(368, 207));
+  watch.fullscreen = true;
+  watch.modeChanged();
+  assert.deepEqual(size(), fit(368, 207));
+  watch.updateViewport(810, 368);
+  assert.deepEqual(size(), fit(810, 368));
+  Object.assign(watch, { widthVp: 810, heightVp: 368 });
+  watch.settleLayout();
+  watch.fullscreen = false;
+  watch.modeChanged();
+  // A temporary player measurement can arrive before the window swaps axes.
+  Object.assign(watch, { widthVp: 368, heightVp: 368 });
+  assert.deepEqual(size(), fit(810, 368), 'retain the last landscape scale until the window turns');
+  watch.updateViewport(368, 710);
+  assert.equal(watch.sourceScale(), scale);
+  assert.deepEqual(size(), fit(368, 207), 'portrait target before area callback');
+  Object.assign(watch, { widthVp: 368, heightVp: 207 });
+  watch.settleLayout();
+  for (const mode of [1, 2, 3, 4, 5]) {
+    watch.ratio = mode;
+    assert.equal(watch.displayScale(), 1);
+  }
+  watch.ratio = 0;
+  watch.mini = true;
+  assert.equal(watch.displayScale(), 1);
+}
+console.log('PASS stable output, portrait, landscape, ultrawide, fixed ratios and mini player');
+
 const PlayerWindow = runInNewContext(stripTypeScriptTypes(read('player/PlayerWindow')) + '\nPlayerWindow');
 const display = new PlayerWindow();
 const rejects = [];
 let failures = 0;
-display.win = {};
-display.presentation = { setFull() {}, rotate: () => new Promise((_, reject) => rejects.push(reject)) };
+display.win = { setWindowBrightness: async () => {} };
+const restoreFailures = [];
+display.presentation = { setFull(full, failed) { if (!full) restoreFailures.push(failed); }, rotate: () => new Promise((_, reject) => rejects.push(reject)) };
 display.onRotationFailed = () => failures++;
 display.setFull(true);
 display.setFull(false);
@@ -156,4 +289,13 @@ assert.equal(failures, 0);
 rejects.shift()();
 await Promise.resolve();
 assert.equal(failures, 1);
+restoreFailures.shift()();
+assert.equal(failures, 1, 'ignore restore failure after reentry');
+display.setFull(false);
+restoreFailures.shift()();
+assert.equal(failures, 2, 'current restore failure reaches page');
+display.setFull(false);
+display.dispose();
+restoreFailures.shift()();
+assert.equal(failures, 2, 'ignore failure after disposal');
 console.log('PASS live surface sizing, cancellation and stale orientation failures');

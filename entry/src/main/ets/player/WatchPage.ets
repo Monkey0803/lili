@@ -155,6 +155,7 @@ export struct WatchPage {
   @State social: Community = new Community();
   @Prop @Watch('visibilityChanged') active: boolean;
   @Link @Watch('modeChanged') fullscreen: boolean;
+  @Link restoringPortrait: boolean;
   page: VideoRoute = { clicked: 0, cid: 0, ms: 0, blocksDismiss: () => false };
   @Link @Watch('panelChanged') panel: string;
   backFromCaptions: () => boolean = () => false;
@@ -213,7 +214,15 @@ export struct WatchPage {
   @State detailPane: number = 0;
   @State pageHeight: number = 0;
   @State chromeProgress: number = 1;
-  private awaitingLayout: boolean = false;
+  @State private awaitingLayout: boolean = false;
+  private layoutRequest: number = 0;
+  private fadingOut: boolean = false;
+  private resizing: boolean = false;
+  private heldScale: number = 1;
+  @State private surfaceShort: number = 0;
+  @State private surfaceLong: number = 0;
+  private layoutMotion: NativeTransition = new NativeTransition();
+  private restoreControls: boolean = false;
   @State private enteringLandscape: boolean = false;
   private restorePortrait: boolean = false;
   private chromeMotion: NativeTransition = new NativeTransition();
@@ -274,6 +283,7 @@ export struct WatchPage {
     this.initSocial();
     this.displayWindow.onRotationFailed = () => {
       if (this.enteringLandscape && this.fullscreen) { this.fullscreen = false; }
+      else if (this.restoringPortrait) { this.resetChrome(); }
     };
     this.displayWindow.attach(this.getUIContext());
     this.skip = this.recent.setting(this.uid, 'skip', false);
@@ -326,7 +336,13 @@ export struct WatchPage {
       this.system.sync(force);
     };
     const host = this.getUIContext().getHostContext() as common.UIAbilityContext;
-    this.system.miniChanged = (active: boolean) => { this.cancelGesture(); this.mini = active; this.refreshRotation(); };
+    this.system.miniChanged = (active: boolean) => {
+      this.cancelGesture();
+      this.mini = active;
+      if (active) { this.resetChrome(); }
+      else if (this.active && this.controls) { this.reveal(); }
+      this.refreshRotation();
+    };
     this.system.attach(host, this.multiple(), this.video.pic);
     this.rotationReady = true;
     this.refreshRotation();
@@ -397,7 +413,10 @@ export struct WatchPage {
 
   visibilityChanged(): void {
     if (!this.active) { this.resetChrome(); this.displayWindow.restoreBack(); this.cancelGesture(); this.record(); }
-    if (this.active) { this.refreshRules(); }
+    if (this.active) {
+      this.refreshRules();
+      if (this.controls && !this.mini) { this.reveal(); }
+    }
     this.system.visibility(this.active);
     this.refreshRotation();
   }
@@ -459,9 +478,20 @@ export struct WatchPage {
   }
 
   private resetChrome(): void {
+    ++this.layoutRequest;
+    this.layoutMotion.cancel();
+    this.resizing = false;
+    this.fadingOut = false;
+    const interrupted = this.awaitingLayout;
+    this.enteringLandscape = false;
+    if (this.restoringPortrait) {
+      this.restoringPortrait = false;
+      this.updateDetailPane();
+    }
     this.awaitingLayout = false;
     this.chromeMotion.cancel();
     this.chromeProgress = 1;
+    if (interrupted && this.active && !this.mini && this.restoreControls) { this.reveal(); }
   }
 
   // Window orientation stays under DisplayWindow. Only sample the UI above the existing surface.
@@ -475,10 +505,8 @@ export struct WatchPage {
   // Window and player measurements may arrive in either order. On return,
   // ignore the temporary player constrained by the previous landscape height.
   private settleLayout(): void {
-    if (!this.awaitingLayout || this.viewport <= 1 || this.pageHeight <= 1) { return; }
-    if (this.fullscreen ? this.viewport < this.pageHeight : this.restorePortrait && this.viewport > this.pageHeight) {
-      return;
-    }
+    if (!this.awaitingLayout || this.fadingOut || this.resizing || this.viewport <= 1 || this.pageHeight <= 1) { return; }
+    if (this.enteringLandscape || this.restoringPortrait) { return; }
     const pane = !this.fullscreen && this.detailPane ? this.detailPane + PANE_GAP : 0;
     const available = this.viewport - pane;
     const height = this.fullscreen ? this.pageHeight :
@@ -487,14 +515,18 @@ export struct WatchPage {
       return;
     }
     this.awaitingLayout = false;
+    this.controls = this.restoreControls;
+    if (this.controls) { this.reveal(); }
     this.settleChrome();
-    console.info('Lili motion-angle full=' + this.fullscreen + ' area=' + this.widthVp + 'x' + this.heightVp);
+    console.info('Lili motion-angle full=' + this.fullscreen + ' area=' + this.widthVp + 'x' + this.heightVp +
+      ' request=' + this.layoutRequest + ' controls=' + this.controls + ' surface=' + this.surface.getXComponentSurfaceId() +
+      ' rect=' + JSON.stringify(this.surface.getXComponentSurfaceRect()));
   }
 
   private applyPose(pose: Pose): void {
     const full = pose !== 'portrait';
     if (full === this.fullscreen) {
-      if (full) { this.displayWindow.rotate(pose === 'right'); this.settleChrome(); }
+      if (full) { this.displayWindow.rotate(pose === 'right'); }
       return;
     }
     this.automaticPose = pose;
@@ -508,15 +540,37 @@ export struct WatchPage {
     if (!pose) { this.rotation.manual(); }
     this.locked = false;
     this.cancelGesture();
-    if (this.fullscreen) { this.restorePortrait = this.viewport > 0 && this.viewport < this.pageHeight; }
-    this.enteringLandscape = this.fullscreen && this.restorePortrait && PHONE_ROTATION;
-    this.chromeMotion.cancel();
-    this.chromeProgress = MotionPolicy.reduced ? 1 : 0;
+    if (this.stableFrame()) {
+      this.heldScale = Math.min(this.widthVp / this.player.width, this.heightVp / this.player.height) / this.sourceScale();
+    }
+    const request = ++this.layoutRequest;
+    this.layoutMotion.cancel();
+    this.resizing = false;
+    const portrait = this.viewport > 1 && this.viewport < this.pageHeight;
+    if (this.fullscreen && !this.restoringPortrait) { this.restorePortrait = portrait; }
+    this.enteringLandscape = this.fullscreen && portrait && PHONE_ROTATION;
+    this.restoringPortrait = !this.fullscreen && this.restorePortrait && !portrait && PHONE_ROTATION;
+    console.info('Lili rotation request=' + request + ' full=' + this.fullscreen +
+      ' viewport=' + this.viewport + 'x' + this.pageHeight + ' controls=' + this.controls);
+    if (!this.awaitingLayout) { this.restoreControls = this.controls; }
+    this.hideTimer.cancel();
     this.awaitingLayout = true;
+    this.chromeMotion.cancel();
+    this.fadingOut = !MotionPolicy.reduced && this.chromeProgress > 0 && this.active && !this.mini;
+    if (this.fadingOut) {
+      this.chromeMotion.run(this.getUIContext(), Motion.options(Tempo.Feedback, MotionStyle.Quick), () => {
+        this.chromeProgress = 0;
+      }, () => {
+        if (request !== this.layoutRequest) { return; }
+        this.fadingOut = false;
+        this.settleLayout();
+      });
+    } else { this.chromeProgress = 0; }
     this.displayWindow.setFull(this.fullscreen, pose === 'right');
     // A wide window may already have the requested dimensions.
-    this.getUIContext().postFrameCallback(new RestoreFrame(() => this.settleLayout()));
-    this.reveal();
+    this.getUIContext().postFrameCallback(new RestoreFrame(() => {
+      if (request === this.layoutRequest) { this.settleLayout(); }
+    }));
   }
 
   private currentCid(): number { return this.video.parts[this.part]?.cid ?? this.video.cid; }
@@ -718,6 +772,7 @@ export struct WatchPage {
   }
 
   private reveal(): void {
+    if (this.awaitingLayout) { return; }
     this.controls = true;
     this.hideTimer.schedule(4000,
       () => (this.player.playing || this.locked) && this.drag < 0 && !this.panel && !this.quickMenu && !this.panKind,
@@ -816,23 +871,70 @@ export struct WatchPage {
     DanmakuBar({ showDanmaku: $showDanmaku, fullscreen: this.fullscreen, panel: this.$panel, compose: () => this.compose() })
   }
 
-  private fullLayout(): boolean { return this.fullscreen && !this.enteringLandscape; }
+  private fullLayout(): boolean { return this.restoringPortrait || (this.fullscreen && !this.enteringLandscape); }
+
+  private updateDetailPane(): void {
+    const ui = this.getUIContext();
+    this.detailPane = detailWidth(this.viewport, this.pageHeight, ui.px2vp(ui.fp2px(16)) / 16);
+  }
 
   private updateViewport(width: number, height: number): void {
+    if (width <= 1 || height <= 1) { return; }
+    if (PHONE_ROTATION && !this.surfaceShort && !this.mini) {
+      this.surfaceShort = Math.min(width, height);
+      this.surfaceLong = Math.max(width, height + (width < height ? this.portraitTop : 0));
+    }
     this.viewport = width;
     this.pageHeight = height;
-    if (this.enteringLandscape && height > 1 && width >= height) {
-      this.enteringLandscape = false;
+    if (this.awaitingLayout) {
+      console.info('Lili rotation viewport request=' + this.layoutRequest + ' size=' + width + 'x' + height);
     }
+    const targetReached = width < height ? this.restoringPortrait : this.enteringLandscape;
+    if (!targetReached) { return; }
+    // Retarget only the live player when the window axes swap. Keep chrome hidden
+    // until both the layout animation and the surface measurement have completed.
+    const request = this.layoutRequest;
+    this.resizing = true;
+    this.layoutMotion.run(this.getUIContext(), Motion.options(Tempo.Panel, MotionStyle.Quick), () => {
+      this.enteringLandscape = false;
+      this.restoringPortrait = false;
+    }, () => {
+      if (request !== this.layoutRequest) { return; }
+      this.resizing = false;
+      this.settleLayout();
+    });
   }
 
   // Fixed ratios need the target dimensions before the player's area callback.
   private frameBoxWidth(): number {
-    return this.fullLayout() && this.viewport > 1 ? this.viewport : this.widthVp;
+    return this.fullscreen && this.fullLayout() && this.viewport > 1 ? this.viewport : this.widthVp;
   }
 
   private frameBoxHeight(): number {
-    return this.fullLayout() && this.pageHeight > 1 ? this.pageHeight : this.heightVp;
+    return this.fullscreen && this.fullLayout() && this.pageHeight > 1 ? this.pageHeight : this.heightVp;
+  }
+
+  // Size the decoder output once per source. Only its display transform changes
+  // during phone rotation, so a resize cannot expose an empty decoder buffer.
+  private stableFrame(): boolean {
+    return this.surfaceShort > 0 && !this.mini && this.ratio === 0 &&
+      this.player.width > 0 && this.player.height > 0 && !this.player.audioOnly;
+  }
+
+  private sourceScale(): number {
+    const wide = this.player.width >= this.player.height;
+    return Math.min((wide ? this.surfaceLong : this.surfaceShort) / this.player.width,
+      (wide ? this.surfaceShort : this.surfaceLong) / this.player.height);
+  }
+
+  private displayScale(): number {
+    if (!this.stableFrame()) { return 1; }
+    if (this.enteringLandscape || this.restoringPortrait) { return this.heldScale; }
+    const portrait = this.awaitingLayout && !this.fullLayout() && !this.enteringLandscape &&
+      !this.detailPane && this.viewport > 1 && this.viewport < this.pageHeight;
+    const width = portrait ? this.viewport : this.frameBoxWidth();
+    const height = portrait ? Math.min(width * 9 / 16, this.pageHeight * 0.55) : this.frameBoxHeight();
+    return Math.min(width / this.player.width, height / this.player.height) / this.sourceScale();
   }
 
   private holdingCover(): boolean {
@@ -843,8 +945,14 @@ export struct WatchPage {
   screen() {
     Stack() {
       HuiVideoPlayer({ surfaceKey: 'surface', controller: this.surface,
-        frameWidth: frameWidth(this.ratio, this.frameBoxWidth(), this.frameBoxHeight()),
-        frameHeight: frameHeight(this.ratio, this.frameBoxWidth(), this.frameBoxHeight()), onReady: () => this.start(),
+        surfaceScale: this.displayScale(),
+        scaleAnimation: this.awaitingLayout && this.stableFrame() && !MotionPolicy.reduced ?
+          Motion.options(Tempo.Panel, MotionStyle.Quick) : undefined,
+        frameWidth: this.stableFrame() ? this.player.width * this.sourceScale() :
+          frameWidth(this.ratio, this.frameBoxWidth(), this.frameBoxHeight()),
+        frameHeight: this.stableFrame() ? this.player.height * this.sourceScale() :
+          frameHeight(this.ratio, this.frameBoxWidth(), this.frameBoxHeight()),
+        onReady: () => this.start(),
         loading: !this.holdingCover() && !this.mini && !this.player.error && !this.player.reconnecting &&
           (!this.player.ready || (this.player.playing && this.player.buffering)),
         onPanStart: () => { this.panKind = ''; },
@@ -865,6 +973,8 @@ export struct WatchPage {
           this.feedback(this.player.playing ? '暂停' : '播放');
         },
         onTap: () => {
+          // A constrained window may accept the orientation request without resizing.
+          if (this.awaitingLayout) { this.resetChrome(); this.reveal(); return; }
           if (this.controls) { this.controls = false; } else { this.reveal(); }
         } })
       if (this.holdingCover()) {
@@ -910,6 +1020,7 @@ export struct WatchPage {
       }
       if (!this.changing && !this.switchError && !this.locked && !this.player.playing && this.player.ready && !this.mini && this.controls) {
         IconAction({ label: '播放', symbol: $r('sys.symbol.play_fill'), overVideo: true, run: () => { this.reveal(); this.player.setPlaying(true); } })
+          .opacity(this.chromeProgress).hitTestBehavior(this.awaitingLayout ? HitTestMode.None : HitTestMode.Default)
           .backgroundColor($r('app.color.hui_overlay_controls')).borderRadius($r('app.float.hui_radius_round_22'))
           .attributeModifier(new HuiSurface(HuiMaterial.glassInteractive(this.ui.immersive, this.ui)))
       }
@@ -926,19 +1037,22 @@ export struct WatchPage {
         GestureHint({ label: this.hint, level: this.hintLevel })
       }
       if (this.controls && !this.locked && !this.mini) {
-        PlaybackControls({ quickMenu: $quickMenu, markers: this.markers, player: this.player, fullscreen: $fullscreen, panel: this.$panel, controlsHeight: $controlsHeight,
+        PlaybackControls({ quickMenu: $quickMenu, markers: this.markers, player: this.player,
+          fullscreen: this.fullLayout(), setFullscreen: (full: boolean) => { this.fullscreen = full; }, panel: this.$panel, controlsHeight: $controlsHeight,
           insets: this.insets, drag: $drag, total: this.video.parts.length, multiple: this.multiple(),
           previousEnabled: this.canStep(-1), nextEnabled: this.canStep(1),
           title: this.video.parts.length > 1 ? (this.video.seasonId ? '' : 'P' + (this.part + 1) + '  ') +
             this.video.parts[this.part].part : this.video.title,
           reveal: () => this.reveal(), change: (delta: number) => this.step(delta),
           capture: () => { this.capture() }, barrageActions: () => { this.danmakuActions() } })
-          .opacity(0.65 + 0.35 * this.chromeProgress).translate({ y: 6 * (1 - this.chromeProgress) })
+          .hitTestBehavior(this.awaitingLayout ? HitTestMode.None : HitTestMode.Default)
+          .opacity(this.chromeProgress).translate({ y: 6 * (1 - this.chromeProgress) })
       }
-      if (this.fullscreen && this.controls && !this.mini) {
+      if (this.fullLayout() && this.controls && !this.mini) {
         Text(this.locked ? '解锁' : '锁定').fontSize($r('app.float.hui_font_size_caption')).fontColor(Color.White).height($r('app.float.hui_control_small')).width($r('app.float.hui_tap_target_size'))
           .textAlign(TextAlign.Center).backgroundColor($r('app.color.hui_overlay_hint')).borderRadius($r('app.float.hui_radius_round_22'))
           .accessibilityRole(AccessibilityRoleType.BUTTON).onClick(() => this.setLock(!this.locked))
+          .opacity(this.chromeProgress).hitTestBehavior(this.awaitingLayout ? HitTestMode.None : HitTestMode.Default)
           .position({ left: this.insets.left + 32, top: '50%' }).markAnchor({ y: '50%' })
       }
       if (this.thumbnail && this.shot.uri && !this.mini && !this.locked && !this.panel) {
@@ -957,10 +1071,10 @@ export struct WatchPage {
       }
     }.id(this.screenId)
       // Keep the live surface at its measured size until the phone window turns.
-      .width(this.enteringLandscape ? this.widthVp : '100%')
-      .height(this.enteringLandscape ? this.heightVp : (this.fullscreen ? '100%' : undefined))
-      .aspectRatio(this.fullscreen ? undefined : 16 / 9)
-      .constraintSize({ maxHeight: this.fullscreen ? '100%' :
+      .width(this.enteringLandscape || this.restoringPortrait ? this.widthVp : '100%')
+      .height(this.enteringLandscape || this.restoringPortrait ? this.heightVp : (this.fullscreen ? '100%' : undefined))
+      .aspectRatio(this.fullscreen || this.restoringPortrait ? undefined : 16 / 9)
+      .constraintSize({ maxHeight: this.fullscreen || this.restoringPortrait ? '100%' :
         (this.pageHeight > 0 ? (this.detailPane ? this.pageHeight - PLAYER_FOOTER : this.pageHeight * 0.55) : '55%') })
       .backgroundColor(Color.Black).clip(true).onAreaChange((_old: Area, area: Area) => {
         this.widthVp = Math.max(1, Number(area.width));
@@ -1080,8 +1194,10 @@ export struct WatchPage {
           }
           this.screen()
           if (!this.fullLayout()) {
-            this.danmakuActions()
-            if (this.detailPane) {
+            Column() { this.danmakuActions() }
+              .width('100%').opacity(this.chromeProgress)
+              .hitTestBehavior(this.awaitingLayout ? HitTestMode.None : HitTestMode.Default)
+            if (this.detailPane && !this.enteringLandscape) {
               Scroll() {
                 Column({ space: $r('app.float.hui_space_dense') }) {
                   if (this.video.seasonId) { this.seriesHeading() }
@@ -1109,16 +1225,20 @@ export struct WatchPage {
           else { this.videoInfo() }
         }.width(this.detailPane ? this.detailPane : '100%').height(this.detailPane ? '100%' : undefined)
           .margin({ left: this.detailPane ? PANE_GAP : 0 }).flexGrow(this.detailPane ? 0 : 1)
-          .opacity((0.8 + 0.2 * this.chromeProgress) * (0.45 + 0.55 * this.detailProgress))
+          .hitTestBehavior(this.awaitingLayout ? HitTestMode.None : HitTestMode.Default)
+          .opacity(this.chromeProgress * (0.45 + 0.55 * this.detailProgress))
           .translate({ y: 8 * (1 - this.chromeProgress) + 6 * (1 - this.detailProgress) })
           .onAppear(() => this.enterDetails())
           .flexBasis(this.detailPane ? this.detailPane : 0).visibility(this.fullLayout() ? Visibility.None : Visibility.Visible)
       }.width('100%').height('100%').backgroundColor(this.fullLayout() ? Color.Black : $r('app.color.start'))
         .padding({ top: this.enteringLandscape ? this.portraitTop : 0 })
         .onSizeChange((_old: SizeOptions, size: SizeOptions) => {
-          const ui = this.getUIContext();
+          if (Number(size.width) <= 1 || Number(size.height) <= 1) { return; }
           this.updateViewport(Number(size.width), Number(size.height));
-          this.detailPane = detailWidth(Number(size.width), this.pageHeight, ui.px2vp(ui.fp2px(16)) / 16);
+          // Do not rebuild the hidden portrait intro as a split pane during rotation.
+          if (!this.fullLayout() || !this.restorePortrait) {
+            this.updateDetailPane();
+          }
           if (!this.detailPane) { this.measured(this.viewport); }
           this.settleLayout();
         })
