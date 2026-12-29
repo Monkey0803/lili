@@ -8,7 +8,7 @@ import { FeedCatalog } from '../home/FeedCatalog';
 import { NavigationHeader, RefreshHeader } from './NavigationHeader';
 import { startup } from '../player/Startup';
 import { RestoreFrame, ListPositions } from '../ui/ListPositions';
-import { huiExtent, huiReportScroll } from 'harmony_ui';
+import { HuiChipGroupController, huiExtent, huiReportScroll } from 'harmony_ui';
 import { KeyboardAvoidMode, LengthMetrics } from '@kit.ArkUI';
 import { SafeArea, emptyEdges } from '../ui/SafeArea';
 import { HdsNavigation, HdsNavDestination as NavDestination, HdsNavigationTitleMode, HdsNavDestinationTitleMode, HdsNavigationTitleBarOptions, HdsTabs, HdsTabsController, HdsAnimationMode } from '@kit.UIDesignKit';
@@ -82,6 +82,9 @@ struct Index {
   @State tabHeight: number = MIN_TAB_HEIGHT;
   @State tab: number = 0;
   private selectedPresses: number = 0;
+  private readonly filters: HuiChipGroupController[] = [
+    new HuiChipGroupController('homeCategories'), new HuiChipGroupController('seriesCategories')
+  ];
   @Provide autoTop: boolean = true;
   @Provide autoBottom: boolean = true;
   @State hiddenDestination: number = -1;
@@ -147,6 +150,7 @@ struct Index {
   private chrome(hidden: boolean): void {
     if (!hidden) { this.motion.reset(); }
     const bars = hiddenBars(hidden, this.autoTop, this.autoBottom);
+    if (bars.topHidden && !this.topHidden) { this.filters[this.tab]?.remember(this.getUIContext()); }
     this.topHidden = bars.topHidden;
     if (this.bottomHidden === bars.bottomHidden) { return; }
     this.bottomHidden = bars.bottomHidden;
@@ -530,9 +534,7 @@ struct Index {
 
   private chooseChannel(index: number): void {
     this.channelsVisible = false;
-    if (this.feed.section === FeedTab.Channel && this.feed.channel === index) {
-      this.refresh();
-    } else {
+    if (this.feed.section !== FeedTab.Channel || this.feed.channel !== index) {
       this.switchTo(FeedTab.Channel, index);
     }
   }
@@ -694,6 +696,7 @@ struct Index {
   private selectTab(index: number): void {
     if (index !== 0) { this.homePosition = undefined; }
     if (this.tab === index) { return; }
+    if (!this.topHidden) { this.filters[this.tab]?.remember(this.getUIContext()); }
     this.selectedPresses = 0;
     this.coverMotion.reset();
     this.seriesOrderVisible = false;
@@ -775,7 +778,7 @@ struct Index {
       seriesKind: $seriesKind, seriesOrder: $seriesOrder, seriesOrderVisible: $seriesOrderVisible,
       seriesRoot: this.seriesRoot, dynamicRoot: this.dynamicRoot, openLogin: () => this.openLogin(),
       openSearch: () => { this.discovery.input(''); this.push('search', new NavigationPage()); },
-      switchTo: (index: number) => this.switchTo(index), refresh: () => this.refresh() })
+      filters: this.filters, switchTo: (index: number) => this.switchTo(index) })
   }
 
   @Builder

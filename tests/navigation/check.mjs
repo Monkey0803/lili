@@ -57,11 +57,12 @@ assert.equal(motion.move(10, 110), false);
 
 // Run the actual page back handler against a stack double without starting ArkUI.
 const source = read('pages/Index');
-const method = name => {
-  const match = source.match(new RegExp('^  (?:private )?' + name + '\\([^)]*\\): [^\\n]+?(?:\\}|[\\s\\S]*?^  \\})$', 'm'));
+const methodFrom = code => name => {
+  const match = code.match(new RegExp('^  (?:private )?' + name + '\\([^)]*\\): [^\\n]+?(?:\\}|[\\s\\S]*?^  \\})$', 'm'));
   assert.ok(match, name);
   return match[0];
 };
+const method = methodFrom(source);
 // Run the destination's request lifecycle with controlled response ordering.
 const loading = read('player/PlayerLoading');
 const videoRequests = [];
@@ -218,7 +219,7 @@ assert.equal(home.homePosition, undefined);
 assert.equal(depth, 1);
 
 const Page = runInNewContext(stripTypeScriptTypes(
-  'class Page { coverMotion = { reset() {}, interrupt() {} };\n' + ['route', 'backFromCaptions', 'onBackPress', 'closeAccounts', 'currentPage', 'popPage', 'chrome', 'scroll', 'destinationScroll', 'collapsedTitle', 'selectTab', 'chooseChannel'].map(method).join('\n') + '\n}\nPage'), { hiddenBars, FeedTab: { Channel: 3 }, HdsAnimationMode: { SCROLL_ANIMATION: 1 } });
+  'class Page { filters = []; coverMotion = { reset() {}, interrupt() {} };\n' + ['route', 'backFromCaptions', 'onBackPress', 'closeAccounts', 'currentPage', 'popPage', 'chrome', 'scroll', 'destinationScroll', 'collapsedTitle', 'selectTab', 'chooseChannel'].map(method).join('\n') + '\n}\nPage'), { hiddenBars, FeedTab: { Channel: 3 }, HdsAnimationMode: { SCROLL_ANIMATION: 1 } });
 const stack = ['season', 'player', 'player'];
 const chat = { sending: true };
 const routes = [{ inbox: chat }, { id: 7, cid: 12, ms: 12500 }, { id: 9 }];
@@ -342,7 +343,10 @@ assert.deepEqual(animations, ['hide', 'show']);
       scrollEffectStyle: { backgroundStyle: { backgroundColor: config.scrim } }
     } })
   });
+  const remembered = [];
   const probe = Object.assign(new Page(), {
+    filters: [0, 1].map(index => ({ remember: () => remembered.push(index) })),
+    getUIContext: () => ({}),
     tab: 0, paths: page.paths, motion: new ScrollNavigation(),
     autoTop: true, autoBottom: false, bottomHidden: false, feed: {}
   });
@@ -360,6 +364,8 @@ assert.deepEqual(animations, ['hide', 'show']);
     assert.equal(style().backgroundColor, 'app.color.navigation_scrim');
   }
   probe.selectTab(3);
+  // Each group is remembered before hiding and again when leaving its visible tab.
+  assert.deepEqual(remembered, [0, 0, 1, 1]);
   assert.equal(style().backgroundColor, 'clear');
   probe.selectTab(0);
   assert.ok(style().blurRadius > 0);
@@ -372,7 +378,7 @@ assert.deepEqual(animations, ['hide', 'show']);
 }
 
 // The native recognizer decides timing. A switch must not supply the first tap.
-const Tabs = runInNewContext(stripTypeScriptTypes('class Tabs { tab = 0; selectedPresses = 0;\n' +
+const Tabs = runInNewContext(stripTypeScriptTypes('class Tabs { filters = []; tab = 0; selectedPresses = 0;\n' +
   ['selectTab', 'pressTab', 'doubleTapTab'].map(method).join('\n') + '\n}\nTabs'), { Edge: { Top: 0 } });
 const actions = [];
 const tabs = Object.assign(new Tabs(), {
@@ -434,7 +440,26 @@ for (const index of [0, 1, 1]) {
   assert.equal(page.channelsVisible, false);
 }
 assert.deepEqual(selections, [0, 1]);
-assert.equal(refreshes, 1);
+assert.equal(refreshes, 0);
+
+const headerMethod = methodFrom(read('pages/NavigationHeader'));
+const Header = runInNewContext(stripTypeScriptTypes('class Header {\n' +
+  ['pickHome', 'pickSeries'].map(headerMethod).join('\n') + '\n}\nHeader'),
+  { FeedTab: { Channel: 3 }, isFollowList: index => index >= 6 });
+const picks = [];
+const header = Object.assign(new Header(), {
+  feed: { section: 0 }, seriesKind: 0, getUIContext: () => ({}),
+  filters: [null, { remember: () => picks.push('remember') }],
+  switchTo(index) { this.feed.section = index; picks.push(index); }
+});
+for (const index of [0, 1, 1, 2, 3]) header.pickHome(index);
+assert.equal(header.channelsVisible, true);
+assert.equal(header.feed.section, 2);
+header.feed.section = 3;
+header.pickHome(0);
+for (const index of [0, 5, 7, 7, 6, 1]) header.pickSeries(index);
+assert.equal(header.seriesKind, 1);
+assert.deepEqual(picks, [1, 2, 0, 'remember', 'remember']);
 
 const NavigationPage = runInNewContext(stripTypeScriptTypes(
   read('ui/ScrollPage').replace('export class', 'class') + '\n' +
@@ -454,7 +479,7 @@ const PlayerWindow = runInNewContext(stripTypeScriptTypes(
   readFileSync(new URL('../../entry/oh_modules/harmony_ui/src/main/ets/media/HuiVideoWindow.ets',
     import.meta.url), 'utf8').replace(/^import .*$/gm, '').replace('export class', 'class') + '\n' +
   read('player/PlayerWindow').replace(/^import .*$/gm, '').replace('export class', 'class')
-) + '\nPlayerWindow', { window: system,
+) + '\nPlayerWindow', { window: system, deviceInfo: { deviceType: 'phone' }, canIUse: () => true,
   setTimeout(fn, ms) { assert.equal(ms, 350); edgeTimers.set(++edgeId, fn); return edgeId; },
   clearTimeout(id) { edgeTimers.delete(id); }
 });
@@ -471,7 +496,7 @@ const player = new PlayerWindow();
 await player.attach({ getHostContext: () => ({}) });
 player.setFull(true);
 player.dispose();
-assert.deepEqual(changes, ['', 'navigationIndicator=false', 1, 'status,navigation', 'navigationIndicator=true', 2]);
+assert.deepEqual(changes, ['', 'navigationIndicator=false', 1, 'status,navigation', 2, 'navigationIndicator=true']);
 changes.length = 0;
 const rotated = new PlayerWindow();
 rotated.setFull(true, true);
@@ -480,7 +505,7 @@ rotated.rotate(false);
 rotated.setFull(false);
 rotated.rotate(true);
 rotated.dispose();
-assert.deepEqual(changes, ['', 'navigationIndicator=false', 4, 1, 'status,navigation', 'navigationIndicator=true', 2]);
+assert.deepEqual(changes, ['', 'navigationIndicator=false', 4, 1, 'status,navigation', 2, 'navigationIndicator=true']);
 console.log('Fullscreen rotation and restoration passed');
 
 const edgeChanges = [];

@@ -1,10 +1,11 @@
 import { TabPositions } from '../motion/Feedback';
 import { Motion, Tempo } from 'harmony_motion';
 import { LengthMetrics } from '@kit.ArkUI';
+import { deviceInfo } from '@kit.BasicServicesKit';
 import { TITLE_HEIGHT } from '../ui/NavigationStyle';
 import { NavigationPage } from './NavigationPage';
 import { SHORT_SCROLL } from '../ui/ScrollNavigation';
-import { huiExtent, huiMenuOptions, HuiMenu, HuiTheme } from 'harmony_ui';
+import { HuiChipGroup, HuiChipGroupController, huiExtent, huiMenuOptions, HuiMenu, HuiTheme } from 'harmony_ui';
 import { IconAction } from '../ui/Appearance';
 import { choiceMenu } from '../ui/Menu';
 import { CATEGORIES, ORDERS, isFollowList } from '../series/Series';
@@ -31,9 +32,24 @@ export struct NavigationHeader {
   openLogin: () => void = () => {};
   openSearch: () => void = () => {};
   switchTo: (index: number) => void = () => {};
-  refresh: () => void = () => {};
+  filters: HuiChipGroupController[] = [];
   private seriesTabs: Scroller = new Scroller();
   private tabs: string[] = ['推荐', '热门', '排行榜', '频道'];
+  private homeLabels: string[] = this.tabs.slice(0, FeedTab.Channel);
+
+  private pickHome(index: number): void {
+    if (index === FeedTab.Channel) { this.channelsVisible = true; }
+    else if (this.feed.section !== index) { this.switchTo(index); }
+  }
+
+  private pickSeries(index: number): void {
+    if (this.seriesKind === index) { return; }
+    // The sort action changes the available width when entering or leaving a follow list.
+    if (isFollowList(this.seriesKind) !== isFollowList(index)) {
+      this.filters[1].remember(this.getUIContext());
+    }
+    this.seriesKind = index;
+  }
 
   private avatar(): string {
     return this.accounts.profiles.find((p: Identity) => p.uid === this.accounts.current)?.avatar ?? '';
@@ -71,11 +87,7 @@ export struct NavigationHeader {
           index: index, label: index === FeedTab.Channel && this.feed.section === index ? CHANNELS[this.feed.channel].name : name,
           selected: this.feed.section === index, dropdown: index === FeedTab.Channel,
           weight: index < FeedTab.Ranking ? 1 : 1.35,
-          pick: () => {
-            if (index === FeedTab.Channel) { this.channelsVisible = true; }
-            else if (this.feed.section === index) { this.refresh(); }
-            else { this.switchTo(index); }
-          }
+          pick: () => this.pickHome(index)
         })
       })
     }.layoutWeight(1)
@@ -96,8 +108,7 @@ export struct NavigationHeader {
           this.categoryItem({
             label: name, selected: this.seriesKind === index, dropdown: false, weight: 0,
             pick: () => {
-              if (this.seriesKind === index) { this.seriesRoot.refresh(); }
-              else { this.seriesKind = index; }
+              this.pickSeries(index);
               this.seriesTabs.scrollToIndex(index, true, ScrollAlign.CENTER);
             }
           })
@@ -118,14 +129,35 @@ export struct NavigationHeader {
             IconAction({ compact: true, label: '账号管理', symbol: $r('sys.symbol.person'), run: () => this.openLogin() })
           }
         }.width($r('app.float.hui_tap_target_size')).height($r('app.float.hui_tap_target_size')).accessibilityText('账号管理').onClick(() => { if (this.accounts.current) { this.openLogin(); } })
-        this.categories()
+        if (deviceInfo.apiAvailable('26.0.0')) {
+          // Channel is a separate button. No regular chip is selected while viewing a channel.
+          HuiChipGroup({ controller: this.filters[0], labels: this.homeLabels, theme: this.ui, edgeSpace: 0,
+            groupHeight: huiExtent(this.getUIContext(), $r('app.float.hui_choice_compact')),
+            selectedIndex: this.feed.section === FeedTab.Channel ? -1 : this.feed.section,
+            onSelectedIndexChange: (index: number) => this.pickHome(index) })
+            .layoutWeight(1).clip(true)
+          this.categoryItem({
+            label: this.feed.section === FeedTab.Channel ? CHANNELS[this.feed.channel].name : '频道',
+            selected: this.feed.section === FeedTab.Channel, dropdown: true, weight: 0,
+            pick: () => this.pickHome(FeedTab.Channel)
+          })
+        } else {
+          this.categories()
+        }
         IconAction({ compact: true, label: '搜索', symbol: $r('sys.symbol.magnifyingglass'), run: () => {
           this.openSearch();
         } })
       }.width('100%').padding({ left: $r('app.float.hui_space_s'), right: $r('app.float.hui_space_s') }).height(TITLE_HEIGHT)
     } else if (this.tab === 1) {
       Row({ space: $r('app.float.hui_space_s') }) {
-        this.seriesCategories()
+        if (deviceInfo.apiAvailable('26.0.0')) {
+          HuiChipGroup({ controller: this.filters[1], labels: CATEGORIES, theme: this.ui, edgeSpace: 0,
+            groupHeight: huiExtent(this.getUIContext(), $r('app.float.hui_choice_compact')),
+            selectedIndex: this.seriesKind, onSelectedIndexChange: (index: number) => this.pickSeries(index) })
+            .layoutWeight(1).clip(true)
+        } else {
+          this.seriesCategories()
+        }
         if (!isFollowList(this.seriesKind)) {
           IconAction({ compact: true, label: '排序，当前' + ORDERS[this.seriesOrder],
             symbol: $r('sys.symbol.sort'), run: () => { this.seriesOrderVisible = true; } })
