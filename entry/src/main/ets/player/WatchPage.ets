@@ -918,7 +918,7 @@ export struct WatchPage {
   // during phone rotation, so a resize cannot expose an empty decoder buffer.
   private stableFrame(): boolean {
     return this.surfaceShort > 0 && !this.mini && this.ratio === 0 &&
-      this.player.width > 0 && this.player.height > 0 && !this.player.audioOnly;
+      this.player.width > 0 && this.player.height > 0;
   }
 
   private sourceScale(): number {
