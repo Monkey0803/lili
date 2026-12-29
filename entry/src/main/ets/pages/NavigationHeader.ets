@@ -1,11 +1,10 @@
-import { TabPositions } from '../motion/Feedback';
-import { NativeMotion } from 'harmony_motion';
+import { Toast } from 'toast_kit';
 import { LengthMetrics } from '@kit.ArkUI';
 import { deviceInfo } from '@kit.BasicServicesKit';
-import { TITLE_HEIGHT } from '../ui/NavigationStyle';
+import { homeButtonBackground, TITLE_HEIGHT } from '../ui/NavigationStyle';
 import { NavigationPage } from './NavigationPage';
 import { SHORT_SCROLL } from '../ui/ScrollNavigation';
-import { HuiChipGroup, HuiChipGroupController, huiExtent, huiMenuOptions, HuiMenu, HuiTheme } from 'harmony_ui';
+import { HuiChipGroup, HuiChipGroupController, huiExtent, huiMenuOptions, HuiIconButton, HuiMaterial, HuiMenu, HuiSurface, HuiTheme } from 'harmony_ui';
 import { IconAction } from '../ui/Appearance';
 import { choiceMenu } from '../ui/Menu';
 import { CATEGORIES, ORDERS, isFollowList } from '../series/Series';
@@ -14,32 +13,40 @@ import { Identity } from '../account/Passport';
 import { CHANNELS, Feed } from '../data/Feed';
 import { FeedTab } from '../data/Bili';
 
-interface CategoryOptions { index?: number; label: string; selected: boolean; dropdown: boolean; weight: number; pick: () => void }
+const ROOT_BUTTON_SIZE: number = 32;
+const GROUP_HEIGHT: number = ROOT_BUTTON_SIZE + 8;
+
+interface RootActionOptions {
+  label: string;
+  symbol?: Resource;
+  selected?: boolean;
+  run: () => void;
+}
 
 @Component
 export struct NavigationHeader {
   @Consume ui: HuiTheme;
-  @State indicator: TabPositions = new TabPositions();
   @Prop tab: number;
   @ObjectLink accounts: Accounts;
   @ObjectLink feed: Feed;
-  @Link channelsVisible: boolean;
   @Link seriesKind: number;
   @Link seriesOrder: number;
   @Link seriesOrderVisible: boolean;
   seriesRoot: NavigationPage = new NavigationPage();
   dynamicRoot: NavigationPage = new NavigationPage();
   openLogin: () => void = () => {};
+  openChannels: () => void = () => {};
+  refreshHome: () => void = () => {};
   openSearch: () => void = () => {};
   switchTo: (index: number) => void = () => {};
   filters: HuiChipGroupController[] = [];
   private seriesTabs: Scroller = new Scroller();
-  private tabs: string[] = ['推荐', '热门', '排行榜', '频道'];
-  private homeLabels: string[] = this.tabs.slice(0, FeedTab.Channel);
+  private homeLabels: string[] = ['推荐', '热门', '排行榜'];
 
   private pickHome(index: number): void {
-    if (index === FeedTab.Channel) { this.channelsVisible = true; }
-    else if (this.feed.section !== index) { this.switchTo(index); }
+    if (this.feed.section === index) { return; }
+    if (this.feed.section === FeedTab.Channel) { this.filters[0].remember(this.getUIContext()); }
+    this.switchTo(index);
   }
 
   private pickSeries(index: number): void {
@@ -54,43 +61,60 @@ export struct NavigationHeader {
   private avatar(): string {
     return this.accounts.profiles.find((p: Identity) => p.uid === this.accounts.current)?.avatar ?? '';
   }
+
   @Builder
-  categoryItem($$: CategoryOptions) {
-    Column({ space: $r('app.float.hui_space_xs') }) {
-      Row() {
-        Text($$.label)
-          .maxLines(1).maxFontSize($$.selected ? $r('app.float.hui_font_size_title') : $r('app.float.hui_font_size_body')).minFontSize($r('app.float.category_min_font'))
-          .flexShrink(1)
-          .fontWeight($$.selected ? FontWeight.Bold : FontWeight.Medium)
-          .fontColor($$.selected ? $r('app.color.ink') : $r('app.color.secondary'))
-        if ($$.dropdown) {
-          SymbolGlyph($r('sys.symbol.chevron_down')).fontSize($r('app.float.hui_icon_12')).fontColor([$r('app.color.secondary')])
-        }
-      }.height($r('app.float.hui_size_26')).padding({ left: 2, right: 2 })
-      Row().width($r('app.float.hui_size_20')).height($r('app.float.hui_indicator_height')).borderRadius($r('app.float.hui_radius_indicator'))
-        .backgroundColor(($$.index === undefined ? $$.selected : $$.index === 0) ? this.ui.accent : Color.Transparent)
-        .translate({ x: $$.index === 0 ? this.indicator.delta(this.feed.section) : 0 })
-        .animation(NativeMotion.feedback())
-    }.height($r('app.float.hui_tap_target_size')).justifyContent(FlexAlign.Center).layoutWeight($$.weight)
-      .accessibilityGroup(true).accessibilityRole(AccessibilityRoleType.BUTTON).accessibilitySelected($$.selected)
-      .onAreaChange((_old: Area, area: Area) => {
-        if ($$.index !== undefined) { this.indicator.measure($$.index, area); }
-      })
-      .onClick(() => $$.pick())
+  rootAction($$: RootActionOptions) {
+    if ($$.symbol) {
+      Stack() {
+        HuiIconButton({ theme: this.ui, compact: true, compactSize: ROOT_BUTTON_SIZE, label: $$.label,
+          symbol: $$.symbol, iconSize: $r('app.float.hui_icon_16'), iconColor: this.ui.accent,
+          onTap: () => $$.run() })
+      }.height($r('app.float.hui_tap_target_size')).constraintSize({ minWidth: $r('app.float.hui_tap_target_size') })
+    } else {
+      Stack() {
+        Text($$.label).maxLines(1).fontSize($r('app.float.hui_font_size_section')).maxFontScale(1.5)
+          .fontColor($$.selected ? this.ui.accent : $r('app.color.ink'))
+          .padding({ left: $r('app.float.hui_space_m'), right: $r('app.float.hui_space_m') })
+          .height(ROOT_BUTTON_SIZE).borderRadius(ROOT_BUTTON_SIZE / 2)
+          .backgroundColor(HuiMaterial.titleGlassEnabled(this.ui) ? Color.Transparent : homeButtonBackground())
+          .attributeModifier(new HuiSurface(HuiMaterial.thinGlass(HuiMaterial.titleGlassEnabled(this.ui), this.ui)))
+      }.height($r('app.float.hui_tap_target_size')).constraintSize({ minWidth: $r('app.float.hui_tap_target_size') })
+        .accessibilityGroup(true).accessibilityRole(AccessibilityRoleType.BUTTON).accessibilitySelected($$.selected ?? false)
+        .onClick(() => $$.run())
+        .gesture(LongPressGesture().onAction(() => Toast.showIn(this.getUIContext(), $$.label)))
+    }
+  }
+
+  @Builder
+  rootRefresh(run: () => void) {
+    this.rootAction({ label: '刷新', symbol: $r('sys.symbol.arrow_clockwise'), run: run })
+  }
+
+  @Builder
+  homeChip(name: string, index: number) {
+    this.rootAction({ label: name, selected: this.feed.section === index, run: () => this.pickHome(index) })
   }
 
   @Builder
   categories() {
-    Row() {
-      ForEach(this.tabs, (name: string, index: number) => {
-        this.categoryItem({
-          index: index, label: index === FeedTab.Channel && this.feed.section === index ? CHANNELS[this.feed.channel].name : name,
-          selected: this.feed.section === index, dropdown: index === FeedTab.Channel,
-          weight: index < FeedTab.Ranking ? 1 : 1.35,
-          pick: () => this.pickHome(index)
+    if (deviceInfo.apiAvailable('26.0.0')) {
+      // Keep the same controller ID when replacing ChipGroupV2 with an unselected row.
+      Scroll() {
+        Row({ space: $r('app.float.hui_space_s') }) {
+          ForEach(this.homeLabels, (name: string, index: number) => { this.homeChip(name, index) })
+        }
+      }.id(this.filters[0].id).scrollable(ScrollDirection.Horizontal).scrollBar(BarState.Off)
+        .edgeEffect(EdgeEffect.Spring, SHORT_SCROLL).layoutWeight(1)
+        .onSizeChange(() => this.filters[0].restore(this.getUIContext()))
+    } else {
+      List({ initialIndex: this.feed.section === FeedTab.Channel ? 0 : this.feed.section,
+        space: huiExtent(this.getUIContext(), $r('app.float.hui_space_s')) }) {
+        ForEach(this.homeLabels, (name: string, index: number) => {
+          ListItem() { this.homeChip(name, index) }
         })
-      })
-    }.layoutWeight(1)
+      }.listDirection(Axis.Horizontal).scrollBar(BarState.Off).layoutWeight(1)
+        .height($r('app.float.hui_tap_target_size')).edgeEffect(EdgeEffect.Spring, SHORT_SCROLL)
+    }
   }
 
   @Builder
@@ -105,9 +129,9 @@ export struct NavigationHeader {
     List({ scroller: this.seriesTabs, initialIndex: this.seriesKind, space: huiExtent(this.getUIContext(), $r('app.float.hui_space_l')) }) {
       ForEach(CATEGORIES, (name: string, index: number) => {
         ListItem() {
-          this.categoryItem({
-            label: name, selected: this.seriesKind === index, dropdown: false, weight: 0,
-            pick: () => {
+          this.rootAction({
+            label: name, selected: this.seriesKind === index,
+            run: () => {
               this.pickSeries(index);
               this.seriesTabs.scrollToIndex(index, true, ScrollAlign.CENTER);
             }
@@ -121,7 +145,7 @@ export struct NavigationHeader {
 
   build() {
     if (this.tab === 0) {
-      Row({ space: $r('app.float.hui_space_s') }) {
+      Row() {
         Stack() {
           if (this.accounts.current) {
             Image(this.avatar()).width($r('app.float.hui_choice_compact')).height($r('app.float.hui_choice_compact')).borderRadius($r('app.float.hui_radius_round_18')).backgroundColor(this.ui.tint)
@@ -129,46 +153,52 @@ export struct NavigationHeader {
             IconAction({ compact: true, label: '账号管理', symbol: $r('sys.symbol.person'), run: () => this.openLogin() })
           }
         }.width($r('app.float.hui_tap_target_size')).height($r('app.float.hui_tap_target_size')).accessibilityText('账号管理').onClick(() => { if (this.accounts.current) { this.openLogin(); } })
-        if (deviceInfo.apiAvailable('26.0.0')) {
-          // Channel is a separate button. No regular chip is selected while viewing a channel.
+        // ChipGroupV2 selects its first item on remount when given an empty selection.
+        if (deviceInfo.apiAvailable('26.0.0') && this.feed.section !== FeedTab.Channel) {
           HuiChipGroup({ controller: this.filters[0], labels: this.homeLabels, theme: this.ui, edgeSpace: 0,
-            groupHeight: huiExtent(this.getUIContext(), $r('app.float.hui_choice_compact')),
-            selectedIndex: this.feed.section === FeedTab.Channel ? -1 : this.feed.section,
+            itemHeight: ROOT_BUTTON_SIZE, groupHeight: GROUP_HEIGHT,
+            titleBarBackground: homeButtonBackground(), textColor: $r('app.color.ink'), selectedTextColor: this.ui.accent,
+            selectedIndex: this.feed.section,
             onSelectedIndexChange: (index: number) => this.pickHome(index) })
             .layoutWeight(1).clip(true)
-          this.categoryItem({
-            label: this.feed.section === FeedTab.Channel ? CHANNELS[this.feed.channel].name : '频道',
-            selected: this.feed.section === FeedTab.Channel, dropdown: true, weight: 0,
-            pick: () => this.pickHome(FeedTab.Channel)
-          })
         } else {
           this.categories()
         }
-        IconAction({ compact: true, label: '搜索', symbol: $r('sys.symbol.magnifyingglass'), run: () => {
-          this.openSearch();
-        } })
-      }.width('100%').padding({ left: $r('app.float.hui_space_s'), right: $r('app.float.hui_space_s') }).height(TITLE_HEIGHT)
+        Blank().width($r('app.float.hui_space_s'))
+        this.rootAction({
+          label: this.feed.section === FeedTab.Channel ? CHANNELS[this.feed.channel].name : '频道',
+          selected: this.feed.section === FeedTab.Channel, run: this.openChannels
+        })
+        this.rootRefresh(this.refreshHome)
+        this.rootAction({ label: '搜索', symbol: $r('sys.symbol.magnifyingglass'), run: this.openSearch })
+      }.width('100%').padding({ left: $r('app.float.hui_space_xs'), right: $r('app.float.hui_space_xs') })
+        .height(TITLE_HEIGHT)
     } else if (this.tab === 1) {
       Row({ space: $r('app.float.hui_space_s') }) {
         if (deviceInfo.apiAvailable('26.0.0')) {
           HuiChipGroup({ controller: this.filters[1], labels: CATEGORIES, theme: this.ui, edgeSpace: 0,
-            groupHeight: huiExtent(this.getUIContext(), $r('app.float.hui_choice_compact')),
+            itemHeight: ROOT_BUTTON_SIZE, groupHeight: GROUP_HEIGHT,
             selectedIndex: this.seriesKind, onSelectedIndexChange: (index: number) => this.pickSeries(index) })
             .layoutWeight(1).clip(true)
         } else {
           this.seriesCategories()
         }
         if (!isFollowList(this.seriesKind)) {
-          IconAction({ compact: true, label: '排序，当前' + ORDERS[this.seriesOrder],
-            symbol: $r('sys.symbol.sort'), run: () => { this.seriesOrderVisible = true; } })
-            .bindMenu(this.seriesOrderVisible, this.seriesOrderMenu(), huiMenuOptions(this.ui, {
-              placement: Placement.BottomRight, onDisappear: () => { this.seriesOrderVisible = false; }
-            }))
+          Stack() {
+            this.rootAction({ label: '排序，当前' + ORDERS[this.seriesOrder],
+              symbol: $r('sys.symbol.sort'), run: () => { this.seriesOrderVisible = true; } })
+          }.bindMenu(this.seriesOrderVisible, this.seriesOrderMenu(), huiMenuOptions(this.ui, {
+            placement: Placement.BottomRight, onDisappear: () => { this.seriesOrderVisible = false; }
+          }))
         }
-        RefreshAction(this.seriesRoot)
+        this.rootRefresh(() => this.seriesRoot.refresh())
       }.width('100%').padding({ left: $r('app.float.hui_space_l'), right: $r('app.float.hui_space_s') }).height(TITLE_HEIGHT)
     } else if (this.tab === 2 && this.accounts.current) {
-      RefreshHeader({ page: this.dynamicRoot })
+      Row() {
+        Blank()
+        this.rootRefresh(() => this.dynamicRoot.refresh())
+      }.width('100%').height(TITLE_HEIGHT).padding({ right: $r('app.float.hui_space_s') })
+        .hitTestBehavior(HitTestMode.Transparent)
     }
   }
 }

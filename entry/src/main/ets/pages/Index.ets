@@ -782,9 +782,14 @@ struct Index {
 
   @Builder
   rootHeader() {
-    NavigationHeader({ tab: this.tab, accounts: this.accounts, feed: this.feed, channelsVisible: $channelsVisible,
+    NavigationHeader({ tab: this.tab, accounts: this.accounts, feed: this.feed,
       seriesKind: $seriesKind, seriesOrder: $seriesOrder, seriesOrderVisible: $seriesOrderVisible,
       seriesRoot: this.seriesRoot, dynamicRoot: this.dynamicRoot, openLogin: () => this.openLogin(),
+      openChannels: () => {
+        this.filters[0].remember(this.getUIContext());
+        this.channelsVisible = true;
+      },
+      refreshHome: () => this.refresh(),
       openSearch: () => { this.discovery.input(''); this.push('search', new NavigationPage()); },
       filters: this.filters, switchTo: (index: number) => this.switchTo(index) })
   }

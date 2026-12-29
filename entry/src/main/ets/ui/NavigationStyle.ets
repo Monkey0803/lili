@@ -3,6 +3,10 @@ import { HdsNavigationTitleBarOptions, ScrollEffectType } from '@kit.UIDesignKit
 
 export const TITLE_HEIGHT: number = HUI_TITLE_HEIGHT;
 
+export function homeButtonBackground(): ResourceColor {
+  return $r('app.color.surface');
+}
+
 export function navigationConfig(theme: HuiTheme): HuiNavigationConfig {
   return {
     immersive: theme.immersive,

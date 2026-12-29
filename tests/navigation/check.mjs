@@ -338,11 +338,16 @@ assert.deepEqual(animations, ['hide', 'show']);
     read('ui/NavigationStyle').replace(/^import .*$/gm, '').replace(/^export /gm, '') +
     '\nclass Titles {\n' + method('rootTitle') + '\n}\nnew Titles()'), {
     HUI_TITLE_HEIGHT: 56, $r: key => key,
-    huiTitleOptions: config => ({ style: {
-      originalStyle: { backgroundStyle: { backgroundColor: 'clear' } },
-      scrollEffectStyle: { backgroundStyle: { backgroundColor: config.scrim } }
+    huiTitleOptions: config => ({ content: {}, style: {
+      originalStyle: { contentStyle: {}, backgroundStyle: { backgroundColor: 'clear' } },
+      scrollEffectStyle: { contentStyle: {}, backgroundStyle: { backgroundColor: config.scrim } }
     } })
   });
+  // All root actions live in the tab-specific builder. No native menu can leak across tabs.
+  for (const tab of [0, 1, 2, 3, 0]) {
+    Object.assign(titlePage, { tab, ui: { accent: 'rose' } });
+    assert.equal(titlePage.rootTitle().content.menu, undefined);
+  }
   const remembered = [];
   const probe = Object.assign(new Page(), {
     filters: [0, 1].map(index => ({ remember: () => remembered.push(index) })),
@@ -442,6 +447,28 @@ for (const index of [0, 1, 1]) {
 assert.deepEqual(selections, [0, 1]);
 assert.equal(refreshes, 0);
 
+// Exercise the callbacks passed to the custom title bar.
+{
+  const events = [];
+  let actions;
+  const builder = source.match(/^  rootHeader\(\) \{[\s\S]*?^  \}/m)[0];
+  const root = runInNewContext(stripTypeScriptTypes('class Root {\n' + builder + '\n}\nnew Root()'), {
+    NavigationHeader: props => { actions = props; }, NavigationPage: class {},
+    $seriesKind: 0, $seriesOrder: 0, $seriesOrderVisible: false
+  });
+  Object.assign(root, {
+    filters: [{ remember: () => events.push('remember') }], getUIContext: () => ({}),
+    refresh: () => events.push('refresh'), discovery: { input: value => events.push(value) },
+    push: route => events.push(route)
+  });
+  root.rootHeader();
+  actions.openChannels();
+  assert.equal(root.channelsVisible, true);
+  actions.refreshHome();
+  actions.openSearch();
+  assert.deepEqual(events, ['remember', 'refresh', '', 'search']);
+}
+
 const headerMethod = methodFrom(read('pages/NavigationHeader'));
 const Header = runInNewContext(stripTypeScriptTypes('class Header {\n' +
   ['pickHome', 'pickSeries'].map(headerMethod).join('\n') + '\n}\nHeader'),
@@ -449,17 +476,16 @@ const Header = runInNewContext(stripTypeScriptTypes('class Header {\n' +
 const picks = [];
 const header = Object.assign(new Header(), {
   feed: { section: 0 }, seriesKind: 0, getUIContext: () => ({}),
-  filters: [null, { remember: () => picks.push('remember') }],
+  filters: [{ remember: () => picks.push('home') }, { remember: () => picks.push('remember') }],
   switchTo(index) { this.feed.section = index; picks.push(index); }
 });
-for (const index of [0, 1, 1, 2, 3]) header.pickHome(index);
-assert.equal(header.channelsVisible, true);
+for (const index of [0, 1, 1, 2]) header.pickHome(index);
 assert.equal(header.feed.section, 2);
 header.feed.section = 3;
 header.pickHome(0);
 for (const index of [0, 5, 7, 7, 6, 1]) header.pickSeries(index);
 assert.equal(header.seriesKind, 1);
-assert.deepEqual(picks, [1, 2, 0, 'remember', 'remember']);
+assert.deepEqual(picks, [1, 2, 'home', 0, 'remember', 'remember']);
 
 const NavigationPage = runInNewContext(stripTypeScriptTypes(
   read('ui/ScrollPage').replace('export class', 'class') + '\n' +
