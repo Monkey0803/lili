@@ -106,6 +106,7 @@ const calls = [];
 const { SearchPage, Feed, Load } = runInNewContext(stripTypeScriptTypes(
   read('ui/Pagination') + '\n' + read('data/Feed') + '\nclass SearchPage {\n' + routing +
   '}\n({ SearchPage, Feed, Load })', { mode: 'transform' }), {
+  $r: key => key, huiExtent: (_, key) => ({ 'app.float.hui_tap_target_size': 48, 'app.float.hui_space_s': 8 })[key],
   Query, FeedTab: { Search: 4 }, CHANNELS: [{ id: 0 }], Edge: { Top: 0 },
   browse: (_section, keyword, _rid, page) => new Promise(resolve => calls.push({ keyword, page, resolve })),
   lookup: (keyword, page, q) => new Promise(resolve => calls.push({ keyword, page, q, resolve }))
@@ -123,7 +124,7 @@ assert.equal(searchPage.results.source, videoSource);
 searchPage.search('music', new Query(1));
 searchPage.search('music', new Query(1, 2));
 searchPage.search('music', new Query(0));
-assert.deepEqual(restoredInsets, [80]);
+assert.deepEqual(restoredInsets, [136]);
 assert.equal(calls.length, 3);
 calls[0].resolve({ videos: [{ bvid: 'v' }], hasMore: true });
 calls[2].resolve({ rows: [], more: false });
@@ -149,6 +150,23 @@ calls[5].resolve({ videos: [{ bvid: 'stale' }], hasMore: false });
 await settle();
 assert.equal(searchPage.results.size, 0);
 assert.equal(searchPage.searches.size, 0);
+let topCalls = 0;
+let offset = 0;
+searchPage.searchScroll = { currentOffset: () => ({ yOffset: offset }), scrollEdge: () => topCalls++ };
+searchPage.toggleSearchFilters();
+assert.equal(topCalls, 1);
+for (const kind of [0, 1, 2, 3, 4]) {
+  searchPage.results.filters = new Query(kind);
+  assert.equal(searchPage.searchInset(), kind < 3 ? 184 : 136);
+}
+searchPage.results.filters = new Query();
+offset = 500;
+searchPage.toggleSearchFilters();
+assert.equal(searchPage.searchInset(), 136);
+searchPage.toggleSearchFilters();
+assert.equal(topCalls, 1);
+searchPage.clearResults();
+assert.equal(searchPage.searchExpanded, false);
 console.log('PASS search category filters, empty results, stale queries, pagination and submit reset');
 
 const coverUrl = runInNewContext(stripTypeScriptTypes(read('data/CoverUrl')) + '\ncoverUrl');

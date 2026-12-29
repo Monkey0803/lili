@@ -4,6 +4,8 @@ import { Pagination } from './Pagination';
 interface Anchor {
   index: number;
   top: number;
+  // A variable header must restore the distance from its edge, even if its height changed.
+  inset?: number;
 }
 
 export class RestoreFrame extends FrameCallback {
@@ -33,14 +35,14 @@ export class ListPositions {
     this.anchors.delete(pages);
   }
 
-  save(scroller: Scroller, pages: Pagination): void {
+  save(scroller: Scroller, pages: Pagination, inset?: number): void {
     pages.stop();
     if (this.restoring) { return; }
     const index = pages.firstVisible;
     if (index < 0) { return; }
     try {
       const rect = scroller.getItemRect(index);
-      if (rect.height > 0) { this.anchors.set(pages, { index: index, top: rect.y }); }
+      if (rect.height > 0) { this.anchors.set(pages, { index: index, top: rect.y, inset: inset }); }
     } catch (_) { /* A detached list has no visible item. */ }
   }
 
@@ -52,7 +54,7 @@ export class ListPositions {
       if (token !== this.revision) { return; }
       if (anchor) {
         scroller.scrollToIndex(anchor.index, false, ScrollAlign.START,
-          { extraOffset: LengthMetrics.vp(inset - anchor.top) });
+          { extraOffset: LengthMetrics.vp((anchor.inset ?? inset) - anchor.top) });
       } else {
         scroller.scrollEdge(Edge.Top);
       }

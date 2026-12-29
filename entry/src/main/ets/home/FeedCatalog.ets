@@ -9,8 +9,6 @@ import { SHORT_SCROLL } from '../ui/ScrollNavigation';
 import { HuiButton, HuiTheme } from 'harmony_ui';
 import { IconAction, RetryAction } from '../ui/Appearance';
 import { Hit } from '../search/Lookup';
-import { Query } from '../search/Query';
-import { SearchFilters } from '../search/SearchPanel';
 import { CHANNELS, Feed, Load } from '../data/Feed';
 import { FeedTab, count, RANK_RESTRICTED, VideoInfo } from '../data/Bili';
 
@@ -32,7 +30,6 @@ export struct FeedCatalog {
   controller: Scroller = new Scroller();
   private manual: boolean = false;
   openHit: (hit: Hit, key: string) => void = () => {};
-  search: (value: string, filters: Query) => void = () => {};
   play: (video: VideoInfo, index: number, anchor: string) => void = () => {};
   openWeb: (url: string) => void = () => {};
   next: (home: boolean, columns: number) => void = () => {};
@@ -87,11 +84,6 @@ export struct FeedCatalog {
   content() {
     Refresh({ refreshing: this.model.refreshing }) {
       Grid(this.controller) {
-        if (!this.home) {
-          GridItem() {
-            SearchFilters({ feed: this.model, apply: (q: Query) => this.search(this.model.query, q) })
-          }.columnStart(0).columnEnd(this.model.filters.kind ? 0 : this.columns - 1)
-        }
         if (this.home && (this.model.section === FeedTab.Ranking || this.model.section === FeedTab.Channel || this.model.fallback)) {
           GridItem() { this.feedNotice() }.columnStart(0).columnEnd(this.columns - 1)
         }

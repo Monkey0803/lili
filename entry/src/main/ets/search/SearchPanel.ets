@@ -90,7 +90,7 @@ export struct SearchFilters {
   @Consume ui: HuiTheme;
   private categories: SegmentButtonV2Items = new SegmentButtonV2Items(
     TYPES.map((text: string): SegmentButtonV2ItemOptions => { return { text: text }; }));
-  @State expanded: boolean = false;
+  @Prop expanded: boolean;
   @ObjectLink feed: Feed;
   apply: (filters: Query) => void = () => {};
   private options(items: string[]): AppSelectOption[] {
@@ -102,40 +102,42 @@ export struct SearchFilters {
       group === 2 ? index : q.region));
   }
 
+  @Builder
+  filterSelect(items: string[], selected: number, group: number) {
+    HuiSelect({ theme: this.ui, options: this.options(items), selectedId: String(selected),
+      config: { font: { size: 13 }, immersive: this.ui.immersive },
+      onChange: (_id: string, index: number) => this.choose(index, group) })
+  }
+
   build() {
-    Column({ space: $r('app.float.hui_space_compact') }) {
+    Column() {
       Row() {
         HuiSegmentButton({ theme: this.ui, items: this.categories, selectedIndex: this.feed.filters.kind,
           config: { compact: true, immersive: this.ui.immersive, inMaterialScope: true },
           onSelectedIndexChange: (index: number) => {
             if (index !== this.feed.filters.kind) { this.apply(new Query(index)); }
           } }).layoutWeight(1)
-        if (this.feed.filters.orders().length) {
-          IconAction({ selected: this.expanded, label: (this.expanded ? '收起筛选' : '展开筛选') +
-            (this.feed.filters.hasFilters() ? '，已应用条件' : ''),
-            symbol: $r('sys.symbol.slider_horizontal_2'), run: () => { this.expanded = !this.expanded; } })
-        }
-      }.width('100%')
-      if (this.expanded && this.feed.filters.orders().length) {
-        Scroll() {
-          Row({ space: $r('app.float.hui_space_s') }) {
-            HuiSelect({ theme: this.ui, options: this.options(this.feed.filters.orders()),
-                selectedId: String(this.feed.filters.order), config: { font: { size: 13 }, immersive: this.ui.immersive },
-                onChange: (id: string, index: number) => this.choose(index, 0) })
-            if (this.feed.filters.kind < 2) {
-              HuiSelect({ theme: this.ui, options: this.options(this.feed.filters.kind === 0 ? LENGTH : USERS),
-                selectedId: String(this.feed.filters.limit), config: { font: { size: 13 }, immersive: this.ui.immersive },
-                onChange: (id: string, index: number) => this.choose(index, 1) })
+      }.width('100%').height($r('app.float.hui_tap_target_size'))
+      if (this.expanded) {
+        Row({ space: $r('app.float.hui_space_s') }) {
+          Scroll() {
+            Row({ space: $r('app.float.hui_space_s') }) {
+              this.filterSelect(this.feed.filters.orders(), this.feed.filters.order, 0)
+              if (this.feed.filters.kind < 2) {
+                this.filterSelect(this.feed.filters.kind === 0 ? LENGTH : USERS, this.feed.filters.limit, 1)
+              }
+              if (!this.feed.filters.kind) {
+                this.filterSelect(REGIONS, this.feed.filters.region, 2)
+              }
             }
-            if (!this.feed.filters.kind) {
-              HuiSelect({ theme: this.ui, options: this.options(REGIONS),
-                selectedId: String(this.feed.filters.region), config: { font: { size: 13 }, immersive: this.ui.immersive },
-                onChange: (id: string, index: number) => this.choose(index, 2) })
-            }
+          }.layoutWeight(1).scrollable(ScrollDirection.Horizontal).scrollBar(BarState.Off)
+            .edgeEffect(EdgeEffect.Spring, SHORT_SCROLL)
+          if (this.feed.filters.hasFilters()) {
+            IconAction({ compact: true, label: '重置搜索筛选', symbol: $r('sys.symbol.arrow_counterclockwise'),
+              run: () => this.apply(new Query(this.feed.filters.kind)) })
           }
-        }.width('100%').scrollable(ScrollDirection.Horizontal).scrollBar(BarState.Off)
-          .edgeEffect(EdgeEffect.Spring, SHORT_SCROLL)
+        }.width('100%').height($r('app.float.hui_tap_target_size'))
       }
-    }.width('100%')
+    }.width('100%').padding({ left: $r('app.float.hui_space_l'), right: $r('app.float.hui_space_l') })
   }
 }

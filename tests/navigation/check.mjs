@@ -800,6 +800,10 @@ console.log('PASS pagination threshold, fill budget, drag direction and reverse 
   frames.shift().onFrame();
   assert.deepEqual(effects, [[12, false, 'start', 36], 'top']);
   assert.equal(positions.restoring, false);
+  positions.save(scroller, first, 96);
+  positions.restore(ui, scroller, first, 48);
+  frames.shift().onFrame();
+  assert.deepEqual(effects.at(-1), [12, false, 'start', 108]);
   console.log('PASS list anchor, inset, rapid switches, cancelled restore and refresh reset');
 }
 

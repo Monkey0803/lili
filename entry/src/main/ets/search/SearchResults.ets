@@ -1,6 +1,7 @@
 import { tileId } from '../motion/HomeTransition';
 import { HuiTheme, HuiSearch } from 'harmony_ui';
 import { IconAction } from '../ui/Appearance';
+import { RestoreFrame } from '../ui/ListPositions';
 import { TITLE_HEIGHT } from '../ui/NavigationStyle';
 import { Feed } from '../data/Feed';
 import { Discovery } from './Discovery';
@@ -33,6 +34,8 @@ export struct SearchHeader {
   @Link draft: string;
   @ObjectLink discovery: Discovery;
   @ObjectLink results: Feed;
+  @Prop expanded: boolean;
+  toggleFilters: () => void = () => {};
   focused: () => void = () => {};
   search: (value: string, filters?: Query) => void = () => {};
 
@@ -48,10 +51,19 @@ export struct SearchHeader {
         }, onSubmit: (s: string) => this.search(s) }).layoutWeight(1)
       if (this.discovery.visible && this.draft.trim()) {
         IconAction({ compact: true, label: '搜索', symbol: $r('sys.symbol.magnifyingglass'), run: () => this.search(this.draft) })
-      } else if (this.results.filters.hasFilters()) {
-        IconAction({ compact: true, label: '重置搜索筛选', symbol: $r('sys.symbol.arrow_counterclockwise'),
-          run: () => this.search(this.results.query, new Query(this.results.filters.kind)) })
+      } else if (!this.discovery.visible && this.results.filters.orders().length) {
+        IconAction({ compact: true, selected: this.expanded, label: (this.expanded ? '收起筛选' : '展开筛选') +
+          (this.results.filters.hasFilters() ? '，已应用条件' : ''),
+          symbol: $r('sys.symbol.slider_horizontal_2'), run: () => this.toggleFilters() })
       }
     }.width('100%').padding({ left: $r('app.float.hui_title_leading'), right: $r('app.float.hui_space_s') }).height(TITLE_HEIGHT)
+      .onAppear(() => {
+        // Removing the HDS bottom builder recreates the field that received focus.
+        if (!this.discovery.visible) { return; }
+        const ui = this.getUIContext();
+        ui.postFrameCallback(new RestoreFrame(() => {
+          if (this.discovery.visible) { ui.getFocusController().requestFocus('query'); }
+        }));
+      })
   }
 }

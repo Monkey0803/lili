@@ -28,7 +28,7 @@ import { Discovery } from '../search/Discovery';
 import { Hit } from '../search/Lookup';
 import { Query } from '../search/Query';
 import { SearchHeader } from '../search/SearchResults';
-import { SearchPanel } from '../search/SearchPanel';
+import { SearchFilters, SearchPanel } from '../search/SearchPanel';
 import { Inbox } from '../messages/Inbox';
 import { Message } from '../messages/Service';
 import { InboxActions, MessagePage } from '../messages/MessagePage';
@@ -103,12 +103,15 @@ struct Index {
   @State revision: number = 0;
   private searchPositions: ListPositions = new ListPositions();
   private searches: Map<number, Feed> = new Map<number, Feed>();
+  @State searchExpanded: boolean = false;
   @State results: Feed = new Feed();
   private searchScroll: Scroller = new Scroller();
   private recent: Recent = new Recent();
   @State initialized: boolean = false;
   @State feed: Feed = new Feed();
-  @State discovery: Discovery = new Discovery();
+  // Only a change of search mode should rebuild the HDS title, not every suggestion update.
+  @State searchEditing: boolean = false;
+  @State @Watch('syncSearchMode') discovery: Discovery = new Discovery();
   @State draft: string = '';
   @State channelsVisible: boolean = false;
   @State atEnd: boolean = false;
@@ -392,11 +395,35 @@ struct Index {
   }
 
   private clearResults(submitting: boolean = false): void {
+    this.searchExpanded = false;
     this.searchPositions.cancel();
     this.searches.forEach((feed: Feed) => feed.clearAccount());
     this.searches.clear();
     // LazyForEach stays mounted across consecutive video searches. Keep its data source.
     if (!submitting || this.results.filters.kind !== 0) { this.results = new Feed(); }
+  }
+
+  private syncSearchMode(): void {
+    this.searchEditing = this.discovery.visible;
+  }
+
+  private toggleSearchFilters(): void {
+    // Grid keeps its old first-item position when contentStartOffset grows.
+    const atTop = (this.searchScroll.currentOffset()?.yOffset ?? 0) <= 0;
+    this.searchExpanded = !this.searchExpanded;
+    if (atTop && this.searchExpanded) { this.searchScroll.scrollEdge(Edge.Top); }
+  }
+
+  private filtersVisible(): boolean {
+    return this.searchExpanded && this.results.filters.orders().length > 0;
+  }
+
+  private filterHeight(): number {
+    return huiExtent(this.getUIContext(), $r('app.float.hui_tap_target_size')) * (this.filtersVisible() ? 2 : 1);
+  }
+
+  private searchInset(): number {
+    return this.titleInset() + this.filterHeight() + huiExtent(this.getUIContext(), $r('app.float.hui_space_s'));
   }
 
   private search(value: string, filters?: Query): void {
@@ -410,11 +437,11 @@ struct Index {
     if (!filters || keyword !== this.results.query) {
       this.clearResults(true);
     } else if (query.kind !== this.results.filters.kind) {
-      this.searchPositions.save(this.searchScroll, this.results.pagination);
+      this.searchPositions.save(this.searchScroll, this.results.pagination, this.searchInset());
       const cached = this.searches.get(query.kind);
       if (cached) {
         this.results = cached;
-        this.searchPositions.restore(this.getUIContext(), this.searchScroll, cached.pagination, this.titleInset());
+        this.searchPositions.restore(this.getUIContext(), this.searchScroll, cached.pagination, this.searchInset());
         return;
       }
       this.results = new Feed();
@@ -460,7 +487,7 @@ struct Index {
     if (!home && this.searchPositions.restoring) { return; }
     if (home ? this.tab !== 0 || this.paths.size() > 0 : this.discovery.visible || this.route() !== 'search') { return; }
     const columns = model.filters.kind ? 1 : gridColumns;
-    const header = !home || (model.section === FeedTab.Ranking || model.section === FeedTab.Channel || model.fallback);
+    const header = home && (model.section === FeedTab.Ranking || model.section === FeedTab.Channel || model.fallback);
     if (!this.restoring && this.playerId < 0 && !model.error && model.size && model.more && !model.busy &&
       model.pagination.take(model.size + (header ? 1 : 0), columns * 2 - 1)) {
       model.load(Load.More);
@@ -560,13 +587,13 @@ struct Index {
   @Builder
   catalog($$: CatalogOptions) {
     FeedCatalog({ model: $$.model, controller: $$.controller, home: $$.home, atEnd: $atEnd,
-      topInset: $$.home ? this.rootGridInset() : this.titleInset(),
+      topInset: $$.home ? this.rootGridInset() : this.searchInset(),
       prepareCover: (key: string, url: string) => this.coverMotion.prime(this.getUIContext(), key, url),
       releaseCover: (cancel: boolean) => this.coverMotion.releasePrime(this.getUIContext(), cancel),
       clearance: $$.home ? this.tabClearance() : this.pageClearance(),
       play: (v: VideoInfo, index: number, anchor: string) => this.play({ bvid: v.bvid, anchor: anchor, title: v.title, pic: v.pic,
         hintCid: v.cid }, undefined, -1, index),
-      openHit: (hit: Hit, key: string) => this.openHit(hit, key), search: (value: string, q: Query) => this.search(value, q),
+      openHit: (hit: Hit, key: string) => this.openHit(hit, key),
       openWeb: (url: string) => this.openWeb(url), next: (home: boolean, columns: number) => this.next(home, columns),
       catalogScroll: (home: boolean, delta: number) => this.catalogScroll(home, delta),
       cancelRestore: () => { this.homePosition = undefined; },
@@ -799,7 +826,8 @@ struct Index {
   @Builder
   pageHeader(name: string, page: NavigationPage) {
     if (name === 'search') {
-      SearchHeader({ draft: $draft, discovery: this.discovery, results: this.results,
+      SearchHeader({ draft: $draft, expanded: this.searchExpanded, toggleFilters: () => this.toggleSearchFilters(),
+        discovery: this.discovery, results: this.results,
         focused: () => this.destinationScroll(page, 0, 0),
         search: (value: string, filters?: Query) => this.search(value, filters) })
     } else if (name === 'player' && this.pendingPlayerId !== page.id && page.video) {
@@ -822,9 +850,19 @@ struct Index {
     return titleOptions(this.ui, title, () => { this.rootHeader(); }, this.autoTop && this.tab !== 3);
   }
 
+  @Builder
+  searchFilters() {
+    SearchFilters({ feed: this.results, expanded: this.filtersVisible(),
+      apply: (q: Query) => this.search(this.results.query, q) })
+  }
+
   private pageTitle(name: string, page: NavigationPage): HdsNavigationTitleBarOptions {
     const title = name === 'library' && compactLibrary(page.section) ? '' : page.title;
-    return titleOptions(this.ui, title, () => { this.pageHeader(name, page); });
+    const options = titleOptions(this.ui, title, () => { this.pageHeader(name, page); });
+    if (name === 'search' && !this.searchEditing && options.content) {
+      options.content.bottomBuilder = { builder: () => { this.searchFilters(); }, height: this.filterHeight() };
+    }
+    return options;
   }
 
   @Builder
