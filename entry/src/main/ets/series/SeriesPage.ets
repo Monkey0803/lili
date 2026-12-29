@@ -79,6 +79,7 @@ export struct SeriesPage {
   aboutToAppear(): void {
     this.navigation.refresh = () => {
       if (this.seasonId) { this.changed(); }
+      else if (this.listing.busy && !this.listing.items.length) { this.navigation.scroller.scrollEdge(Edge.Top); }
       else { this.updates.check(true); this.reset(); }
     };
     this.changed();

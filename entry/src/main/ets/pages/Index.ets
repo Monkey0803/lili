@@ -81,6 +81,7 @@ struct Index {
   @State edges: HuiEdges = emptyEdges();
   @State tabHeight: number = MIN_TAB_HEIGHT;
   @State tab: number = 0;
+  private selectedPresses: number = 0;
   @Provide autoTop: boolean = true;
   @Provide autoBottom: boolean = true;
   @State hiddenDestination: number = -1;
@@ -693,11 +694,27 @@ struct Index {
   private selectTab(index: number): void {
     if (index !== 0) { this.homePosition = undefined; }
     if (this.tab === index) { return; }
+    this.selectedPresses = 0;
     this.coverMotion.reset();
     this.seriesOrderVisible = false;
     this.channelsVisible = false;
     this.chrome(false);
     this.tab = index;
+  }
+
+  // HDS can report one tap through several selection callbacks. Count only
+  // presses that began on the selected tab; TapGesture owns double-tap timing.
+  private pressTab(index: number): void {
+    this.selectedPresses = this.tab === index ? Math.min(2, this.selectedPresses + 1) : 0;
+  }
+
+  private doubleTapTab(index: number): void {
+    if (this.tab !== index || this.selectedPresses < 2) { return; }
+    this.selectedPresses = 0;
+    if (index === 0) { this.refresh(); }
+    else if (index === 1) { this.seriesRoot.refresh(); }
+    else if (index === 2) { this.dynamicRoot.refresh(); }
+    else if (index === 3) { this.personalRoot.scroller.scrollEdge(Edge.Top); }
   }
 
   @Builder
@@ -720,6 +737,10 @@ struct Index {
     }.width('100%').padding({ top: TAB_PADDING, bottom: TAB_PADDING }).constraintSize({ minHeight: MIN_TAB_HEIGHT })
       .justifyContent(FlexAlign.Center).accessibilityGroup(true).accessibilityText(label)
       .accessibilitySelected(this.tab === index).accessibilityRole(AccessibilityRoleType.BUTTON)
+      .onTouch((event: TouchEvent) => {
+        if (event.type === TouchType.Down) { this.pressTab(index); }
+      })
+      .parallelGesture(TapGesture({ count: 2 }).onAction(() => this.doubleTapTab(index)))
       .onClick(() => { this.selectTab(index); })
   }
 

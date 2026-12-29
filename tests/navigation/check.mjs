@@ -371,6 +371,35 @@ assert.deepEqual(animations, ['hide', 'show']);
   assert.equal(style().backgroundColor, 'clear');
 }
 
+// The native recognizer decides timing. A switch must not supply the first tap.
+const Tabs = runInNewContext(stripTypeScriptTypes('class Tabs { tab = 0; selectedPresses = 0;\n' +
+  ['selectTab', 'pressTab', 'doubleTapTab'].map(method).join('\n') + '\n}\nTabs'), { Edge: { Top: 0 } });
+const actions = [];
+const tabs = Object.assign(new Tabs(), {
+  coverMotion: { reset() {} }, chrome() {}, refresh: () => actions.push('home'),
+  seriesRoot: { refresh: () => actions.push('series') },
+  dynamicRoot: { refresh: () => actions.push('dynamic') },
+  personalRoot: { scroller: { scrollEdge: edge => actions.push('top' + edge) } }
+});
+const tap = index => {
+  tabs.pressTab(index);
+  tabs.selectTab(index);
+  tabs.selectTab(index);
+};
+for (const index of [0, 1, 2, 3]) {
+  if (index) {
+    tap(index);
+    tap(index);
+    tabs.doubleTapTab(index);
+    assert.equal(actions.length, index);
+  }
+  tap(index);
+  tap(index);
+  tabs.doubleTapTab(index);
+  tabs.doubleTapTab(index);
+}
+assert.deepEqual(actions, ['home', 'series', 'dynamic', 'top0']);
+
 // A tab click and the HDS change notification describe the same selection.
 Object.assign(page, { autoTop: true, seriesOrderVisible: true, channelsVisible: false });
 page.scroll(1, 60, 100);

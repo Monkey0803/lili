@@ -46,7 +46,10 @@ export struct DynamicPage {
     this.submissions = this.model.submissions;
     this.progress = this.model.videos ? 0 : 1;
     this.page.refresh = () => {
-      if (this.model.list.loading || this.model.writing) { return; }
+      if (this.model.list.loading || this.model.writing) {
+        if (!this.model.uid) { this.page.scroller.scrollEdge(Edge.Top); }
+        return;
+      }
       if (this.model.uid) {
         const active = this.model.videos ? this.uploads : this.activities;
         active.scrollEdge(Edge.Top);
