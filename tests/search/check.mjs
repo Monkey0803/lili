@@ -104,7 +104,7 @@ const index = read('pages/Index');
 const routing = index.slice(index.indexOf('  private clearResults('), index.indexOf('  private openSeries('));
 const calls = [];
 const { SearchPage, Feed, Load } = runInNewContext(stripTypeScriptTypes(
-  read('ui/Pagination') + '\n' + read('data/Feed') + '\nclass SearchPage {\n' + routing +
+  read('search/ContentLink') + '\n' + read('ui/Pagination') + '\n' + read('data/Feed') + '\nclass SearchPage {\n' + routing +
   '}\n({ SearchPage, Feed, Load })', { mode: 'transform' }), {
   $r: key => key, huiExtent: (_, key) => ({ 'app.float.hui_tap_target_size': 48, 'app.float.hui_space_s': 8 })[key],
   Query, FeedTab: { Search: 4 }, CHANNELS: [{ id: 0 }], Edge: { Top: 0 },
@@ -174,3 +174,79 @@ assert.equal(coverUrl('//cdn/a'), 'https://cdn/a');
 assert.equal(coverUrl('http://cdn/a'), 'https://cdn/a');
 assert.equal(coverUrl('https://cdn/a'), 'https://cdn/a');
 assert.equal(coverUrl('http://cdn/a?url=http://nested'), 'https://cdn/a?url=http://nested');
+
+const { contentLink, linkInbox, resolveLink, Article } = runInNewContext(stripTypeScriptTypes(
+  ['search/ContentLink','data/CoverUrl','search/Query','article/Article'].map(read).join('\n')) +
+  '\n({contentLink, linkInbox, resolveLink, Article})', { shortTarget: async () => 'https://evil.example/video/BV1ZnCyzUEUg' });
+assert.equal(contentLink('普通关键词'), undefined);
+assert.equal(contentLink('https://www.bilibili.com.evil.org/video/BV1ZnCyzUEUg'), undefined);
+assert.equal(contentLink('https://space.bilibili.com/123').kind, 'uid');
+assert.equal(contentLink('https://t.bilibili.com/9876543210123456789').id, '9876543210123456789');
+assert.equal(contentLink('uid:123').id, '123');
+assert.equal(contentLink('AV42').kind, 'av');
+assert.equal(contentLink('https://www.bilibili.com/read/cv345').kind, 'cv');
+assert.equal(contentLink('【分享】 https://www.bilibili.com/video/BV1ZnCyzUEUg?p=3&t=47').part, 3);
+assert.equal(contentLink('https://www.bilibili.com/video/BV1ZnCyzUEUg?p=3&t=47').seconds, 47);
+await assert.rejects(resolveLink(contentLink('https://b23.tv/abc')));
+const opened = [];
+linkInbox.accept('av123');
+linkInbox.listener = v => opened.push(v);
+linkInbox.consume();
+linkInbox.consume();
+linkInbox.accept('ss456');
+linkInbox.acceptShare(['分享给你', '', 'https://SPACE.bilibili.com/123', 'av456']);
+linkInbox.acceptShare(['无链接']);
+assert.deepEqual(opened,['av123','ss456','https://SPACE.bilibili.com/123']);
+const article = new Article();
+article.parse({title:'文章',content:'<p>开头</p><img src="//i0.hdslb.com/a.jpg"><script>alert(1)</script><img src="file:///b"><p>结尾</p>'});
+assert.deepEqual(Array.from(article.blocks, b => b.image || b.text), ['开头','https://i0.hdslb.com/a.jpg','结尾']);
+const opus = new Article();
+opus.parse({title:'图文', opus:{content:{paragraphs:[{heading:{nodes:[{word:{words:'标题'}}]}},{pic:{pics:[{url:'//i0.hdslb.com/a.jpg',live_url:'//i0.hdslb.com/a.mp4'}]}}]}}});
+assert.equal(opus.blocks[0].heading,true);
+assert.equal(opus.blocks[1].motion,'https://i0.hdslb.com/a.mp4');
+console.log('PASS direct links, allowed hosts, cold and hot dispatch, article text and live photos');
+
+const { DirectRoute, resumePoint } = runInNewContext(stripTypeScriptTypes(
+  read('pages/DirectRoute') + '\n' + read('player/WatchProgress')) + '\n({DirectRoute, resumePoint})',
+  { resolveLink, pgc: async () => ({seasonId:5, parts:[{epId:41,cid:71},{epId:42,cid:72}]}), toVideo: data => data,
+    detail: async bvid => ({bvid,parts:[{cid:1},{cid:2}]}) });
+const episode = new DirectRoute();
+await episode.resolve(contentLink('https://www.bilibili.com/bangumi/play/ep42?t=47'));
+assert.equal(episode.target.cid,72);
+assert.equal(episode.target.bvid,'ep42');
+assert.equal(episode.target.seasonId,5);
+assert.equal(resumePoint(episode.info,false,episode.target.cid,0,()=>[],episode.target.explicitSeconds).position,47000);
+const atZero = new DirectRoute();
+await atZero.resolve(contentLink('https://www.bilibili.com/video/BV1ZnCyzUEUg?t=0'));
+assert.equal(resumePoint(atZero.info,true,0,0,()=>{throw Error('unexpected resume')},atZero.target.explicitSeconds).position,0);
+assert.equal(contentLink('https://www.bilibili.com/video/BV1ZnCyzUEUg').seconds,undefined);
+assert.equal(contentLink('https://www.bilibili.com/read/readlist/rl23').kind,'volume');
+console.log('PASS direct episode identity and explicit timestamps override resume policy');
+
+const homeTabs = { Recommend: 0, Popular: 1, Ranking: 2, Weekly: 3, Classics: 4, Desktop: 5, Channel: 6, Search: 7 };
+const { Feed: HomeFeed } = runInNewContext(stripTypeScriptTypes(
+  read('ui/Pagination') + '\n' + read('data/Feed') + '\n({Feed})', { mode:'transform' }), {
+  Query, FeedTab:homeTabs, CHANNELS:[{id:1008}],
+  browse:async (section, _q, _rid, page) => ({
+    videos:[{bvid:'shared'},{bvid:section + '-' + page}],hasMore:true,fallback:false
+  })
+});
+const home = new HomeFeed();
+home.select(homeTabs.Recommend,0,'',0);
+await settle();
+home.select(homeTabs.Weekly,0,'',74);
+await settle();
+home.select(homeTabs.Desktop,0,'',143);
+await settle();
+home.dismiss('shared');
+assert.equal(home.size,1);
+assert.equal(home.select(homeTabs.Recommend,0,'',33),74);
+assert.equal(home.size,1);
+assert.equal(home.select(homeTabs.Weekly,0,'',74),143);
+assert.equal(home.size,2);
+assert.equal(home.select(homeTabs.Desktop,0,'',143),33);
+home.clearAccount();
+home.select(homeTabs.Recommend,0,'',0);
+await settle();
+assert.equal(home.size,2);
+console.log('PASS feed offsets, recommendation-only dismissal and account reset');

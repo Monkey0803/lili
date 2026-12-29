@@ -64,6 +64,16 @@ export struct FeedCatalog {
           startup.cancelPress();
         } else if (event.type === TouchType.Up) { this.releaseCover(false); }
       })
+      .gesture(LongPressGesture().onAction(() => {
+        if (!recommend) { return; }
+        this.releaseCover(true);
+        startup.cancelPress();
+        this.getUIContext().showAlertDialog({ title: '不感兴趣', message: '本次浏览不再推荐此视频',
+          primaryButton: { value: '取消', action: () => {} },
+          secondaryButton: { value: '不感兴趣', action: () => {
+            if (this.model.source.getData(index) === v) { this.model.dismiss(v.bvid); }
+          } } });
+      }))
       .onClick(() => this.play(v, index, this.getUniqueId() + ':' + this.model.source.key(v)))
   }
 
@@ -94,7 +104,7 @@ export struct FeedCatalog {
         } else {
           LazyForEach(this.model.source, (v: VideoInfo, index: number) => {
             GridItem() { this.card(v, index, this.model.section === FeedTab.Ranking,
-              this.home && this.model.section === FeedTab.Recommend) }
+              this.home && (this.model.section === FeedTab.Recommend || this.model.section === FeedTab.Desktop)) }
           }, (v: VideoInfo) => this.model.source.key(v))
         }
       }.columnsTemplate(this.model.filters.kind ? '1fr' : '1fr '.repeat(this.columns).trim()).rowsGap($r('app.float.hui_space_xl')).columnsGap($r('app.float.hui_space_m'))

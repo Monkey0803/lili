@@ -1,3 +1,6 @@
+import { ArticlePage } from '../article/ArticlePage';
+import { contentLink, ContentLink, linkInbox } from '../search/ContentLink';
+import { DirectRoute } from './DirectRoute';
 import { Motion, MotionPolicy, MotionStyle, Tempo } from 'harmony_motion';
 import { SelectionPulse } from '../motion/Feedback';
 import { MotionPreferences } from '../motion/Preferences';
@@ -221,6 +224,8 @@ struct Index {
     this.ui = appearance(this.blue, this.recent.materialLevel(), this.recent.materialEnabled());
     this.accounts.removed = (uid: string) => this.recent.clear(uid);
     this.accounts.changed = () => {
+      this.linkVersion++;
+      this.pendingLink = '';
       this.coverMotion.reset();
       startup.bind(this.recent, this.accounts.current);
       this.updates.bind(this.accounts.current, this.recent);
@@ -239,11 +244,18 @@ struct Index {
       this.feed.clearAccount();
       this.initialized = true;
       this.switchTo(FeedTab.Recommend, 0);
+      linkInbox.listener = (input: string) => {
+        const link = contentLink(input);
+        if (link) { this.openDirect(link, input, true); }
+      };
+      linkInbox.consume();
     };
     this.authTimer = setInterval(() => { if (this.active) { this.accounts.resume(); } }, 60000);
     this.accounts.restore();
   }
   aboutToDisappear(): void {
+    linkInbox.listener = undefined;
+    this.linkVersion++;
     this.preferences.detach();
     this.coverMotion.reset();
     startup.dispose();
@@ -403,6 +415,53 @@ struct Index {
     if (!submitting || this.results.filters.kind !== 0) { this.results = new Feed(); }
   }
 
+  private linkVersion: number = 0;
+  private pendingLink: string = '';
+  private async openDirect(link: ContentLink, input: string, external: boolean): Promise<void> {
+    if (input === this.pendingLink) { return; }
+    const version = ++this.linkVersion;
+    const origin = this.paths.size() ? this.currentPage().id : -1;
+    const account = this.accounts.current;
+    this.pendingLink = input;
+    try {
+      const route = new DirectRoute();
+      await route.resolve(link);
+      if (version !== this.linkVersion || this.accounts.current !== account ||
+        origin !== (this.paths.size() ? this.currentPage().id : -1)) { return; }
+      if (this.panel || (this.route() === 'player' && this.currentPage().blocksDismiss())) {
+        Toast.showIn(this.getUIContext(), '请先关闭当前面板');
+        return;
+      }
+      if (route.target) {
+        if (this.route() === 'player' && this.currentPage().target?.bvid === route.target.bvid &&
+          (!route.target.cid || this.currentPage().cid === route.target.cid) && route.target.explicitSeconds === undefined) { return; }
+        this.play(route.target, route.info, this.playerId);
+      } else if (route.season) {
+        this.leavePlayer();
+        if (this.route() !== 'season' || this.currentPage().season !== route.season) { this.openSeries(route.season); }
+      } else if (route.article) {
+        this.leavePlayer();
+        this.readArticle(route.article, route.collection);
+      } else if (route.uid || route.post) {
+        this.timeline(route.uid, '', route.post);
+      }
+    } catch (_) {
+      if (version !== this.linkVersion || this.accounts.current !== account || origin !== (this.paths.size() ? this.currentPage().id : -1)) { return; }
+      if (external) { Toast.showIn(this.getUIContext(), '链接暂时无法打开'); }
+      else { this.search(input, new Query()); }
+    } finally {
+      if (version === this.linkVersion) { this.pendingLink = ''; }
+    }
+  }
+
+  private readArticle(id: string, collection: boolean = false): void {
+    if (!/^[1-9]\d{0,17}$/.test(id)) { return; }
+    if (this.route() === (collection ? 'volume' : 'article') && this.currentPage().articleId === id) { return; }
+    const page = new NavigationPage(collection ? '文集' : '专栏');
+    page.articleId = id;
+    this.push(collection ? 'volume' : 'article', page);
+  }
+
   private syncSearchMode(): void {
     this.searchEditing = this.discovery.visible;
   }
@@ -430,6 +489,10 @@ struct Index {
     const keyword = value.trim();
     if (!keyword) { this.discovery.input(''); return; }
     this.getUIContext().getFocusController().clearFocus();
+    const direct = filters ? undefined : contentLink(keyword);
+    if (direct) { this.openDirect(direct, keyword, false); return; }
+    this.linkVersion++;
+    this.pendingLink = '';
     if (this.discovery.visible) { this.discovery.remember(keyword); }
     this.discovery.close();
     this.draft = keyword;
@@ -463,7 +526,7 @@ struct Index {
   private async openHit(hit: Hit, key: string): Promise<void> {
     if (hit.season) { this.openSeries(Number(hit.id), key, hit.image); return; }
     if (!hit.link) { this.timeline(hit.id, hit.title); return; }
-    await this.openWeb(hit.link);
+    this.readArticle(hit.id);
   }
 
   private async openWeb(link: string): Promise<void> {
@@ -914,6 +977,12 @@ struct Index {
       Stack() {
         if (name === 'search') {
           this.searchPage()
+        } else if (name === 'article' || name === 'volume') {
+          ArticlePage({ idValue: page.articleId, isVolume: name === 'volume', list: page.scroller,
+            topInset: this.titleInset(), bottomInset: this.pageClearance(),
+            open: (id: string, collection: boolean) => this.readArticle(id, collection),
+            web: () => this.openWeb('https://www.bilibili.com/read/' +
+              (name === 'volume' ? 'readlist/rl' : 'cv') + page.articleId) })
         } else if (name === 'season') {
           this.seriesPage(page.season, page)
         } else if (name === 'wall') {
@@ -940,7 +1009,11 @@ struct Index {
               cover: this.coverMotion.coverFor(page.id),
               measured: (width: number) => this.coverMotion.layout(this.getUIContext(), page.id, width), target: page.target, clicked: page.clicked, ready: (video: VideoInfo) => this.videoReady(page, video) })
           } else if (this.playerId === page.id && page.video) {
-            WatchPage({ portraitTop: this.titleInset(), screenId: screenId(page.id), measured: (width: number) => this.coverMotion.layout(this.getUIContext(), page.id, width),
+            WatchPage({ searchSelection: (term: string) => {
+              this.leavePlayer();
+              this.push('search', new NavigationPage());
+              this.search(term);
+            }, portraitTop: this.titleInset(), screenId: screenId(page.id), measured: (width: number) => this.coverMotion.layout(this.getUIContext(), page.id, width),
               cover: this.coverMotion.coverFor(page.id), flying: !!this.coverMotion.image && !!this.coverMotion.coverFor(page.id),
               revealFrame: () => this.coverMotion.reveal(page.id), backFromCaptions: () => this.backFromCaptions(),
               clearance: this.pageClearance(), updates: this.updates, invalidate: () => { this.revision++; },

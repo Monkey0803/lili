@@ -1,11 +1,35 @@
+import { systemShare } from '@kit.ShareKit';
+import { linkInbox } from '../search/ContentLink';
 import { PlaybackBuffer } from '../player/PlaybackBuffer';
 import { appearanceStore } from '../ui/Appearance';
 import { HuiAppearance } from 'harmony_ui';
-import { AbilityConstant, Configuration, ConfigurationConstant, UIAbility } from '@kit.AbilityKit';
+import { AbilityConstant, Want, Configuration, ConfigurationConstant, UIAbility } from '@kit.AbilityKit';
 import { window } from '@kit.ArkUI';
 
 export default class EntryAbility extends UIAbility {
-  onCreate(): void {
+  private shareVersion: number = 0;
+
+  onNewWant(want: Want): void {
+    const version = ++this.shareVersion;
+    if (want.action === 'ohos.want.action.sendData') {
+      systemShare.getSharedData(want).then((data: systemShare.SharedData) => {
+        if (version !== this.shareVersion) { return; }
+        const values: string[] = [];
+        data.getRecords().forEach((record: systemShare.SharedRecord) => {
+          values.push(record.uri || '', record.content || '');
+        });
+        values.push(String(want.parameters?.['ohos.extra.param.key.content'] ?? ''));
+        linkInbox.acceptShare(values);
+      }).catch(() => {
+        if (version === this.shareVersion) { linkInbox.accept(String(want.parameters?.['ohos.extra.param.key.content'] ?? '')); }
+      });
+      return;
+    }
+    linkInbox.accept(want.uri || '');
+  }
+
+  onCreate(want: Want): void {
+    this.onNewWant(want);
     HuiAppearance.restore(this.context, appearanceStore(this.context));
   }
 

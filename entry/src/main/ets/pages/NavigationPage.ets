@@ -25,6 +25,7 @@ export class NavigationPage extends ScrollPage implements VideoRoute {
     if (!this.controls) { this.controls = new LibraryControls(); }
     return this.controls;
   }
+  articleId: string = '';
   section: string = '';
   folder: string = '';
   season: number = 0;

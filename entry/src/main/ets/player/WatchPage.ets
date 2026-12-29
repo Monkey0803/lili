@@ -28,7 +28,7 @@ import { Updates } from '../series/Updates';
 import { FollowButton } from '../series/FollowButton';
 import { VideoRoute, VideoTarget } from './VideoRoute';
 import { emptyEdges } from '../ui/SafeArea';
-import { HuiTextDialog, HuiVideoPlayer, HuiVideoControlsTimer, HuiEdges, HuiSheet, HuiTheme, HuiSurface, HuiMaterial, HuiButton } from 'harmony_ui';
+import { HuiCustomDialog, HuiVideoPlayer, HuiVideoControlsTimer, HuiEdges, HuiSheet, HuiTheme, HuiSurface, HuiMaterial, HuiButton } from 'harmony_ui';
 import { IconAction } from '../ui/Appearance';
 import { Toast } from 'toast_kit';
 import { common } from '@kit.AbilityKit';
@@ -200,6 +200,8 @@ export struct WatchPage {
   @Prop @Watch('visibilityChanged') active: boolean;
   @Link @Watch('modeChanged') fullscreen: boolean;
   @Link restoringPortrait: boolean;
+  searchSelection: (term: string) => void = () => {};
+  @State selectedDescription: string = '';
   page: VideoRoute = { clicked: 0, cid: 0, ms: 0, blocksDismiss: () => false };
   @Link @Watch('panelChanged') panel: string;
   backFromCaptions: () => boolean = () => false;
@@ -284,6 +286,7 @@ export struct WatchPage {
   private initial: number = 0;
 
   private initialOpen: boolean = true;
+  private explicitStart: boolean = false;
   private resumeEnabled: boolean = true;
 
   aboutToAppear(): void {
@@ -317,7 +320,9 @@ export struct WatchPage {
     this.captions.autoSelect = this.recent.setting(this.uid, 'showSub', false);
     this.resumeEnabled = this.recent.setting(this.uid, 'resume', true);
     const point = resumePoint(this.video, this.resumeEnabled, this.resumeCid, this.resume,
-      () => this.recent.read(this.uid));
+      () => this.recent.read(this.uid), this.page.target?.explicitSeconds);
+    this.explicitStart = this.page.target?.explicitSeconds !== undefined;
+    if (this.page.target) { this.page.target.explicitSeconds = undefined; }
     this.part = point.part;
     this.resume = point.position;
     this.player.loading = (waiting: boolean) => startup.buffering(waiting);
@@ -801,7 +806,7 @@ export struct WatchPage {
     this.captions.reset(episode?.aid || this.video.aid, this.currentCid(), episode?.bvid || this.video.bvid);
     this.skippedOp = false;
     this.skippedEd = false;
-    if (episode?.epId && this.resumeEnabled) {
+    if (episode?.epId && this.resumeEnabled && !this.explicitStart) {
       const saved = this.recent.episodes(this.uid, this.video.seasonId).find((e: EntryItem) => e.epId === episode.epId);
       this.resume = Math.max(0, saved?.progress ?? 0) * 1000;
     }
@@ -814,6 +819,7 @@ export struct WatchPage {
     this.page.clicked = 0;
     this.captions.discover();
     this.initialOpen = false;
+    this.explicitStart = false;
     this.resume = 0;
   }
 
@@ -1363,9 +1369,27 @@ export struct WatchPage {
       if (this.panel === '评论图片') {
         ActionSheet({ model: this.social, panel: this.$panel, login: this.login })
       }
-      HuiTextDialog({ theme: this.ui, visible: this.panel === '简介',
-        title: this.video.seasonId ? '剧集简介' : '视频简介', subtitle: this.video.title, text: this.video.description,
-        onDismiss: () => { if (this.panel === '简介') { this.panel = ''; } } })
+      HuiCustomDialog({ theme: this.ui, visible: this.panel === '简介',
+        title: this.video.seasonId ? '剧集简介' : '视频简介',
+        onDismiss: () => { this.selectedDescription = ''; if (this.panel === '简介') { this.panel = ''; } } }) {
+        Column({ space: $r('app.float.hui_space_m') }) {
+          Text(this.video.title).width('100%').fontWeight(FontWeight.Medium).fontColor($r('app.color.ink'))
+          Scroll() {
+            Text(this.video.description).width('100%').fontColor($r('app.color.secondary'))
+              .copyOption(CopyOptions.LocalDevice).onTextSelectionChange((start: number, end: number) => {
+                this.selectedDescription = start >= 0 && end > start ? this.video.description.slice(start, end).trim() : '';
+              })
+          }.constraintSize({ maxHeight: '60%' }).edgeEffect(EdgeEffect.Spring, SHORT_SCROLL)
+          if (this.selectedDescription) {
+            HuiButton({ theme: this.ui, label: '搜索选中文字', onTap: () => {
+              const term = this.selectedDescription;
+              this.selectedDescription = '';
+              this.panel = '';
+              this.searchSelection(term);
+            } })
+          }
+        }.width('100%')
+      }
       HuiSheet({ theme: this.ui,
         keyboardMode: this.panel === '发弹幕' || this.panel === '发表评论' ?
           SheetKeyboardAvoidMode.RESIZE_ONLY : SheetKeyboardAvoidMode.TRANSLATE_AND_RESIZE,

@@ -150,3 +150,11 @@ export async function heatData(aid: number, cid: number, bvid: string): Promise<
   const url = 'https://bvc.bilivideo.com/pbp/data?r=loader&aid=' + aid + '&cid=' + cid + '&bvid=' + encodeURIComponent(bvid);
   return String((await request(url, false, '')).result);
 }
+
+export async function shortTarget(url: string): Promise<string> {
+  if (!/^https:\/\/(b23\.tv|bili2233\.cn)\/[a-zA-Z0-9_-]{1,64}$/i.test(url)) { throw new Error('无效短链接'); }
+  const response = await request(url, false, '', undefined, false, undefined, true);
+  if (response.responseCode < 300 || response.responseCode >= 400) { throw new Error('无法解析短链接'); }
+  const headers = response.header as Record<string, string>;
+  return String(headers['location'] ?? headers['Location'] ?? '');
+}

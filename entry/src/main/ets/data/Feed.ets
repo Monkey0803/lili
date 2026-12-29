@@ -77,6 +77,21 @@ export class Feed {
   error: string = '';
   more: boolean = true;
   fallback: boolean = false;
+  private dismissed: Set<string> = new Set<string>();
+
+  dismiss(bvid: string): void {
+    if (this.section !== FeedTab.Recommend && this.section !== FeedTab.Desktop) { return; }
+    this.dismissed.add(bvid);
+    this.history.forEach((list: Timeline, key: number) => {
+      if (key === FeedTab.Recommend || key === FeedTab.Desktop) {
+        list.items = list.items.filter((v: VideoInfo) => v.bvid !== bvid);
+      }
+    });
+    this.source.replace(this.current.items);
+    this.sync();
+    if (!this.size && this.more) { this.load(Load.More); }
+  }
+
   private retryMode: Load = Load.Initial;
   private generation: number = 0;
   private current: Timeline = new Timeline();
@@ -91,6 +106,7 @@ export class Feed {
     this.error = '';
     this.retryMode = Load.Initial;
     this.history.clear();
+    this.dismissed.clear();
     this.current = new Timeline();
     this.source.replace([]);
     this.sync();
@@ -166,6 +182,8 @@ export class Feed {
         if (token !== this.generation) { return; }
         const ids = new Set<string>();
         const batch = result.videos.filter((v: VideoInfo) => {
+          if ((this.section === FeedTab.Recommend || this.section === FeedTab.Desktop) &&
+            this.dismissed.has(v.bvid)) { return false; }
           if ((append && timeline.seen.has(v.bvid)) || ids.has(v.bvid)) { return false; }
           ids.add(v.bvid);
           return true;

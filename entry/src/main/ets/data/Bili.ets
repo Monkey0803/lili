@@ -149,7 +149,7 @@ async function json<T = Payload>(path: string): Promise<T> {
   return result.data;
 }
 
-export enum FeedTab { Recommend, Popular, Ranking, Channel, Search }
+export enum FeedTab { Recommend, Popular, Ranking, Weekly, Classics, Desktop, Channel, Search }
 
 export interface FeedPage {
   videos: VideoInfo[];
@@ -225,8 +225,37 @@ async function rankingPage(rid: number, active: () => boolean): Promise<FeedPage
   throw new Error('榜单加载失败');
 }
 
+interface Issue { number: number }
+interface Issues { list: Issue[] }
+
+async function curated(section: FeedTab, page: number, fresh: number): Promise<FeedPage> {
+  const fields: Record<string, string> = { 'web_location': '333.934' };
+  if (section === FeedTab.Weekly) {
+    const issues = await json<Issues>('web-interface/popular/series/list?' + await signedQuery(fields));
+    const issue = issues.list?.[page - 1];
+    if (!issue) { return videoPage([], false); }
+    const query = await signedQuery({ 'number': String(issue.number), 'web_location': '333.934' });
+    const data = await json('web-interface/popular/series/one?' + query);
+    return videoPage(data.list ?? [], page < issues.list.length);
+  }
+  if (section === FeedTab.Classics) {
+    fields['page'] = String(page);
+    fields['page_size'] = String(PAGE_SIZE);
+    const data = await json('web-interface/popular/precious?' + await signedQuery(fields));
+    const rows = data.list ?? [];
+    return videoPage(rows, rows.length >= PAGE_SIZE);
+  }
+  const query = await signedQuery({ 'plat': '1', 'feed_version': 'V1', 'ps': '30', 'x_num': '3', 'y_num': '4',
+    'fresh_idx': String(fresh), 'fresh_type': page > 1 ? '4' : (fresh > 1 ? '3' : '0') });
+  const data = await json('web-interface/wbi/index/top/feed/rcmd?' + query);
+  return videoPage(data.item ?? [], true);
+}
+
 export async function browse(section: FeedTab, query: string, rid: number, page: number,
   freshIndex: number, fallback: boolean, filters: Query = new Query(), active: () => boolean = () => true): Promise<FeedPage> {
+  if (section === FeedTab.Weekly || section === FeedTab.Classics || section === FeedTab.Desktop) {
+    return curated(section, page, freshIndex);
+  }
   if (section === FeedTab.Search) {
     const data = await json(filters.path(query, page));
     return videoPage(data.result ?? [], data.numPages === undefined || page < data.numPages);

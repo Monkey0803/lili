@@ -48,7 +48,7 @@ export struct NavigationHeader {
   switchTo: (index: number) => void = () => {};
   filters: HuiChipGroupController[] = [];
   private seriesTabs: Scroller = new Scroller();
-  private homeLabels: string[] = ['推荐', '热门', '排行榜'];
+  private homeLabels: string[] = ['推荐', '热门', '排行榜', '每周必看', '入站必刷', '桌面推荐'];
 
   private pickHome(index: number): void {
     if (this.feed.section === index) { return; }

@@ -8,8 +8,9 @@ export interface ResumePoint {
 
 // A route can specify a part even when resume is disabled.
 export function resumePoint(video: VideoInfo, enabled: boolean, cid: number, position: number,
-  history: () => EntryItem[]): ResumePoint {
-  if (!enabled) { position = 0; }
+  history: () => EntryItem[], explicitSeconds?: number): ResumePoint {
+  if (explicitSeconds !== undefined) { position = explicitSeconds * 1000; }
+  else if (!enabled) { position = 0; }
   else if (!video.seasonId && !cid && !position) {
     const saved = history().find((item: EntryItem) => item.id === video.bvid);
     if (saved && saved.progress > 0) {
