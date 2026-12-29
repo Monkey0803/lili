@@ -1,4 +1,7 @@
 export class EntryItem {
+  link: string = '';
+  unavailable: boolean = false;
+  resourceType: number = 2;
   cloudKey: string = '';
   editable: boolean = false;
   seasonId: number = 0;

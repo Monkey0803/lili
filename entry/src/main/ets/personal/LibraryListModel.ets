@@ -4,7 +4,7 @@ import { LibraryControls } from './LibraryControls';
 import { Group, listGroups } from './Management';
 import { followingRevision } from '../social/Api';
 import { Recent } from '../data/Recent';
-import { HISTORY, FOLLOWING, library } from './Library';
+import { HISTORY, FOLLOWING, library, matches } from './Library';
 
 @Observed
 export class LibraryList {
@@ -53,7 +53,11 @@ export class LibraryListModel {
     list.retryMore = more;
     list.error = '';
     ctx.controls.busy = true;
-    if (!more && ctx.section === HISTORY && !list.rows.length) { list.rows = ctx.recent.read(uid); }
+    const scope = ctx.controls.scope;
+    const query = ctx.controls.query;
+    const local = ctx.section === HISTORY && (!scope || scope === '视频') && !more ?
+      ctx.recent.read(uid).filter((v: EntryItem) => matches(v, query)) : [];
+    if (!more && ctx.section === HISTORY && !list.rows.length) { list.rows = local; }
     try {
       let groups = ctx.controls.groups;
       let group = ctx.controls.group;
@@ -74,14 +78,13 @@ export class LibraryListModel {
           ctx.controls.group = group;
         }
       }
-      const page = await library(uid, ctx.section, ctx.folder, more ? list.next : '', group);
+      const page = await library(uid, ctx.section, ctx.folder, more ? list.next : '', group, scope, query);
       if (!this.valid(id, uid, ctx.currentUid())) { return; }
       if (!more) {
         list.pagination.reset();
         if (directory && list === ctx.currentList()) { ctx.scrollTop(); }
       }
-      const base = ctx.section === HISTORY && !more ? ctx.recent.read(uid) : list.rows;
-      list.rows = merge(more || ctx.section === HISTORY ? base : [], page.rows);
+      list.rows = merge(more ? list.rows : local, page.rows);
       list.next = page.next;
       if (!more && list.rows.length && (!list.entrance || ctx.refreshing)) { list.entrance++; }
       console.info('Lili personal ' + ctx.section + ' folder=' + !!ctx.folder + ' count=' + list.rows.length);

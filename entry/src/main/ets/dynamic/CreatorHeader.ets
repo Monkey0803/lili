@@ -4,6 +4,7 @@ import { Toast } from 'toast_kit';
 import { IconAction, RetryAction } from '../ui/Appearance';
 import { TITLE_HEIGHT } from '../ui/NavigationStyle';
 import { count } from '../data/Bili';
+import { FOLLOWS, FANS, SPECIAL, COMMON, COLLECTIONS, PUBLIC } from './CreatorDirectory';
 import { Timeline } from './Timeline';
 
 @Component
@@ -39,6 +40,14 @@ export struct CreatorHeader {
   login: () => void = () => {};
   back: () => void = () => {};
   refresh: () => void = () => {};
+  browse: (section: string) => void = () => {};
+
+  @Builder
+  directoryLink(label: string) {
+    Text(label).fontColor($r('app.color.ink')).fontSize($r('app.float.hui_font_size_compact'))
+      .height($r('app.float.hui_tap_target_size')).constraintSize({ minWidth: $r('app.float.hui_tap_target_size') })
+      .textAlign(TextAlign.Center).accessibilityRole(AccessibilityRoleType.BUTTON).onClick(() => this.browse(label))
+  }
   @Prop isToolbar: boolean = false;
   @Prop compact: boolean = false;
 
@@ -84,6 +93,13 @@ export struct CreatorHeader {
               .margin({ left: $r('app.float.hui_space_s'), right: $r('app.float.hui_space_s') })
             this.statistic(this.model.profile.archive_count ?? 0, '投稿')
           }
+          Flex({ wrap: FlexWrap.Wrap, justifyContent: FlexAlign.SpaceBetween }) {
+            this.directoryLink(FOLLOWS)
+            this.directoryLink(FANS)
+            this.directoryLink(this.model.user === this.model.uid ? SPECIAL : COMMON)
+            this.directoryLink(COLLECTIONS)
+            this.directoryLink(PUBLIC)
+          }.width('100%')
           if (this.model.profile.card.sign) {
             Text(this.model.profile.card.sign).fontColor($r('app.color.secondary'))
               .fontSize($r('app.float.hui_font_size_caption')).maxLines(3).textOverflow({ overflow: TextOverflow.Ellipsis })

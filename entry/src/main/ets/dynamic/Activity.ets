@@ -108,11 +108,11 @@ export async function detail(id: string): Promise<Post> {
   return new Post(data.item);
 }
 
-export async function uploads(uid: string, name: string, cursor: string, partial: boolean): Promise<Batch> {
+export async function uploads(uid: string, name: string, cursor: string, partial: boolean, keyword: string = ''): Promise<Batch> {
   const page = Number(cursor || '1');
   if (!partial) {
     try {
-      const query = await signedQuery({ 'mid': uid, 'ps': '30', 'pn': String(page), 'order': 'pubdate' });
+      const query = await signedQuery({ 'mid': uid, 'ps': '30', 'pn': String(page), 'order': 'pubdate', 'keyword': keyword });
       const data = await call<Uploads>('space/wbi/arc/search?' + query);
       const list = data?.list?.vlist;
       if (!list) { throw new Error('投稿暂不可用'); }
@@ -124,8 +124,9 @@ export async function uploads(uid: string, name: string, cursor: string, partial
       if (cursor || !name) { throw e as Error; }
     }
   }
-  const result = await browse(FeedTab.Search, name, 0, page, 0, false);
-  const rows = result.videos.filter((v: VideoInfo) => String(v.creator) === uid)
+  const result = await browse(FeedTab.Search, keyword ? name + ' ' + keyword : name, 0, page, 0, false);
+  const rows = result.videos.filter((v: VideoInfo) => String(v.creator) === uid &&
+    (!keyword || v.title.toLowerCase().includes(keyword.toLowerCase())))
     .map((v: VideoInfo) => video(v.bvid, v.title, v.pic, v.duration));
   return { rows: rows, next: result.hasMore ? String(page + 1) : '', partial: true };
 }

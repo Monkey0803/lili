@@ -146,3 +146,160 @@ assert.equal(emptySpace.list.partial, true);
 assert.equal(emptySpace.activities.rows[0].id, id);
 emptySpace.dispose();
 console.log('PASS empty creator uploads, independent activities and restricted search fallback');
+
+const flush = () => new Promise(resolve => setImmediate(resolve));
+const directCreator = new Timeline('', '88');
+result = new Promise(resolve => { finish = resolve; });
+const profile = directCreator.author();
+const directUploads = directCreator.load();
+await flush();
+result = undefined;
+finish({ card: { mid: 88, name: 'A', face: '' } });
+await Promise.all([profile, directUploads]);
+assert.equal(directCreator.list.error, '');
+assert.equal(directCreator.list.partial, true);
+assert.deepEqual([...directCreator.list.rows.map(row => row.id)], ['BV1']);
+const creator = new Timeline('10', '88', 'A');
+let query;
+env.signedQuery = async fields => { query = fields; return 'signed'; };
+result = new Promise(resolve => { finish = resolve; });
+const previous = creator.load();
+await flush();
+result = { list: { vlist: [{ mid: 88, bvid: 'BV3' }, { mid: 22, bvid: 'BV4' }] }, page: { count: 31 } };
+creator.searchUploads('  first   ');
+await flush();
+assert.equal(query.keyword, 'first');
+assert.equal(query.mid, '88');
+finish({ list: { vlist: [{ mid: 88, bvid: 'stale' }] } });
+await previous;
+assert.deepEqual([...creator.list.rows.map(row => row.id)], ['BV3']);
+await creator.load(true);
+assert.equal(query.pn, '2');
+assert.equal(query.keyword, 'first');
+console.log('PASS scoped upload search, stale results, UID filtering and query-preserving pagination');
+
+const changes = [];
+const mock = {
+  sessionVersion: 1, FOLLOWING: '我的关注', FAVORITES: '我的收藏',
+  folders: async () => [{ id: 7, attr: 1, title: 'private' }, { id: 9, attr: 2, title: 'public' }],
+  library: async () => ({ rows: [{ id: '11' }, { id: '12' }], next: '' }),
+  call: async (path, fields) => {
+    if (path === 'relation/tags') return [{ tagid: 5, name: 'Group' }];
+    if (path.startsWith('relation/tag/user')) return { '-10': 'special', 6: 'other' };
+    if (fields) {
+      changes.push([path, fields]);
+      if (fields.fids === '12' && changes.length === 2) throw new Error('failure');
+      return;
+    }
+    if (path.startsWith('relation/fans')) return { list: [], total: 0 };
+    return { list: [{ mid: 88, uname: 'A' }], total: 1 };
+  }
+};
+const { CreatorDirectory, FANS, FOLLOWS, PUBLIC, SPECIAL, COMMON } = runInNewContext(stripTypeScriptTypes(
+  ['../ui/Pagination', '../data/LibraryEntry', '../personal/Management', 'CreatorDirectory'].map(read).join('\n')) +
+  '\n({CreatorDirectory, FANS, FOLLOWS, PUBLIC, SPECIAL, COMMON})', mock);
+const directory = new CreatorDirectory();
+directory.open('88', '10', SPECIAL);
+assert.equal(directory.section, '');
+directory.open('88', '10', PUBLIC);
+await flush();
+assert.deepEqual([...directory.rows.map(row => row.id)], ['9']);
+directory.open('88', '10', FANS);
+await flush();
+assert.equal(directory.rows.length, 0);
+assert.equal(directory.error, '');
+directory.open('88', '10', COMMON);
+await flush();
+assert.equal(directory.editable, true);
+assert.equal(directory.rows.length, 1);
+directory.open('10', '10', FOLLOWS);
+await flush();
+directory.toggle('11');
+directory.toggle('12');
+await directory.apply(5);
+assert.deepEqual([...directory.selected], ['12']);
+assert.equal(changes[0][1].tagids, '6,-10,5');
+await directory.apply(5);
+assert.deepEqual(changes.map(c => c[1].fids), ['11', '12', '12']);
+assert.equal(directory.selected.length, 0);
+directory.open('10', '10', SPECIAL);
+await flush();
+directory.toggle('11');
+await directory.apply(-10);
+assert.equal(changes.at(-1)[0], 'relation/tag/special/del');
+assert.equal(directory.rows.length, 1);
+mock.library = async () => { throw new Error('该用户已隐藏关注列表'); };
+directory.open('88', '10', FOLLOWS);
+await flush();
+assert.match(directory.error, /隐藏/);
+mock.library = () => new Promise(resolve => { finish = resolve; });
+directory.open('10', '10', FOLLOWS);
+directory.close();
+finish({ rows: [{ id: '13' }], next: '' });
+await flush();
+assert.equal(directory.rows.length, 0);
+console.log('PASS public folder privacy, hidden vs empty, special and common follows, partial batch retry, stale requests');
+
+mock.sessionVersion++;
+directory.open('10', '10', FOLLOWS);
+assert.equal(directory.loading, true);
+mock.sessionVersion++;
+finish({ rows: [{ id: 'expired' }], next: '' });
+await flush();
+assert.equal(directory.loading, false);
+assert.equal(directory.rows.length, 0);
+mock.library = async () => ({ rows: [{ id: '11' }, { id: '12' }], next: '' });
+directory.open('10', '10', FOLLOWS);
+await flush();
+directory.toggle('11');
+directory.toggle('12');
+const originalCall = mock.call;
+let lookups = 0;
+mock.call = async (path, fields) => {
+  if (path.startsWith('relation/tag/user')) {
+    lookups++;
+    return new Promise(resolve => { finish = resolve; });
+  }
+  return originalCall(path, fields);
+};
+const countBeforeRenewal = changes.length;
+const interrupted = directory.apply(5);
+assert.equal(directory.writing, true);
+mock.sessionVersion++;
+finish({ 6: 'other' });
+await interrupted;
+assert.equal(directory.writing, false);
+assert.equal(lookups, 1);
+assert.equal(changes.length, countBeforeRenewal);
+directory.open('10', '10', FOLLOWS);
+await flush();
+directory.toggle('11');
+const oldBatch = directory.apply(5);
+const finishOld = finish;
+directory.close();
+directory.open('10', '10', FOLLOWS);
+await flush();
+directory.toggle('12');
+const newBatch = directory.apply(5);
+finishOld({});
+await oldBatch;
+assert.equal(directory.writing, true);
+finish({});
+await newBatch;
+assert.equal(directory.writing, false);
+assert.equal(changes.at(-1)[1].fids, '12');
+console.log('PASS session renewal during fetch and batch, reopen and old task lock isolation');
+
+mock.call = async path => {
+  if (path.includes('seasons_series_list')) return { items_lists: {
+    seasons_list: [{meta:{season_id:6,name:'Album'}}], series_list:[{meta:{series_id:6,name:'Series'}}], page:{total:2} } };
+  if (path.includes('series/archives') && path.includes('series_id=6')) return {archives:[{bvid:'BV1ZnCyzUEUg',title:'clip'}]};
+  throw new Error('unexpected path');
+};
+directory.open('88','10','合集');
+await flush();
+assert.deepEqual(Array.from(directory.rows, r => r.id),['season:6','series:6']);
+directory.open('88','10','合集',directory.rows[1]);
+await flush();
+assert.equal(directory.rows[0].id,'BV1ZnCyzUEUg');
+console.log('PASS creator seasons and series keep independent identities');

@@ -1,7 +1,7 @@
 import { FirstBatch } from '../motion/FirstBatch';
 import { tileId } from '../motion/HomeTransition';
 import { VideoTile } from '../ui/VideoTile';
-import { huiMediaColumns, huiIsUserScroll, HuiTheme } from 'harmony_ui';
+import { huiMediaColumns, huiIsUserScroll, HuiSearch, HuiTheme } from 'harmony_ui';
 import { ListPositions } from '../ui/ListPositions';
 import { SHORT_SCROLL } from '../ui/ScrollNavigation';
 import { Post } from './Activity';
@@ -22,6 +22,8 @@ export struct CreatorUploads {
   scroller: Scroller = new Scroller();
   play: (item: Post, anchor: string) => void = () => {};
   more: () => void = () => {};
+  search: (keyword: string) => void = () => {};
+  @State draft: string = '';
   @State columns: number = 2;
   private positions: ListPositions = new ListPositions();
   private manual: boolean = false;
@@ -47,6 +49,13 @@ export struct CreatorUploads {
 
   build() {
     Column() {
+      HuiSearch({ compact: true, theme: this.ui, inputId: 'creator-search', text: this.draft,
+        placeholder: '搜索该 UP 主的投稿', limit: 100, useImmersiveMaterial: this.ui.immersive,
+        onChange: (text: string) => {
+          this.draft = text;
+          if (!text && this.list.keyword) { this.search(''); }
+        }, onSubmit: (text: string) => this.search(text) })
+        .margin({ bottom: $r('app.float.hui_space_s') })
       if (this.list.partial) {
         Text('投稿接口受限，仅展示搜索中 UID 匹配的视频').fontSize($r('app.float.hui_font_size_label'))
           .fontColor($r('app.color.secondary')).width('100%').padding({ bottom: $r('app.float.hui_space_dense') })
@@ -60,7 +69,7 @@ export struct CreatorUploads {
         }, (v: Post) => v.id)
         GridItem() {
           TimelineFooter({ list: this.list, retry: this.more,
-            emptyMessage: this.list.partial ? '未找到匹配的投稿' : '暂无投稿' })
+            emptyMessage: this.list.partial || this.list.keyword ? '未找到匹配的投稿' : '暂无投稿' })
         }.columnStart(0).columnEnd(this.columns - 1)
       }.width('100%').layoutWeight(1).columnsTemplate('1fr '.repeat(this.columns).trim())
         .rowsGap($r('app.float.hui_space_l')).columnsGap($r('app.float.hui_space_m'))

@@ -21,6 +21,7 @@ export struct LibraryEditor {
   @Link selected: number[];
   @Link hiddenFolder: boolean;
   close: () => void = () => {};
+  bulkMove: (folder: number) => void = () => {};
   move: (item: EntryItem, folder: number) => void = () => {};
   save: () => void = () => {};
   deleteCurrent: () => void = () => {};
@@ -33,7 +34,7 @@ export struct LibraryEditor {
     Column({ space: $r('app.float.hui_space_m') }) {
       HuiSheetHeader({ theme: this.ui, title: this.kind, locked: !!this.controls.removing,
         close: () => { this.close(); } })
-      if (this.kind === '移动到') {
+      if (this.kind === '移动到' || this.kind.startsWith('批量')) {
         if (!this.destinations.length) { Text('请先创建其他收藏夹').fontColor($r('app.color.secondary')) }
         List() {
           ForEach(this.destinations, (f: Folder) => {
@@ -42,6 +43,7 @@ export struct LibraryEditor {
                 .constraintSize({ minHeight: $r('app.float.hui_tap_target_size') }).width('100%').fontColor($r('app.color.ink')).onClick(() => {
                 const item = this.target;
                 if (item) { this.move(item, f.id); }
+                else { this.bulkMove(f.id); }
               })
             }
           })

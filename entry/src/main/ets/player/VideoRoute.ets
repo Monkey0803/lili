@@ -12,6 +12,7 @@ export interface VideoTarget {
   progress?: number;
   explicitSeconds?: number;
   seasonId?: number;
+  laterOrder?: string[];
 }
 
 // Only the player-owned portion of a navigation entry.

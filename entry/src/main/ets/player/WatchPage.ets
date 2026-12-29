@@ -333,7 +333,8 @@ export struct WatchPage {
       this.setLock(false);
       return true;
     };
-    this.order = collectionOrder(this.video);
+    const laterOrder = this.page.target?.laterOrder;
+    this.order = laterOrder?.includes(this.video.bvid) ? laterOrder : collectionOrder(this.video);
     this.initSocial();
     this.displayWindow.onRotationFailed = () => {
       if (this.enteringLandscape && this.fullscreen) { this.fullscreen = false; }
@@ -341,7 +342,7 @@ export struct WatchPage {
     };
     this.displayWindow.attach(this.getUIContext());
     this.skip = this.recent.setting(this.uid, 'skip', false);
-    this.plan.mode = this.recent.playbackMode(this.uid, !!this.video.seasonId);
+    this.plan.mode = laterOrder?.length ? 1 : this.recent.playbackMode(this.uid, !!this.video.seasonId);
     if (!this.multiple() && this.plan.mode !== 2) { this.plan.mode = 0; }
     this.player.frameShown = () => {
       this.awaitingFrame = false;
@@ -763,7 +764,7 @@ export struct WatchPage {
     video.collectionTitle = this.video.collectionTitle;
     this.page.recommendationOffset = 0;
     this.page.video = video;
-    this.page.target = { bvid: video.bvid, title: video.title, pic: video.pic };
+    this.page.target = { bvid: video.bvid, title: video.title, pic: video.pic, laterOrder: this.page.target?.laterOrder };
     this.part = 0;
     this.video = video;
     this.system.updateArtwork(video.pic);

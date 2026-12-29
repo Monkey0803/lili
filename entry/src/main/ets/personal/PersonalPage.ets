@@ -1,3 +1,6 @@
+import { common } from '@kit.AbilityKit';
+import { shareLink } from '../player/ShareVideo';
+import { HuiChoiceChip, HuiTextInput } from 'harmony_ui';
 import { Motion, MotionStyle, Tempo } from 'harmony_motion';
 import { FirstBatch } from '../motion/FirstBatch';
 import { tileId } from '../motion/HomeTransition';
@@ -17,13 +20,13 @@ import { ScrollPage } from '../ui/ScrollPage';
 import { huiMenuOptions, HuiMenu, MenuSpec, MenuItemSpec, HuiTheme, HuiButton, huiConfirmDialog, HuiSheet, HuiEmptyState, HuiCard, HuiSettingRow } from 'harmony_ui';
 import { IconAction, RetryAction } from '../ui/Appearance';
 import { Toast } from 'toast_kit';
-import { Group, memberships, assign, nameGroup, nameFolder, deleteContainer, moveVideo, removeVideo, clearList } from './Management';
+import { Group, memberships, assign, nameGroup, nameFolder, deleteContainer, moveVideo, removeVideo, clearList, historyPaused, setHistoryPaused, moveUp, cleanInvalid, organize, clearCloudHistory } from './Management';
 import { folders, Folder, followingRevision } from '../social/Api';
 import { SETTINGS } from './SettingsPage';
 import { Accounts } from '../account/Accounts';
 import { Identity } from '../account/Passport';
 import { Recent } from '../data/Recent';
-import { HISTORY, LATER, FAVORITES, FOLLOWING, PROFILE, caption } from './Library';
+import { HISTORY, LATER, FAVORITES, FOLLOWING, PROFILE, caption, matches, folderDirectory } from './Library';
 
 @Component
 export struct PersonalPage {
@@ -48,7 +51,8 @@ export struct PersonalPage {
   page: ScrollPage = new ScrollPage();
   messages: () => void = () => {};
   manage: () => void = () => {};
-  play: (v: EntryItem, anchor: string) => void = () => {};
+  openLink: (url: string) => void = () => {};
+  play: (v: EntryItem, anchor: string, order?: string[]) => void = () => {};
   author: (uid: string, name: string) => void = () => {};
   private options: string[] = [HISTORY, LATER, FAVORITES, FOLLOWING, PROFILE];
   enter: (section: string, folder?: string, title?: string) => void = () => {};
@@ -63,7 +67,179 @@ export struct PersonalPage {
   @State selected: number[] = [];
   private readonly model: LibraryListModel = new LibraryListModel();
 
+  @State draft: string = '';
+  @State bulk: boolean = false;
+  @State chosen: EntryItem[] = [];
+  @State paused?: boolean = undefined;
+  @State pauseError: boolean = false;
+  private pauseGeneration: number = 0;
+
+  private async readPause(): Promise<void> {
+    if (!this.accounts.current || this.section !== HISTORY) { return; }
+    const token = ++this.pauseGeneration;
+    const uid = this.accounts.current;
+    this.pauseError = false;
+    try {
+      const value = await historyPaused();
+      if (uid === this.accounts.current && token === this.pauseGeneration) { this.paused = value; }
+    } catch (_) {
+      if (uid === this.accounts.current && token === this.pauseGeneration) {
+        this.paused = undefined;
+        this.pauseError = true;
+      }
+    }
+  }
+
+  private togglePause(): void {
+    if (this.paused === undefined) { this.readPause(); return; }
+    const value = !this.paused;
+    const id = this.model.stamp;
+    const uid = this.accounts.current;
+    this.confirm(value ? '暂停平台历史？' : '恢复平台历史？', '影响该账号的云端记录，本机停记设置保持不变。', async () => {
+      this.pauseGeneration++;
+      this.paused = undefined;
+      try {
+        await setHistoryPaused(value, () => this.valid(id, uid));
+        if (this.valid(id, uid)) { this.paused = value; }
+      } catch (error) {
+        if (this.valid(id, uid)) { this.pauseError = true; }
+        throw error as Error;
+      }
+    }, false);
+  }
+
+  private visibleRows(): EntryItem[] {
+    const scope = this.controls.scope;
+    const query = this.controls.query;
+    if (this.section === LATER) {
+      return this.listing.rows.filter((item: EntryItem) => matches(item, query) &&
+        (!scope || (scope === '未看完' ? item.progress >= 0 : item.progress < 0)));
+    }
+    if (this.section === FAVORITES && query && (folderDirectory(this.section, this.folder, scope) ||
+      scope === '专栏' || scope === '话题' || this.folder.startsWith('season:'))) {
+      return this.listing.rows.filter((item: EntryItem) => matches(item, query));
+    }
+    return this.listing.rows;
+  }
+
+  private writable(): boolean {
+    return this.section === LATER || (this.section === FAVORITES && /^\d+$/.test(this.folder));
+  }
+
+  private switchScope(scope: string, query: string = ''): void {
+    if (this.controls.busy || this.controls.removing) { return; }
+    this.controls.query = query.trim();
+    this.draft = this.controls.query;
+    this.controls.scope = scope;
+    this.bulk = false;
+    this.chosen = [];
+    this.page.scroller.scrollEdge(Edge.Top);
+    if (this.section === LATER) { return; }
+    this.listing = new LibraryList();
+    this.load();
+  }
+
+  private scopes(): string[] {
+    if (this.section === HISTORY && this.accounts.current) { return ['', '视频', '直播', '专栏']; }
+    if (this.section === FAVORITES && !this.folder) { return ['', '订阅', '跨夹', '专栏', '话题']; }
+    if (this.section === LATER) { return ['', '未看完', '已看完']; }
+    return [];
+  }
+
+  private selectRow(item: EntryItem): void {
+    if (!item.aid) { return; }
+    this.chosen = this.chosen.some((v: EntryItem) => v.id === item.id) ?
+      this.chosen.filter((v: EntryItem) => v.id !== item.id) : this.chosen.concat([item]);
+  }
+
+  private processRows(to: number, copy: boolean): void {
+    if (!this.chosen.length) { return; }
+    const id = this.model.stamp;
+    const uid = this.accounts.current;
+    const rows = this.chosen;
+    this.confirm((copy ? '复制' : to ? '移动' : '移出') + rows.length + ' 项？',
+      to ? '目标收藏夹「' + (this.destinations.find((f: Folder) => f.id === to)?.title ?? '') + '」' :
+        '仅从当前列表移出所选内容。', async () => {
+      const failures = await organize(this.section, rows, this.folder, to, copy, uid, () => this.valid(id, uid));
+      if (!this.valid(id, uid)) { return; }
+      this.chosen = failures;
+      this.bulk = !!failures.length;
+      if (!copy) {
+        const done = rows.filter((item: EntryItem) => !failures.some((v: EntryItem) => v.id === item.id));
+        this.listing.rows = this.listing.rows.filter((v: EntryItem) => !done.some((item: EntryItem) => item.id === v.id));
+      }
+      Toast.showIn(this.getUIContext(), failures.length ? failures.length + ' 项未完成，已保留选择' : '已完成');
+    }, !copy && this.section === FAVORITES);
+  }
+
+  private reorder(item: EntryItem): void {
+    const id = this.model.stamp;
+    const uid = this.accounts.current;
+    this.apply(async () => {
+      const sorted = await moveUp(this.listing.rows, item, this.folder);
+      if (this.valid(id, uid)) { this.listing.rows = sorted; }
+    }, false);
+  }
+
+  private async share(item: EntryItem): Promise<void> {
+    const url = item.link || (!this.folder && !this.controls.scope ?
+      'https://space.bilibili.com/' + this.accounts.current + '/favlist?fid=' + item.id :
+      'https://www.bilibili.com/video/' + item.id);
+    try { await shareLink(this.getUIContext().getHostContext() as common.UIAbilityContext, item.title, url); }
+    catch (_) { Toast.showIn(this.getUIContext(), '分享未完成'); }
+  }
+
+  private playAll(): void {
+    const rows = this.visibleRows().filter((v: EntryItem) => !v.unavailable && !v.link && v.id.startsWith('BV'));
+    if (!rows.length) { Toast.showIn(this.getUIContext(), '暂无可播放视频'); return; }
+    this.play(rows[0], '', rows.map((v: EntryItem) => v.id));
+  }
+
+  @Builder
+  filters() {
+    Column({ space: $r('app.float.hui_space_s') }) {
+      if (this.scopes().length) {
+        Flex({ wrap: FlexWrap.Wrap }) {
+          ForEach(this.scopes(), (name: string) => {
+            HuiChoiceChip({ theme: this.ui, compact: true, label: name || (this.section === FAVORITES ? '自建' : '全部'),
+              selected: this.controls.scope === name, onPick: () => this.switchScope(name) })
+          })
+        }.width('100%')
+      }
+      Row({ space: $r('app.float.hui_space_s') }) {
+        HuiTextInput({ theme: this.ui, text: this.draft, limit: 60,
+          placeholder: this.controls.scope === '跨夹' ? '搜索所有收藏夹中的视频' : '在列表中查找',
+          onChange: (v: string) => { this.draft = v; }, onSubmit: () => this.switchScope(this.controls.scope, this.draft) })
+          .layoutWeight(1)
+        this.tool(() => '查找', () => this.switchScope(this.controls.scope, this.draft))
+        if (this.controls.query) { this.tool(() => '清除', () => this.switchScope(this.controls.scope)) }
+      }.width('100%')
+      Flex({ wrap: FlexWrap.Wrap, alignItems: ItemAlign.Center }) {
+        if (this.section === HISTORY && this.accounts.current) {
+          this.tool(() => this.paused === undefined ? (this.pauseError ? '重试读取平台历史状态' : '读取平台历史状态…') :
+            this.paused ? '恢复平台历史' : '暂停平台历史', () => this.togglePause())
+        }
+        if (this.section === LATER) { this.tool(() => '全部连播', () => this.playAll()) }
+        if (this.writable()) {
+          this.tool(() => this.bulk ? '退出多选' : '多选', () => { this.bulk = !this.bulk; this.chosen = []; })
+          if (this.bulk) {
+            this.tool(() => '全选已加载', () => { this.chosen = this.visibleRows().filter((v: EntryItem) => !!v.aid); })
+            if (this.chosen.length) { this.tool(() => '取消全选', () => { this.chosen = []; }) }
+            if (this.chosen.length) {
+              this.tool(() => '复制', () => this.prepare('批量复制'))
+              this.tool(() => '移动', () => this.prepare('批量移动'))
+              this.tool(() => '移出 ' + this.chosen.length, () => this.processRows(0, false))
+            }
+          } else if (this.section === FAVORITES) {
+            this.tool(() => '清理失效项', () => this.confirm('清理失效项？', '将移出本收藏夹所有失效资源。', () => cleanInvalid(this.folder)))
+          }
+        }
+      }.width('100%')
+    }.width('100%').enabled(!this.controls.busy && !this.controls.removing)
+  }
+
   aboutToAppear(): void {
+    this.readPause();
     this.page.refresh = () => this.refreshList();
     this.controls.shown = () => {
       if (this.section === FOLLOWING && this.model.revision !== followingRevision()) { this.load(); }
@@ -91,6 +267,7 @@ export struct PersonalPage {
     return this.accounts.profiles.find((v: Identity) => v.uid === this.accounts.current);
   }
   aboutToDisappear(): void {
+    this.pauseGeneration++;
     this.entrance.stop();
     this.model.stamp++;
     this.positions.cancel();
@@ -99,7 +276,7 @@ export struct PersonalPage {
     this.page.refresh = () => {};
   }
   returned(): void {
-    if (!this.watching && this.section === HISTORY) {
+    if (!this.watching && this.section === HISTORY && !this.controls.query && !this.controls.scope) {
       const stamp = this.model.stamp;
       setTimeout(() => {
         if (!this.watching && this.model.stamp === stamp) {
@@ -167,26 +344,37 @@ export struct PersonalPage {
     this.confirm('从' + scope + '移除？', item.title, async () => {
       const id = this.model.stamp;
       await removeVideo(section, item, this.folder, uid);
+      if (!this.valid(id, uid)) { return; }
       if (section === HISTORY) { await this.recent.removeHistory(uid, item.id); }
       if (this.valid(id, uid)) {
         this.getUIContext().animateTo(Motion.options(Tempo.Feedback), () => {
           this.listing.rows = this.listing.rows.filter((v: EntryItem) => v.id !== item.id);
         });
       }
-    }, false);
+    }, section === FAVORITES || (section === HISTORY && !!item.cloudKey));
   }
 
   private clear(local: boolean, viewed: boolean = false): void {
     const section = this.section;
     const uid = this.accounts.current;
-    const label = section === HISTORY ? (local ? '清空本机历史' : '清空云端历史') :
+    const category = this.controls.scope;
+    const id = this.model.stamp;
+    const label = section === HISTORY ? (local ? '清空本机历史' : '清空云端' + category + '历史') :
       viewed ? '移除已观看' : '清空稍后再看';
     const scope = section === HISTORY ? (local ? '仅删除当前身份的本机播放进度，保留云端记录及设置。' :
-      '将删除此账号所有类型的云端历史，包括列表外的记录。本机播放进度仍保留。') :
+      '将删除此账号' + (category || '所有类型') + '的云端历史，包括列表外的记录。本机播放进度仍保留。') :
       viewed ? '从稍后再看移除所有看过的视频，包括未看完的。' : '将移除此账号稍后再看中的全部视频。';
     this.confirm(label + '？', scope + '此操作无法撤销。', async () => {
-      if (local) { await this.recent.removeHistory(uid); }
-      else if (uid) { await clearList(section, viewed); }
+      if (local) {
+        await this.recent.removeHistory(uid);
+        if (this.valid(id, uid)) { this.listing.rows = this.listing.rows.filter((v: EntryItem) => !!v.cloudKey); }
+      } else if (uid && section === HISTORY) {
+        await clearCloudHistory(uid, category, () => this.valid(id, uid));
+        if (this.valid(id, uid)) { this.listing.rows = []; }
+      } else if (uid) {
+        await clearList(section, viewed);
+        if (this.valid(id, uid)) { this.chosen = []; this.bulk = false; }
+      }
     });
   }
 
@@ -202,10 +390,10 @@ export struct PersonalPage {
     this.controls.removing = '加载中';
     try {
       if (kind === '设置分组' && item) {
-        const selected = await memberships(item.id);
+        const selected = await memberships(item.id, true);
         if (!this.valid(id, uid)) { return; }
         this.selected = selected;
-      } else if (kind === '移动到' && item) {
+      } else if ((kind === '移动到' && item) || kind.startsWith('批量')) {
         const destinations = await folders(uid);
         if (!this.valid(id, uid)) { return; }
         this.destinations = destinations.filter((f: Folder) => String(f.id) !== this.folder);
@@ -245,7 +433,7 @@ export struct PersonalPage {
   }
 
   private naming(): boolean {
-    return this.kind !== '移动到' && this.kind !== '设置分组';
+    return !this.kind.startsWith('批量') && this.kind !== '移动到' && this.kind !== '设置分组';
   }
 
   @Builder
@@ -253,12 +441,14 @@ export struct PersonalPage {
     LibraryEditor({ controls: this.controls, section: this.section, kind: this.kind, target: this.target,
       destinations: this.destinations, name: $name, selected: $selected, hiddenFolder: $hiddenFolder,
       close: () => { this.editing = false; }, save: () => this.save(), deleteCurrent: () => this.deleteCurrent(),
+      bulkMove: (folder: number) => this.processRows(folder, this.kind === '批量复制'),
       move: (item: EntryItem, folder: number) => this.apply(() => moveVideo(item, this.folder, folder)) })
   }
 
   @Builder
-  tool(label: string, run: () => void) {
-    Text(label).fontSize($r('app.float.hui_font_size_section')).height($r('app.float.hui_choice_compact')).fontColor(this.ui.accent).onClick(run)
+  tool(label: () => string, run: () => void) {
+    Text(label()).fontSize($r('app.float.hui_font_size_section')).height($r('app.float.hui_tap_target_size')).fontColor(this.ui.accent)
+      .padding({ left: $r('app.float.hui_space_s'), right: $r('app.float.hui_space_s') }).onClick(run)
   }
 
   private pickGroup(id: number): void {
@@ -273,12 +463,22 @@ export struct PersonalPage {
     if (!cached) { this.load(false, true); }
   }
 
-  @Builder
-  videoMenu(item: EntryItem) {
-    HuiMenu(MenuSpec.fromItems([
+  private rowMenu(item: EntryItem): MenuSpec {
+    const actions = [new MenuItemSpec('share', '分享', () => this.share(item))];
+    if (!this.writable()) { return MenuSpec.fromItems(actions); }
+    if (!this.controls.query && this.listing.rows[0]?.id !== item.id) {
+      actions.push(new MenuItemSpec('up', '上移', () => this.reorder(item)));
+    }
+    actions.push(
       new MenuItemSpec('move', '移动', () => this.prepare('移动到', item)),
       new MenuItemSpec('remove', '移除', () => this.remove(item)).markDanger()
-    ]).inWindow(this.getUIContext()), this.ui)
+    );
+    return MenuSpec.fromItems(actions);
+  }
+
+  @Builder
+  videoMenu(item: EntryItem) {
+    HuiMenu(this.rowMenu(item).inWindow(this.getUIContext()), this.ui)
   }
 
   @Builder
@@ -296,7 +496,9 @@ export struct PersonalPage {
             .maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
           Text(this.accounts.current ? 'UID ' + this.accounts.current : '登录后查看云端内容').fontSize($r('app.float.hui_font_size_caption')).fontColor($r('app.color.secondary'))
         }.layoutWeight(1).alignItems(HorizontalAlign.Start)
-      }.width('60%').flexGrow(1).padding({ right: $r('app.float.hui_space_s') })
+      }.onClick(() => {
+        if (this.accounts.current) { this.author(this.accounts.current, this.user()?.name ?? '我'); }
+      }).width('60%').flexGrow(1).padding({ right: $r('app.float.hui_space_s') })
       HuiButton({ theme: this.ui, label: this.accounts.current ? '账号管理' : '登录',
         compact: true, immersive: this.ui.immersive, onTap: this.manage }).margin({ top: $r('app.float.hui_space_xs'), bottom: $r('app.float.hui_space_xs') })
     }.padding($r('app.float.hui_space_l')).width('100%').backgroundColor(this.ui.tint).borderRadius($r('app.float.hui_radius_card'))
@@ -318,34 +520,49 @@ export struct PersonalPage {
   entry(item: EntryItem) {
     if (this.section === PROFILE) {
       this.line(item.title, item.note, () => {})
-    } else if (this.section === FAVORITES && !this.folder) {
+    } else if (folderDirectory(this.section, this.folder, this.controls.scope)) {
       Row() {
         Column() {
-          this.line(item.title, item.note, () => { this.enter(this.section, item.id, item.title); })
+          this.line(item.title, item.note, () => {
+            if (!item.unavailable) { this.enter(this.section, item.id, item.title); }
+          })
         }.layoutWeight(1)
+        if (!this.controls.scope && !item.note.startsWith('私密')) { this.tool(() => '分享', () => this.share(item)) }
+        if (!this.controls.query && item.editable && this.listing.rows.findIndex((v: EntryItem) => v.id === item.id) > 1) {
+          this.tool(() => '上移', () => this.reorder(item))
+        }
         if (item.editable) { IconAction({ glass: false, label: '编辑', symbol: $r('sys.symbol.pencil_line'), run: () => this.prepare('编辑收藏夹', item) }) }
       }.width('100%').padding({ right: $r('app.float.hui_space_m') })
     } else {
       Row({ space: $r('app.float.hui_space_dense') }) {
         Row({ space: $r('app.float.hui_space_dense') }) {
+          if (item.cover) {
           Image(item.cover).id(tileId(this.entryKey(item))).width(this.section === FOLLOWING ? 46 : 108).height(this.section === FOLLOWING ? 46 : 64)
             .backgroundColor($r('app.color.subtle')).borderRadius(this.section === FOLLOWING ? '50%' : $r('app.float.hui_radius_thumbnail')).objectFit(ImageFit.Cover)
+          }
           Column({ space: $r('app.float.hui_space_compact') }) {
             Text(item.title).fontWeight(FontWeight.Medium).fontSize($r('app.float.hui_font_size_compact')).fontColor($r('app.color.ink')).maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
-            Text(caption(item)).fontSize($r('app.float.hui_font_size_label')).fontColor($r('app.color.secondary')).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+            Text(item.unavailable ? '已失效' : caption(item)).fontSize($r('app.float.hui_font_size_label')).fontColor($r('app.color.secondary')).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
           }.layoutWeight(1).alignItems(HorizontalAlign.Start)
-        }.layoutWeight(1).onVisibleAreaChange([0.65], (show: boolean) => startup.show(item.id, show, item.cid))
+        }.layoutWeight(1).onVisibleAreaChange([0.65], (show: boolean) => {
+          if (item.id.startsWith('BV') && !item.unavailable && !item.link) { startup.show(item.id, show, item.cid); }
+        })
             .onClick(() => {
           if (this.section === FOLLOWING) { this.author(item.id, item.title); }
+          else if (this.bulk) { this.selectRow(item); }
+          else if (item.unavailable) { Toast.showIn(this.getUIContext(), '内容不可用'); }
+          else if (item.link) { this.openLink(item.link); }
           else { this.play(item, this.entryKey(item)); }
         })
         if (this.section === FOLLOWING) {
           if (this.controls.groups.some((g: Group) => g.tagid > 0)) {
-            this.tool('分组', () => this.prepare('设置分组', item))
+            this.tool(() => '分组', () => this.prepare('设置分组', item))
           } else {
             IconAction({ glass: false, label: '查看' + item.title + '的主页', symbol: $r('sys.symbol.person'),
               run: () => this.author(item.id, item.title) })
           }
+        } else if (this.bulk) {
+          this.tool(() => this.chosen.some((v: EntryItem) => v.id === item.id) ? '已选' : '选择', () => this.selectRow(item))
         } else if (this.section === FAVORITES) {
           MoreMenuIcon({ label: item.title + '的更多操作' })
             .enabled(!this.controls.busy && !this.controls.removing).bindMenu(this.videoMenu(item), huiMenuOptions(this.ui))
@@ -366,12 +583,18 @@ export struct PersonalPage {
   entries() {
     List({ scroller: this.page.scroller }) {
       if (this.section === PROFILE) { ListItem() { this.identity() } }
-      ForEach(this.listing.rows, (item: EntryItem) => {
+      if (this.section === LATER || this.section === HISTORY || this.section === FAVORITES) {
+        ListItem() { this.filters() }
+      }
+      ForEach(this.visibleRows(), (item: EntryItem) => {
         ListItem() { this.entry(item) }
           .transition(TransitionEffect.asymmetric(TransitionEffect.IDENTITY, Motion.fade(MotionStyle.Quick)))
           .backgroundColor($r('app.color.surface')).borderRadius($r('app.float.hui_radius_card'))
       }, (item: EntryItem) => JSON.stringify(item))
-      if (!this.refreshing && (this.controls.busy || this.listing.error || !this.listing.rows.length)) {
+      if (this.listing.next && this.controls.query && !this.controls.busy && !this.listing.error) {
+        ListItem() { this.tool(() => '继续查找', () => this.load(true)) }
+      }
+      if (!this.refreshing && (this.controls.busy || this.listing.error || !this.visibleRows().length)) {
         ListItem() {
           Row() {
             if (this.controls.busy) {

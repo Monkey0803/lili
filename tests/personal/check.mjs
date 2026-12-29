@@ -402,3 +402,97 @@ db.clear('reader');
 assert.equal(db.setting('reader','segments',false),false);
 assert.equal(db.option('reader','segments.minimum',[0,5],0),0);
 assert.deepEqual([...db.segmentModes('reader',[0,0,0])],[0,0,0]);
+
+const operations = [];
+const replies = [];
+const extra = runInNewContext(stripTypeScriptTypes(['../data/LibraryEntry', 'Library', 'Management'].map(read).join('\n')) +
+  '\n({library, organize, moveUp, historyPaused, setHistoryPaused, matches, EntryItem, clearCloudHistory, cleanInvalid})', {
+  folders: async () => [{ id: 15 }],
+  call: async (path, fields) => {
+    operations.push({ path, fields });
+    const reply = replies.shift();
+    if (reply instanceof Error) throw reply;
+    return reply;
+  }
+});
+replies.push({ list: [{ title: '直播', kid: 55, history: { business: 'live', oid: 99 } }] });
+const live = await extra.library('7', app.HISTORY, '', '', -20, '直播');
+assert.equal(live.rows[0].link, 'https://live.bilibili.com/99');
+assert.equal(live.rows[0].cloudKey, 'live_55');
+assert.match(operations.at(-1).path, /type=live/);
+replies.push({ list: [{ title: '专栏', kid: 8, history: { business: 'article', oid: 8 } }], has_more: true });
+assert.equal((await extra.library('7', app.HISTORY, '', '2', -20, '专栏', 'a & b')).next, '3');
+assert.match(operations.at(-1).path, /business=article&pn=2&keyword=a%20%26%20b/);
+replies.push({ list: [{ id: 10, type: 21, title: '合集' }, { media_id: 15, type: 11, title: '订阅夹' }] });
+const subscription = await extra.library('7', app.FAVORITES, '', '', -20, '订阅');
+assert.equal(subscription.rows.map(v => v.id).join(), 'season:10,sub:15');
+replies.push({ medias: [{ id: 70, type: 12, title: '音频' }] });
+const cross = await extra.library('7', app.FAVORITES, '', '2', -20, '跨夹', '音频');
+assert.match(operations.at(-1).path, /media_id=15&type=1&keyword=.*pn=2/);
+assert.equal(cross.rows[0].link, 'https://www.bilibili.com/audio/au70');
+assert.equal(extra.matches(cross.rows[0], '音'), true);
+const items = [1, 2, 3].map(id => new extra.EntryItem('BV' + id, 'title', '', '', id));
+const valid = () => true;
+replies.push({}, new Error('error'), {});
+const failed = await extra.organize(app.FAVORITES, items, '1', 2, false, '7', valid);
+assert.equal(failed.map(v => v.id).join(), 'BV2');
+const beforeRetry = operations.length;
+assert.equal((await extra.organize(app.FAVORITES, failed, '1', 2, false, '7', valid)).length, 0);
+assert.equal(operations.length, beforeRetry + 1);
+assert.equal(operations.at(-1).fields.resources, '2:2');
+assert.equal(operations.at(-1).fields.del_media_ids, '1');
+await assert.rejects(extra.organize(app.FAVORITES, items, 'sub:10', 2, false, '7', valid));
+await assert.rejects(extra.organize(app.FAVORITES, items, '2', 2, false, '7', valid));
+await assert.rejects(extra.organize(app.FAVORITES, items, '1', 2, false, '7', () => false));
+await assert.rejects(extra.moveUp(items, items[1], ''), /默认夹/);
+assert.equal((await extra.moveUp(items, items[2], '5')).map(v => v.id).join(), 'BV1,BV3,BV2');
+assert.equal(operations.at(-1).fields.sort, '1:2:3:2');
+replies.push({}, true);
+await extra.setHistoryPaused(true, valid);
+assert.equal(operations.at(-2).fields.switch, 'true');
+assert.match(operations.at(-1).path, /history\/shadow\?/);
+replies.push({}, true);
+await assert.rejects(extra.setHistoryPaused(false, valid), /未确认/);
+replies.push(new Error('offline'));
+await assert.rejects(extra.historyPaused(), /offline/);
+const cancelled = operations.length;
+await extra.setHistoryPaused(false, () => false);
+assert.equal(operations.length, cancelled);
+let active = true;
+await extra.setHistoryPaused(false, () => {
+  const before = active;
+  active = false;
+  return before;
+});
+assert.equal(operations.length, cancelled + 1);
+console.log('PASS subscriptions, cross-folder paging, category links, sorting, failed-only retry and cloud history readback');
+const scopedStart = operations.length;
+replies.push({ list: [{ title: 'live', kid: 42, history: { oid: 55, business: 'live' } }],
+  cursor: { max: 42, view_at: 30, business: 'live' } },
+  { list: [{ title: 'old', kid: 41, history: { oid: 54, business: 'live' } }] }, {}, { list: [] });
+await extra.clearCloudHistory('7', '直播', valid);
+assert.equal(operations.at(-2).fields.kid, 'live_42,live_41');
+assert.match(operations.at(-1).path, /cursor\?type=live/);
+assert.equal(operations.slice(scopedStart).some(v => v.path.includes('/clear')), false);
+replies.push({ list: [{ title: 'wrong', kid: 1, history: { business: 'article', oid: 5 } }] });
+await assert.rejects(extra.clearCloudHistory('7', '直播', valid), /分类不一致/);
+assert.match(operations.at(-1).path, /cursor\?type=live/);
+await assert.rejects(extra.cleanInvalid('sub:3'));
+await extra.cleanInvalid('15');
+assert.equal(operations.at(-1).fields.media_id, '15');
+assert.equal(operations.at(-1).path, 'v3/fav/resource/clean');
+console.log('PASS scoped cloud clear, mismatched-category rejection, readback and invalid-resource cleanup');
+
+const badStart = operations.length;
+const repeated = { list: [{ kid: 42, history: { oid: 55, business: 'live' } }],
+  cursor: { max: 42, view_at: 30, business: 'live' } };
+replies.push(repeated, repeated);
+await assert.rejects(extra.clearCloudHistory('7', '直播', valid), /分页读取未完成/);
+replies.push({ list: repeated.list, has_more: true });
+await assert.rejects(extra.clearCloudHistory('7', '直播', valid), /分页读取未完成/);
+replies.push({ list: [{}] });
+await assert.rejects(extra.clearCloudHistory('7', '直播', valid), /分页读取未完成/);
+assert.ok(operations.slice(badStart).every(v => v.path.includes('/cursor?')));
+replies.push({ list: [] }, {});
+await assert.rejects(extra.clearCloudHistory('7', '直播', valid), /列表读取未完成/);
+console.log('PASS history rejects incomplete pages, repeated cursors and missing readback');

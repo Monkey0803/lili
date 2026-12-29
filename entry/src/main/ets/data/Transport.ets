@@ -16,6 +16,9 @@ export function useSession(cookie: string, onRejected?: () => void): void {
 }
 
 export function requestApi(path: string, binary: boolean = false, cookie: string = session): Promise<http.HttpResponse> {
+  if (path.startsWith('relation/same/followings?')) {
+    path += '&csrf=' + encodeURIComponent(csrfToken(cookie));
+  }
   return request(API + path, binary, cookie);
 }
 

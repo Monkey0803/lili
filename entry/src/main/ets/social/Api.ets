@@ -77,6 +77,7 @@ function decoded<T>(body: string): T | undefined {
   if (!body.trim().startsWith('{')) { throw new Error('服务暂不可用，请稍后刷新'); }
   const result = JSON.parse(body) as Envelope<T>;
   if (result.code === -101 || result.code === -111) { throw new Error('请重新登录'); }
+  if (result.code === 22115) { throw new Error('该用户已隐藏关注列表'); }
   if (result.code === -104) { throw new Error('硬币余额不足'); }
   if (result.code === 34005) { throw new Error('已达到该视频的投币上限'); }
   if (result.code !== 0) { throw new Error(result.message || '操作失败，请稍后重试'); }

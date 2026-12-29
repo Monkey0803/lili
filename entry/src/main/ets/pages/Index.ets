@@ -529,6 +529,11 @@ struct Index {
     this.readArticle(hit.id);
   }
 
+  private openContent(url: string): void {
+    const link = contentLink(url);
+    if (link) { this.openDirect(link, url, true); } else { this.openWeb(url); }
+  }
+
   private async openWeb(link: string): Promise<void> {
     try {
       const host = this.getUIContext().getHostContext() as common.UIAbilityContext;
@@ -717,7 +722,7 @@ struct Index {
 
   @Builder
   wall(model: Timeline, root: boolean, page: NavigationPage) {
-    DynamicPage({ model: model, page: page, back: () => { this.onBackPress(); }, topInset: this.titleInset(), clearance: root ? this.tabClearance() : this.pageClearance(),
+    DynamicPage({ model: model, openLink: (url: string) => this.openContent(url), page: page, back: () => { this.onBackPress(); }, topInset: this.titleInset(), clearance: root ? this.tabClearance() : this.pageClearance(),
       scroll: (delta: number, offset: number) => { if (root) { this.scroll(2, delta, offset); } else { this.destinationScroll(page, delta, offset); } },
       login: () => this.openLogin(), play: (item: Post, anchor: string) => this.play({ bvid: item.bvid, anchor: anchor, title: item.title, pic: item.cover }),
       author: (uid: string, name: string) => this.timeline(uid, name),
@@ -788,7 +793,8 @@ struct Index {
         this.push('library', child);
       },
       messages: () => this.openInbox(), settings: () => this.push('settings', new NavigationPage('设置')),
-      manage: () => this.openLogin(), play: (v: EntryItem, anchor: string) => this.play({ bvid: v.id, anchor: anchor, title: v.title,
+      manage: () => this.openLogin(), openLink: (url: string) => this.openContent(url),
+      play: (v: EntryItem, anchor: string, order?: string[]) => this.play({ bvid: v.id, anchor: anchor, title: v.title, laterOrder: order,
         pic: v.cover, cid: v.cid, progress: v.progress, seasonId: v.seasonId }),
       author: (uid: string, name: string) => this.timeline(uid, name) })
   }

@@ -9,6 +9,8 @@ export function compactLibrary(section: string): boolean {
 // The native title bar and the list live in separate builders of the same destination.
 @Observed
 export class LibraryControls {
+  scope: string = '';
+  query: string = '';
   busy: boolean = false;
   removing: string = '';
   groups: Group[] = [];
@@ -44,7 +46,7 @@ export class LibraryControls {
     if (section === HISTORY) {
       const items = [new MenuItemSpec('local', '清空本机历史', () => this.clear(true)).markDanger()];
       if (signedIn) {
-        items.push(new MenuItemSpec('cloud', '清空云端历史', () => this.clear(false)).markDanger());
+        items.push(new MenuItemSpec('cloud', '清空云端' + this.scope + '历史', () => this.clear(false)).markDanger());
       }
       return MenuSpec.fromSections([new MenuSectionSpec(items,
         signedIn ? '云端历史与本机最近 30 条记录' : '仅保留本机最近 30 条游客记录')]);

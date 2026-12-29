@@ -3,12 +3,14 @@ import { FirstBatch } from '../motion/FirstBatch';
 import { tileId } from '../motion/HomeTransition';
 import { READING_WIDTH } from '../ui/Responsive';
 import { startup } from '../player/Startup';
+import { CreatorDirectory, COMMON } from './CreatorDirectory';
+import { CreatorDirectorySheet } from './CreatorDirectorySheet';
 import { CreatorHeader } from './CreatorHeader';
 import { CreatorUploads } from './CreatorUploads';
 import { TITLE_HEIGHT } from '../ui/NavigationStyle';
 import { PagedList } from '../ui/PagedList';
 import { SHORT_SCROLL } from '../ui/ScrollNavigation';
-import { huiExtent, huiReportScroll, HuiMediaBadge, HuiTheme, HuiButton } from 'harmony_ui';
+import { huiExtent, huiReportScroll, HuiMediaBadge, HuiTheme, HuiButton, HuiSheet } from 'harmony_ui';
 import { TimelineFooter } from './TimelineFooter';
 import { ScrollPage } from '../ui/ScrollPage';
 import { Post } from './Activity';
@@ -29,6 +31,7 @@ export struct DynamicPage {
 
   @State @Watch('batchChanged') list: TimelineList = new TimelineList();
   @State submissions: TimelineList = new TimelineList();
+  @State directory: CreatorDirectory = new CreatorDirectory();
   @State compact: boolean = false;
   @State progress: number = 0;
   private headerHeight: number = 0;
@@ -38,6 +41,7 @@ export struct DynamicPage {
   back: () => void = () => {};
   page: ScrollPage = new ScrollPage();
   login: () => void = () => {};
+  openLink: (url: string) => void = () => {};
   play: (item: Post, anchor: string) => void = () => {};
   author: (uid: string, name: string) => void = () => {};
   open: (post: Post) => void = () => {};
@@ -66,6 +70,7 @@ export struct DynamicPage {
   aboutToDisappear(): void {
     this.entrance.stop();
     this.page.refresh = () => {};
+    this.directory.close();
     this.model.dispose();
   }
 
@@ -204,7 +209,10 @@ export struct DynamicPage {
         back: this.back, login: this.login, refresh: () => this.page.refresh() })
       Scroll(this.page.scroller) {
         Column() {
-          CreatorHeader({ model: this.model, login: this.login })
+          CreatorHeader({ model: this.model, login: this.login, browse: (section: string) => {
+            if (!this.model.user && section === COMMON) { this.login(); return; }
+            this.directory.open(this.model.uid, this.model.user, section);
+          } })
             .onSizeChange((_old: SizeOptions, size: SizeOptions) => {
               this.headerHeight = Number(size.height);
               this.updateHeader();
@@ -225,7 +233,10 @@ export struct DynamicPage {
             }.width('100%').height($r('app.float.hui_tap_target_size')).backgroundColor($r('app.color.surface'))
             Swiper(this.swiper) {
               CreatorUploads({ list: this.submissions, scroller: this.uploads, active: this.model.videos,
-                clearance: this.clearance, play: this.play, more: () => {
+                clearance: this.clearance, play: this.play, search: (keyword: string) => {
+                  this.uploads.scrollEdge(Edge.Top);
+                  this.model.searchUploads(keyword);
+                }, more: () => {
                   if (this.model.videos) { this.model.load(!!this.submissions.next); }
                 } })
               this.feed()
@@ -250,7 +261,14 @@ export struct DynamicPage {
 
   build() {
     if (this.model.uid) {
-      this.space()
+      Stack() {
+        this.space()
+        HuiSheet({ theme: this.ui, visible: !!this.directory.section, inset: this.topInset, locked: this.directory.writing,
+          showClose: false, onDismiss: () => this.directory.close() }) {
+          CreatorDirectorySheet({ directory: this.directory, uid: this.model.uid, user: this.model.user,
+            play: this.play, author: this.author, openLink: this.openLink })
+        }
+      }.width('100%').height('100%')
     } else {
       Column({ space: $r('app.float.hui_space_dense') }) {
         if (!this.model.current && !this.model.user) {

@@ -9,6 +9,7 @@ export class TimelineList {
   entrance: number = 0;
   readonly pagination: Pagination = new Pagination();
   rows: Post[] = [];
+  keyword: string = '';
   partial: boolean = false;
   next: string = '';
   error: string = '';
@@ -32,6 +33,7 @@ export class Timeline {
   readonly submissions: TimelineList = new TimelineList();
   readonly activities: TimelineList = new TimelineList();
   get list(): TimelineList { return this.videos ? this.submissions : this.activities; }
+  private pendingProfile?: Promise<Space>;
   private profileEpoch: number = 0;
   private disposed: boolean = false;
 
@@ -50,13 +52,15 @@ export class Timeline {
     const id = ++this.profileEpoch;
     this.profileError = false;
     try {
-      const info = await space(this.uid);
+      this.pendingProfile = space(this.uid);
+      const info = await this.pendingProfile;
       if (this.disposed || id !== this.profileEpoch) { return; }
       this.name = info.card.name;
       this.profile = info;
       this.following = !!info.following;
       console.info('Lili space profile loaded');
     } catch (_) { if (!this.disposed && id === this.profileEpoch) { this.profileError = true; } }
+    finally { if (id === this.profileEpoch) { this.pendingProfile = undefined; } }
   }
 
   async toggle(): Promise<void> {
@@ -75,6 +79,14 @@ export class Timeline {
     if (!this.list.started) { this.load(); }
   }
 
+  searchUploads(value: string): void {
+    const keyword = value.trim();
+    if (this.disposed || !this.uid || !this.videos || keyword === this.submissions.keyword) { return; }
+    this.submissions.keyword = keyword;
+    this.submissions.loading = false;
+    this.load();
+  }
+
   async load(more: boolean = false): Promise<void> {
     const videos = this.videos;
     const list = this.list;
@@ -91,7 +103,12 @@ export class Timeline {
         return;
       }
       if (!this.uid && !this.user) { return; }
-      const page = videos ? await uploads(this.uid, this.name, list.next, list.partial) :
+      // A UID-only route has no author name for the search fallback until the profile arrives.
+      if (videos && !this.name && this.pendingProfile) {
+        try { await this.pendingProfile; } catch (_) { /* The uploads API can still work by UID. */ }
+        if (list.epoch !== token) { return; }
+      }
+      const page = videos ? await uploads(this.uid, this.name, list.next, list.partial, list.keyword) :
         await posts(this.uid, list.next);
       if (list.epoch !== token) { return; }
       const seen = new Set<string>(list.rows.map((p: Post) => p.id));
