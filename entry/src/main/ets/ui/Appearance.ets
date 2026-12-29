@@ -141,3 +141,15 @@ export struct SwitchControl {
       config: { immersive: this.ui.immersive }, onChange: this.change })
   }
 }
+
+@Component
+export struct WallpaperBackground {
+  @Prop uri: string = '';
+
+  build() {
+    if (this.uri) {
+      Image(this.uri).objectFit(ImageFit.Cover).width('100%').height('100%')
+        .opacity(0.18).hitTestBehavior(HitTestMode.None).accessibilityLevel('no')
+    }
+  }
+}

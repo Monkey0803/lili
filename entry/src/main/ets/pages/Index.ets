@@ -21,7 +21,8 @@ import { NavigationPage } from './NavigationPage';
 import { VideoTarget } from '../player/VideoRoute';
 import { SmsLogin } from '../account/SmsLogin';
 import { HuiSheet, HuiEdges, huiClearance, HuiButton, HuiTheme, HuiMaterialCapability, HuiMaterial, HuiSurface, HuiEmptyState } from 'harmony_ui';
-import { IconAction, appearance } from '../ui/Appearance';
+import { Wallpaper } from '../data/Wallpaper';
+import { WallpaperBackground, IconAction, appearance } from '../ui/Appearance';
 import { Toast } from 'toast_kit';
 import { Updates } from '../series/Updates';
 import { PlayerLoading } from '../player/PlayerLoading';
@@ -72,6 +73,7 @@ interface FeedOptions { model: Feed; home: boolean }
 @Component
 struct Index {
   @Provide ui: HuiTheme = appearance(false, 'adaptive');
+  @Provide wallpaper: Wallpaper = new Wallpaper();
   @Provide blue: boolean = false;
   @State accounts: Accounts = new Accounts();
   private paths: NavPathStack = new NavPathStack();
@@ -215,6 +217,7 @@ struct Index {
         this.edges = edges;
       });
       this.recent.init(context);
+      this.wallpaper.restore(context.filesDir, this.recent);
       this.feed.rankStore = this.recent;
       this.blue = this.recent.blueTheme();
       this.autoTop = this.recent.autoHide(true);
@@ -1057,7 +1060,8 @@ struct Index {
   build() {
     Stack() {
       HdsNavigation(this.paths) {
-        Column() {
+        Stack() {
+          WallpaperBackground({ uri: this.wallpaper.uri })
           this.tabsView()
         }.width('100%').height('100%')
       }.navDestination(this.destination).mode(NavigationMode.Stack)

@@ -658,7 +658,7 @@ export struct PersonalPage {
             Column() { this.entries() }.layoutWeight(1).width('100%')
           }
         }
-      }.padding({ left: $r('app.float.hui_space_l'), right: $r('app.float.hui_space_l') }).height('100%').width('100%').constraintSize({ maxWidth: READING_WIDTH }).backgroundColor($r('app.color.start'))
+      }.padding({ left: $r('app.float.hui_space_l'), right: $r('app.float.hui_space_l') }).height('100%').width('100%').constraintSize({ maxWidth: READING_WIDTH })
       HuiSheet({ theme: this.ui, visible: this.editing,
         initialSize: this.naming() ? EDITOR_SHEET_HEIGHT : SheetSize.FIT_CONTENT, showClose: false,
         locked: !!this.controls.removing, onDismiss: () => { this.editing = false; } }) {

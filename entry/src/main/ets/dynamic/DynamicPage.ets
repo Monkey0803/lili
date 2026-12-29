@@ -279,7 +279,7 @@ export struct DynamicPage {
         } else {
           this.feed()
         }
-      }.width('100%').height('100%').padding({ left: $r('app.float.hui_space_m'), right: $r('app.float.hui_space_m') }).backgroundColor($r('app.color.start'))
+      }.width('100%').height('100%').padding({ left: $r('app.float.hui_space_m'), right: $r('app.float.hui_space_m') })
     }
   }
 }

@@ -4,9 +4,10 @@ import { READING_WIDTH } from '../ui/Responsive';
 import { HuiScrollBinding } from 'harmony_ui';
 import { SHORT_SCROLL } from '../ui/ScrollNavigation';
 import { HuiAppearance, HuiMaterialCapability } from 'harmony_ui';
-import { HuiTheme, huiMenuOptions, HuiMenu, HuiSettingRow, HuiSheet, HuiSheetHeader, huiConfirmDialog, HuiSection, HuiCard } from 'harmony_ui';
+import { HuiButton, AppButtonVariant, HuiTheme, huiMenuOptions, HuiMenu, HuiSettingRow, HuiSheet, HuiSheetHeader, huiConfirmDialog, HuiSection, HuiCard } from 'harmony_ui';
 import { choiceMenu, MenuLabel, PREFERENCE_VALUE_MAX } from '../ui/Menu';
-import { SwitchControl, appearance, appearanceStore } from '../ui/Appearance';
+import { Wallpaper } from '../data/Wallpaper';
+import { WallpaperBackground, SwitchControl, appearance, appearanceStore } from '../ui/Appearance';
 import { Toast } from 'toast_kit';
 import { bundleManager } from '@kit.AbilityKit';
 import { Recent } from '../data/Recent';
@@ -39,7 +40,48 @@ export struct SettingsPage {
   @Prop topInset: number = 0;
   @Consume ui: HuiTheme;
   @Consume blue: boolean;
+  @Consume wallpaper: Wallpaper;
   @State savingMaterial: boolean = false;
+
+  private wallpaperPanelChanged(): void {
+    if (this.panel !== '壁纸预览') { this.wallpaper.cancel(); }
+  }
+
+  private async chooseWallpaper(): Promise<void> {
+    if (this.wallpaper.busy) { return; }
+    const ui = this.getUIContext();
+    try {
+      await this.wallpaper.choose();
+      if (this.wallpaper.preview) { this.panel = '壁纸预览'; }
+    } catch (_) { Toast.showIn(ui, '图片读取失败，请重新选择'); }
+  }
+
+  private async applyWallpaper(reset: boolean): Promise<void> {
+    const ui = this.getUIContext();
+    const context = ui.getHostContext();
+    if (!context || this.wallpaper.busy) { return; }
+    try {
+      await this.wallpaper.apply(context.filesDir, this.recent, reset);
+      if (this.panel === '壁纸预览') { this.panel = ''; }
+    } catch (_) { Toast.showIn(ui, '壁纸更改失败，请重试'); }
+  }
+
+  @Builder
+  wallpaperPreview() {
+    Column({ space: $r('app.float.hui_space_m') }) {
+      HuiSheetHeader({ theme: this.ui, title: '壁纸预览', showClose: false })
+      Stack() {
+        WallpaperBackground({ uri: this.wallpaper.preview })
+      }.width('100%').layoutWeight(1).backgroundColor($r('app.color.start'))
+        .borderRadius($r('app.float.hui_radius_media')).clip(true)
+      Row({ space: $r('app.float.hui_space_m') }) {
+        HuiButton({ theme: this.ui, label: '取消', variant: AppButtonVariant.TEXT, disabled: this.wallpaper.busy,
+          onTap: () => { this.panel = ''; } }).layoutWeight(1)
+        HuiButton({ theme: this.ui, label: '应用壁纸', disabled: this.wallpaper.busy,
+          onTap: () => this.applyWallpaper(false) }).layoutWeight(1)
+      }.width('100%')
+    }.width('100%').height('100%').padding($r('app.float.hui_space_l'))
+  }
 
   private async changeMaterial(enabled: boolean, level: string): Promise<void> {
     const previousEnabled = this.ui.materialEnabled;
@@ -70,7 +112,7 @@ export struct SettingsPage {
   }
 
   @Prop uid: string;
-  @Link panel: string;
+  @Link @Watch('wallpaperPanelChanged') panel: string;
   recent: Recent = new Recent();
   @Consume autoTop: boolean;
   @Consume autoBottom: boolean;
@@ -155,6 +197,7 @@ export struct SettingsPage {
   }
 
   aboutToDisappear(): void {
+    this.wallpaper.cancel();
     if (this.timer !== -1) { this.saveStyles(); }
   }
 
@@ -284,6 +327,7 @@ export struct SettingsPage {
 
   build() {
     Stack() {
+      WallpaperBackground({ uri: this.wallpaper.uri })
       Column() {
         Scroll(this.list) {
           Column({ space: $r('app.float.hui_space_dense') }) {
@@ -291,6 +335,11 @@ export struct SettingsPage {
             HuiCard({ theme: this.ui, surface: $r('app.color.surface') }) {
               this.preference('外观模式')
               this.preference('主题色')
+              this.line('本地壁纸', () => this.wallpaper.busy ? '处理中…' : this.wallpaper.uri ? '更换图片' : '选择图片',
+                () => this.chooseWallpaper())
+              if (this.wallpaper.uri) {
+                this.line('恢复默认壁纸', () => '', () => this.applyWallpaper(true), true)
+              }
               HuiSettingRow({ title: IMMERSIVE }) {
                 SwitchControl({ label: IMMERSIVE, checked: this.ui.materialEnabled,
                   change: (value: boolean) => this.changeMaterial(value, this.ui.materialLevel ?? 'adaptive') })
@@ -350,11 +399,13 @@ export struct SettingsPage {
         }.layoutWeight(1).width('100%').scrollBar(BarState.Off)
           .edgeEffect(EdgeEffect.Spring, SHORT_SCROLL)
           .attributeModifier(new HuiScrollBinding(this.list, this.scroll))
-      }.padding({ left: $r('app.float.hui_space_l'), right: $r('app.float.hui_space_l') }).width('100%').height('100%').backgroundColor($r('app.color.start'))
+      }.padding({ left: $r('app.float.hui_space_l'), right: $r('app.float.hui_space_l') }).width('100%').height('100%')
       HuiSheet({ theme: this.ui, inset: this.systemTop, keyboardMode: SheetKeyboardAvoidMode.TRANSLATE_AND_RESIZE,
-        visible: !!this.panel, showClose: false,
+        visible: !!this.panel, locked: this.panel === '壁纸预览' && this.wallpaper.busy, showClose: false,
         initialSize: this.panel === ABOUT ? 340 : 510, onDismiss: () => { this.panel = ''; } }) {
-        if (this.panel === '空降助手') {
+        if (this.panel === '壁纸预览') {
+          this.wallpaperPreview()
+        } else if (this.panel === '空降助手') {
           SegmentSheet({ panel: this.$panel, uid: this.uid, recent: this.recent })
         } else if (this.panel === '弹幕设置') {
           DanmakuSheet({ page: this.dmPage, cid: 0, model: this.dm, composer: this.composer, panel: this.$panel,

@@ -336,6 +336,6 @@ export struct SeriesPage {
         RetryAction({ message: this.seasonId ? this.error : this.listing.error, run: () => { if (this.seasonId) { this.loadDetail(); } else { this.next(); } } })
           .margin({ bottom: this.clearance })
       }
-    }.width('100%').height('100%').padding({ left: $r('app.float.hui_space_l'), right: $r('app.float.hui_space_l') }).backgroundColor($r('app.color.start'))
+    }.width('100%').height('100%').padding({ left: $r('app.float.hui_space_l'), right: $r('app.float.hui_space_l') })
   }
 }

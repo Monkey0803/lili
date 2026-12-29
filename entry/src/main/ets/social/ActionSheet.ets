@@ -2,7 +2,8 @@ import { SHORT_SCROLL } from '../ui/ScrollNavigation';
 import { HuiEmptyState, HuiButton, HuiTheme, HuiSheetHeader, HuiChoiceChip } from 'harmony_ui';
 import { IconAction, RetryAction } from '../ui/Appearance';
 import { Community } from './Community';
-import { CommentEditor, encodePhoto } from './CommentMedia';
+import { encodePhoto } from '../data/LocalPhoto';
+import { CommentEditor } from './CommentMedia';
 import { Folder } from './Api';
 
 @Component

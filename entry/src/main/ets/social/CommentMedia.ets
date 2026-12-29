@@ -1,35 +1,12 @@
 import { SHORT_SCROLL } from '../ui/ScrollNavigation';
 import { IconAction } from '../ui/Appearance';
 import { HuiTheme, HuiTextArea } from 'harmony_ui';
-import { fileIo, picker } from '@kit.CoreFileKit';
-import { image } from '@kit.ImageKit';
+import { picker } from '@kit.CoreFileKit';
 import { Community } from './Community';
 
 const COMMENT_LIMIT: number = 1000;
 const LIMIT: number = 3;
 const ICONS: string[] = ['[doge]', '[笑哭]', '[吃瓜]', '[打call]', '[喜欢]', '[星星眼]', '[妙啊]', '[捂脸]', '[委屈]', '[点赞]', '😂', '❤️', '👍', '🎉'];
-
-export async function encodePhoto(uri: string): Promise<ArrayBuffer> {
-  try {
-    const file = await fileIo.open(uri, fileIo.OpenMode.READ_ONLY);
-    try {
-      const source = image.createImageSource(file.fd);
-      try {
-        const info = await source.getImageInfo();
-        const size = info.size;
-        const ratio = Math.min(1, 2048 / Math.max(size.width, size.height));
-        const bitmap = await source.createPixelMap({ desiredSize: {
-          width: Math.max(1, Math.round(size.width * ratio)), height: Math.max(1, Math.round(size.height * ratio))
-        } });
-        try {
-          const packer = image.createImagePacker();
-          try { return await packer.packToData(bitmap, { format: 'image/jpeg', quality: 88 }); }
-          finally { await packer.release(); }
-        } finally { await bitmap.release(); }
-      } finally { await source.release(); }
-    } finally { await fileIo.close(file); }
-  } catch (_) { throw new Error('图片读取失败，请重新选择 JPG 或 PNG'); }
-}
 
 @Component
 export struct CommentEditor {

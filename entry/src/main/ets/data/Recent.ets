@@ -106,6 +106,10 @@ export class Recent implements RankStore {
     catch (_) { return false; }
   }
 
+  wallpaper(): string { return this.options.wallpaper(); }
+
+  saveWallpaper(name: string): Promise<void> { return this.options.saveWallpaper(name); }
+
   async saveTheme(blue: boolean): Promise<void> {
     try {
       if (!this.store) { throw new Error('外观设置不可用'); }

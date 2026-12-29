@@ -5,6 +5,26 @@ export class UserPreferences {
 
   constructor(storage: PreferenceStore) { this.storage = storage; }
 
+  wallpaper(): string {
+    try {
+      const name = this.storage.store?.getSync('appearance.wallpaper', '');
+      return typeof name === 'string' && /^wallpaper-[0-9a-f-]{36}\.jpg$/i.test(name) ? name : '';
+    } catch (_) { return ''; }
+  }
+
+  async saveWallpaper(name: string): Promise<void> {
+    const store = this.storage.store;
+    if (!store) { throw new Error('外观设置不可用'); }
+    const previous = this.wallpaper();
+    try {
+      store.putSync('appearance.wallpaper', name);
+      await store.flush();
+    } catch (_) {
+      store.putSync('appearance.wallpaper', previous);
+      throw new Error('壁纸未保存');
+    }
+  }
+
   playbackMode(uid: string, series: boolean): number {
     const fallback = series && this.setting(uid, 'auto', true) ? 1 : 0;
     try { return this.storage.store?.getSync((series ? 'seriesMode.' : 'mode.') + (uid || 'guest'), fallback) as number ?? fallback; }
