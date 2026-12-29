@@ -193,9 +193,10 @@ function fixedAspect(mode: number): number {
   return mode === 3 ? 16 / 9 : mode === 4 ? 4 / 3 : 1;
 }
 
-export function frameWidth(mode: number, w: number, h: number): number {
-  return mode < 3 ? w : Math.min(w, h * fixedAspect(mode));
+// Native scaling modes need the current container, not its previous measured size.
+export function frameWidth(mode: number, w: number, h: number): Length {
+  return mode < 3 ? '100%' : Math.min(w, h * fixedAspect(mode));
 }
-export function frameHeight(mode: number, w: number, h: number): number {
-  return mode < 3 ? h : Math.min(h, w / fixedAspect(mode));
+export function frameHeight(mode: number, w: number, h: number): Length {
+  return mode < 3 ? '100%' : Math.min(h, w / fixedAspect(mode));
 }

@@ -900,7 +900,7 @@ struct Index {
               cover: this.coverMotion.coverFor(page.id),
               measured: (width: number) => this.coverMotion.layout(this.getUIContext(), page.id, width), target: page.target, clicked: page.clicked, ready: (video: VideoInfo) => this.videoReady(page, video) })
           } else if (this.playerId === page.id && page.video) {
-            WatchPage({ screenId: screenId(page.id), measured: (width: number) => this.coverMotion.layout(this.getUIContext(), page.id, width),
+            WatchPage({ portraitTop: this.titleInset(), screenId: screenId(page.id), measured: (width: number) => this.coverMotion.layout(this.getUIContext(), page.id, width),
               cover: this.coverMotion.coverFor(page.id), flying: !!this.coverMotion.image && !!this.coverMotion.coverFor(page.id),
               revealFrame: () => this.coverMotion.reveal(page.id), backFromCaptions: () => this.backFromCaptions(),
               clearance: this.pageClearance(), updates: this.updates, invalidate: () => { this.revision++; },

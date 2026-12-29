@@ -81,7 +81,10 @@ assert.equal(readStyle('{"size":22}').size, 22);
 assert.equal(frameWidth(4, 360, 180), 240);
 assert.equal(frameHeight(3, 320, 300), 180);
 assert.equal(frameHeight(5, 240, 300), 240);
-assert.equal(frameWidth(0, 360, 180), 360);
+for (const mode of [0, 1, 2]) {
+  assert.equal(frameWidth(mode, 360, 180), '100%');
+  assert.equal(frameHeight(mode, 360, 180), '100%');
+}
 console.log('PASS SRT/VTT, dual tracks, seek, offset, online fixtures, stale requests, style and aspect ratios');
 
 const automatic = new Captions();

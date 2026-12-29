@@ -2,7 +2,7 @@ import { accessibility } from '@kit.AccessibilityKit';
 import { RestoreFrame } from '../ui/ListPositions';
 import { GestureHint } from './GestureHint';
 import { Motion, MotionStyle, NativeTransition, MotionPolicy, Tempo } from 'harmony_motion';
-import { PhoneRotation } from './PhoneRotation';
+import { PHONE_ROTATION, PhoneRotation } from './PhoneRotation';
 import { Pose, rotationMode } from './VideoRotation';
 import { AVVolumePanel } from '@kit.AudioKit';
 import { MediaVolumeGesture } from './MediaVolumeGesture';
@@ -58,13 +58,14 @@ const PANEL_WIDTH: number = 350;
 @Component
 export struct WatchPage {
   @Prop clearance: number = 0;
+  @Prop portraitTop: number = 0;
   @Consume ui: HuiTheme;
   @Prop video: VideoInfo;
   @Prop insets: HuiEdges = emptyEdges();
   @State controlsHeight: number = 88;
 
   screenId: string = '';
-  private viewport: number = 0;
+  @State private viewport: number = 0;
   measured: (width: number) => void = () => {};
   @Prop cover: string = '';
   @Prop flying: boolean = false;
@@ -213,6 +214,7 @@ export struct WatchPage {
   @State pageHeight: number = 0;
   @State chromeProgress: number = 1;
   private awaitingLayout: boolean = false;
+  @State private enteringLandscape: boolean = false;
   private restorePortrait: boolean = false;
   private chromeMotion: NativeTransition = new NativeTransition();
   private detailMotion: NativeTransition = new NativeTransition();
@@ -270,6 +272,9 @@ export struct WatchPage {
     };
     this.order = collectionOrder(this.video);
     this.initSocial();
+    this.displayWindow.onRotationFailed = () => {
+      if (this.enteringLandscape && this.fullscreen) { this.fullscreen = false; }
+    };
     this.displayWindow.attach(this.getUIContext());
     this.skip = this.recent.setting(this.uid, 'skip', false);
     this.plan.mode = this.recent.playbackMode(this.uid, !!this.video.seasonId);
@@ -504,6 +509,7 @@ export struct WatchPage {
     this.locked = false;
     this.cancelGesture();
     if (this.fullscreen) { this.restorePortrait = this.viewport > 0 && this.viewport < this.pageHeight; }
+    this.enteringLandscape = this.fullscreen && this.restorePortrait && PHONE_ROTATION;
     this.chromeMotion.cancel();
     this.chromeProgress = MotionPolicy.reduced ? 1 : 0;
     this.awaitingLayout = true;
@@ -810,6 +816,25 @@ export struct WatchPage {
     DanmakuBar({ showDanmaku: $showDanmaku, fullscreen: this.fullscreen, panel: this.$panel, compose: () => this.compose() })
   }
 
+  private fullLayout(): boolean { return this.fullscreen && !this.enteringLandscape; }
+
+  private updateViewport(width: number, height: number): void {
+    this.viewport = width;
+    this.pageHeight = height;
+    if (this.enteringLandscape && height > 1 && width >= height) {
+      this.enteringLandscape = false;
+    }
+  }
+
+  // Fixed ratios need the target dimensions before the player's area callback.
+  private frameBoxWidth(): number {
+    return this.fullLayout() && this.viewport > 1 ? this.viewport : this.widthVp;
+  }
+
+  private frameBoxHeight(): number {
+    return this.fullLayout() && this.pageHeight > 1 ? this.pageHeight : this.heightVp;
+  }
+
   private holdingCover(): boolean {
     return !!this.cover && this.awaitingFrame && !this.mini && !this.fullscreen;
   }
@@ -818,8 +843,8 @@ export struct WatchPage {
   screen() {
     Stack() {
       HuiVideoPlayer({ surfaceKey: 'surface', controller: this.surface,
-        frameWidth: frameWidth(this.ratio, this.widthVp, this.heightVp),
-        frameHeight: frameHeight(this.ratio, this.widthVp, this.heightVp), onReady: () => this.start(),
+        frameWidth: frameWidth(this.ratio, this.frameBoxWidth(), this.frameBoxHeight()),
+        frameHeight: frameHeight(this.ratio, this.frameBoxWidth(), this.frameBoxHeight()), onReady: () => this.start(),
         loading: !this.holdingCover() && !this.mini && !this.player.error && !this.player.reconnecting &&
           (!this.player.ready || (this.player.playing && this.player.buffering)),
         onPanStart: () => { this.panKind = ''; },
@@ -930,7 +955,11 @@ export struct WatchPage {
           // Leave 12vp between the 48vp lock target and the preview, even as controls hide.
           .position({ x: this.insets.left + (this.fullscreen ? 92 : 12), y: '50%' }).translate({ y: '-50%' })
       }
-    }.id(this.screenId).width('100%').height(this.fullscreen ? '100%' : undefined).aspectRatio(this.fullscreen ? undefined : 16 / 9)
+    }.id(this.screenId)
+      // Keep the live surface at its measured size until the phone window turns.
+      .width(this.enteringLandscape ? this.widthVp : '100%')
+      .height(this.enteringLandscape ? this.heightVp : (this.fullscreen ? '100%' : undefined))
+      .aspectRatio(this.fullscreen ? undefined : 16 / 9)
       .constraintSize({ maxHeight: this.fullscreen ? '100%' :
         (this.pageHeight > 0 ? (this.detailPane ? this.pageHeight - PLAYER_FOOTER : this.pageHeight * 0.55) : '55%') })
       .backgroundColor(Color.Black).clip(true).onAreaChange((_old: Area, area: Area) => {
@@ -1043,14 +1072,14 @@ export struct WatchPage {
   build() {
     Stack() {
       // Keep one surface and one detail subtree while the container changes direction.
-      Flex({ direction: this.detailPane && !this.fullscreen ? FlexDirection.Row : FlexDirection.Column }) {
+      Flex({ direction: this.detailPane && !this.fullLayout() ? FlexDirection.Row : FlexDirection.Column }) {
         Column() {
-          if (!this.fullscreen && (this.plan.remaining || this.plan.endAfter || this.player.preview)) {
+          if (!this.fullLayout() && (this.plan.remaining || this.plan.endAfter || this.player.preview)) {
             Text(this.plan.remaining ? timeLabel(this.plan.remaining) : this.plan.endAfter ? '播完关闭' : '试看')
               .fontColor($r('app.color.secondary')).fontSize($r('app.float.hui_font_size_caption'))
           }
           this.screen()
-          if (!this.fullscreen) {
+          if (!this.fullLayout()) {
             this.danmakuActions()
             if (this.detailPane) {
               Scroll() {
@@ -1064,8 +1093,8 @@ export struct WatchPage {
                 .edgeEffect(EdgeEffect.Spring, SHORT_SCROLL)
             }
           }
-        }.width(this.detailPane && !this.fullscreen ? 'calc(100% - ' + (this.detailPane + PANE_GAP) + 'vp)' : '100%')
-          .height(this.fullscreen || this.detailPane ? '100%' : undefined).flexShrink(0)
+        }.width(this.detailPane && !this.fullLayout() ? 'calc(100% - ' + (this.detailPane + PANE_GAP) + 'vp)' : '100%')
+          .height(this.fullLayout() || this.detailPane ? '100%' : undefined).flexShrink(0)
         Column() {
           if (this.video.seasonId) {
             SeriesInfo({ video: this.video, detailPane: this.detailPane, part: this.part, mode: this.plan.mode,
@@ -1083,12 +1112,12 @@ export struct WatchPage {
           .opacity((0.8 + 0.2 * this.chromeProgress) * (0.45 + 0.55 * this.detailProgress))
           .translate({ y: 8 * (1 - this.chromeProgress) + 6 * (1 - this.detailProgress) })
           .onAppear(() => this.enterDetails())
-          .flexBasis(this.detailPane ? this.detailPane : 0).visibility(this.fullscreen ? Visibility.None : Visibility.Visible)
-      }.width('100%').height('100%').backgroundColor(this.fullscreen ? Color.Black : $r('app.color.start'))
+          .flexBasis(this.detailPane ? this.detailPane : 0).visibility(this.fullLayout() ? Visibility.None : Visibility.Visible)
+      }.width('100%').height('100%').backgroundColor(this.fullLayout() ? Color.Black : $r('app.color.start'))
+        .padding({ top: this.enteringLandscape ? this.portraitTop : 0 })
         .onSizeChange((_old: SizeOptions, size: SizeOptions) => {
           const ui = this.getUIContext();
-          this.viewport = Number(size.width);
-          this.pageHeight = Number(size.height);
+          this.updateViewport(Number(size.width), Number(size.height));
           this.detailPane = detailWidth(Number(size.width), this.pageHeight, ui.px2vp(ui.fp2px(16)) / 16);
           if (!this.detailPane) { this.measured(this.viewport); }
           this.settleLayout();

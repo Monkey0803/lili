@@ -9,6 +9,9 @@ export class PlayerWindow {
   private full: boolean = false;
   private inverted: boolean = false;
   private disposed: boolean = false;
+  private orientationRequest: number = 0;
+  private attachFailed: boolean = false;
+  onRotationFailed: () => void = () => {};
   private backTimer: number = -1;
   private guarded: boolean = false;
 
@@ -39,8 +42,8 @@ export class PlayerWindow {
 
   async attach(context: UIContext): Promise<void> {
     const host = context.getHostContext();
-    if (!host) { return; }
     try {
+      if (!host) { throw new Error('No player host'); }
       const win = await window.getLastWindow(host);
       if (this.disposed) { return; }
       const properties = win.getWindowProperties();
@@ -49,7 +52,11 @@ export class PlayerWindow {
       if (properties.brightness >= 0) { this.brightness = properties.brightness; }
       this.win = win;
       if (this.full) { this.setFull(true, this.inverted); }
-    } catch (_) { console.warn('Lili cannot access player window'); }
+    } catch (_) {
+      this.attachFailed = true;
+      if (this.full && !this.disposed) { this.onRotationFailed(); }
+      console.warn('Lili cannot access player window');
+    }
   }
 
   setFull(full: boolean, inverted: boolean = false): void {
@@ -65,12 +72,22 @@ export class PlayerWindow {
 
   rotate(inverted: boolean): void {
     this.inverted = inverted;
-    if (!this.full || !this.win || this.disposed) { return; }
+    if (!this.full || this.disposed) { return; }
+    if (!this.win) {
+      if (this.attachFailed) { this.onRotationFailed(); }
+      return;
+    }
+    const token = ++this.orientationRequest;
+    const failed = (): void => {
+      if (this.disposed || !this.full || token !== this.orientationRequest) { return; }
+      console.warn('Lili orientation unavailable');
+      this.onRotationFailed();
+    };
     try {
       const request = inverted ? this.win.setPreferredOrientation(window.Orientation.LANDSCAPE_INVERTED) :
         this.presentation?.rotate(true);
-      request?.catch(() => { console.warn('Lili orientation unavailable'); });
-    } catch (_) { console.warn('Lili orientation unavailable'); }
+      request?.catch(failed);
+    } catch (_) { failed(); }
   }
 
   adjust(value: number): void {

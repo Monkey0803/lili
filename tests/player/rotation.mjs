@@ -99,3 +99,61 @@ rotation.start(ctx, 2);
 assert.equal(listener, undefined);
 rotation.stop();
 console.log('PASS phone rotation, preferences, system lock, manual override, resume and stale events');
+
+// Execute the page's real layout callbacks with the window and player measured separately.
+const page = read('player/WatchPage');
+const methods = ['modeChanged', 'fullLayout', 'updateViewport', 'frameBoxWidth', 'frameBoxHeight', 'settleLayout']
+  .map(name => page.match(new RegExp('^  (?:private )?' + name + '\\(.*(?: }$|\\n[\\s\\S]*?^  })', 'm'))[0]).join('\n');
+const Watch = runInNewContext(stripTypeScriptTypes('class Watch {\n' + methods + '\n}\nWatch'), {
+  PHONE_ROTATION: true, MotionPolicy: { reduced: false }, RestoreFrame: class {}
+});
+const watch = Object.assign(new Watch(), {
+  rotation: { manual() {} }, cancelGesture() {}, chromeMotion: { cancel() {} }, reveal() {},
+  displayWindow: { setFull() {} }, getUIContext: () => ({ postFrameCallback() {} }),
+  widthVp: 368, heightVp: 207, detailPane: 0, settleChrome() {}
+});
+const box = () => [watch.frameBoxWidth(), watch.frameBoxHeight()];
+watch.updateViewport(368, 710);
+watch.fullscreen = true;
+watch.modeChanged();
+watch.updateViewport(368, 810);
+assert.equal(watch.enteringLandscape, true);
+assert.deepEqual(box(), [368, 207]);
+assert.equal(watch.fullLayout(), false);
+watch.updateViewport(0, 0);
+assert.equal(watch.enteringLandscape, true);
+watch.updateViewport(810, 368);
+assert.equal(watch.fullLayout(), true);
+assert.deepEqual(box(), [810, 368]);
+watch.settleLayout();
+assert.equal(watch.awaitingLayout, true);
+watch.widthVp = 810;
+watch.heightVp = 368;
+watch.settleLayout();
+assert.equal(watch.awaitingLayout, false);
+watch.modeChanged();
+assert.equal(watch.enteringLandscape, false, 'already wide');
+watch.updateViewport(368, 710);
+watch.modeChanged();
+watch.fullscreen = false;
+watch.modeChanged();
+watch.updateViewport(810, 368);
+assert.equal(watch.enteringLandscape, false, 'late resize after cancellation');
+
+const PlayerWindow = runInNewContext(stripTypeScriptTypes(read('player/PlayerWindow')) + '\nPlayerWindow');
+const display = new PlayerWindow();
+const rejects = [];
+let failures = 0;
+display.win = {};
+display.presentation = { setFull() {}, rotate: () => new Promise((_, reject) => rejects.push(reject)) };
+display.onRotationFailed = () => failures++;
+display.setFull(true);
+display.setFull(false);
+display.setFull(true);
+rejects.shift()();
+await Promise.resolve();
+assert.equal(failures, 0);
+rejects.shift()();
+await Promise.resolve();
+assert.equal(failures, 1);
+console.log('PASS live surface sizing, cancellation and stale orientation failures');
