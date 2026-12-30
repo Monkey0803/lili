@@ -100,7 +100,7 @@ export struct NavigationHeader {
   @Builder
   titleChips($$: TitleChipsOptions) {
     HuiChipGroup({ controller: $$.controller, labels: $$.labels, theme: this.ui, edgeSpace: 0,
-      itemHeight: ROOT_BUTTON_SIZE, groupHeight: GROUP_HEIGHT,
+      itemHeight: ROOT_BUTTON_SIZE, groupHeight: GROUP_HEIGHT, titleBarShadow: false,
       titleBarBackground: homeButtonBackground(), textColor: $r('app.color.ink'), selectedTextColor: this.ui.accent,
       selectedIndex: $$.selectedIndex, onSelectedIndexChange: $$.onPick })
       .layoutWeight(1).clip(true)
