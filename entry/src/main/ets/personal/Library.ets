@@ -139,7 +139,13 @@ export async function library(uid: string, section: string, folder: string, curs
     if (list) { data = { list: list, has_more: list.length === 20 }; }
   } else { data = await call<Page>(path); }
   if (!data) { throw new Error('列表暂不可用'); }
-  if (section === HISTORY && !Array.isArray(data.list)) { throw new Error('历史列表读取未完成'); }
+  if (section === HISTORY && !Array.isArray(data.list)) {
+    // Search returns a null list for zero matches. Keep cursor and deletion reads strict.
+    if (query && !requireComplete && data.list === null && data.has_more === false) {
+      return { rows: [], next: '' };
+    }
+    throw new Error('历史列表读取未完成');
+  }
   const raw = data.list ?? data.medias ?? [];
   const rows: EntryItem[] = [];
   raw.forEach((v: Resource) => {

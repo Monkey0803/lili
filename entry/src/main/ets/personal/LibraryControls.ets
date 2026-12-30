@@ -11,6 +11,11 @@ export function compactLibrary(section: string): boolean {
 export class LibraryControls {
   scope: string = '';
   query: string = '';
+  draft: string = '';
+  paused?: boolean = undefined;
+  pauseError: boolean = false;
+  togglePause: () => void = () => {};
+  filterHistory: (scope: string) => void = () => {};
   busy: boolean = false;
   removing: string = '';
   groups: Group[] = [];
@@ -21,6 +26,8 @@ export class LibraryControls {
   clear: (local: boolean, viewed?: boolean) => void = () => {};
 
   detach(): void {
+    this.togglePause = () => {};
+    this.filterHistory = () => {};
     this.shown = () => {};
     this.pick = () => {};
     this.prepare = () => {};
@@ -46,6 +53,11 @@ export class LibraryControls {
     if (section === HISTORY) {
       const items = [new MenuItemSpec('local', '清空本机历史', () => this.clear(true)).markDanger()];
       if (signedIn) {
+        const label = this.paused === undefined ? (this.pauseError ? '重试读取平台历史状态' : '读取平台历史状态…') :
+          this.paused ? '恢复平台历史' : '暂停平台历史';
+        const pause = new MenuItemSpec('pause', label, () => this.togglePause());
+        pause.enabled = this.paused !== undefined || this.pauseError;
+        items.unshift(pause);
         items.push(new MenuItemSpec('cloud', '清空云端' + this.scope + '历史', () => this.clear(false)).markDanger());
       }
       return MenuSpec.fromSections([new MenuSectionSpec(items,

@@ -249,15 +249,23 @@ const menu = (section, signedIn = true) => controls.actions(section, signedIn).s
 assert.equal(menu(app.HISTORY, false).items.length, 1);
 assert.match(menu(app.HISTORY, false).header, /游客/);
 assert.match(menu(app.HISTORY).header, /云端/);
-assert.deepEqual(Array.from(menu(app.HISTORY).items, v => v.id), ['local', 'cloud']);
+assert.deepEqual(Array.from(menu(app.HISTORY).items, v => v.id), ['pause', 'local', 'cloud']);
+assert.equal(menu(app.HISTORY).items[0].enabled, false);
+controls.pauseError = true;
+assert.equal(menu(app.HISTORY).items[0].label, '重试读取平台历史状态');
+controls.pauseError = false;
+controls.paused = false;
+assert.equal(menu(app.HISTORY).items[0].label, '暂停平台历史');
+controls.paused = true;
+assert.equal(menu(app.HISTORY).items[0].label, '恢复平台历史');
 assert.ok(menu(LATER).items.every(v => v.danger));
 assert.equal(menu(app.FAVORITES).items[0].label, '新建收藏夹');
 const calls = [];
 controls.clear = local => calls.push(local);
 const historyMenu = menu(app.HISTORY);
-historyMenu.items[1].action();
+historyMenu.items[2].action();
 controls.detach();
-historyMenu.items[0].action();
+historyMenu.items[1].action();
 assert.deepEqual(calls, [false]);
 controls.groups = [{ tagid: -20, name: '全部关注' }, { tagid: 2, name: '技术' }];
 assert.equal(menu(app.FOLLOWING).items.length, 1);
@@ -268,7 +276,7 @@ assert.equal(menu(app.FOLLOWING).items[1].id, 'edit');
 
 // Run the page refresh lifecycle against delayed and failed reads.
 const personal = read('PersonalPage');
-const methods = ['refreshList', 'load', 'valid', 'pickGroup', 'deleteCurrent', 'clearanceChanged', 'contentResized'].map(name => {
+const methods = ['switchScope', 'aboutToAppear', 'refreshList', 'load', 'valid', 'pickGroup', 'deleteCurrent', 'clearanceChanged', 'contentResized'].map(name => {
   const start = personal.search(new RegExp('^  (?:private )?(?:async )?' + name + '\\(', 'm'));
   assert.notEqual(start, -1);
   return personal.slice(start, personal.indexOf('\n  }', start) + 4);
@@ -279,7 +287,7 @@ let directories = 0;
 const { Page, LibraryList } = runInNewContext(stripTypeScriptTypes(
   read('../ui/Pagination') + '\n' + read('LibraryListModel').replace(/^@Observed$/gm, '') +
   '\nclass Page { model = new LibraryListModel();\n' + methods.join('\n') + '\n}\n({Page, LibraryList})'), {
-  ...app, deleteContainer: async () => {}, Edge: { Top: 0, Bottom: 1 }, followingRevision: () => 1,
+  ...app, LATER, deleteContainer: async () => {}, Edge: { Top: 0, Bottom: 1 }, followingRevision: () => 1,
   listGroups: async () => { directories++; return controls.groups.slice(1); },
   library: async (_uid, _section, _folder, _cursor, group) => {
     groupsRequested.push(group);
@@ -287,6 +295,24 @@ const { Page, LibraryList } = runInNewContext(stripTypeScriptTypes(
   },
   Toast: { showIn: () => {} }
 });
+const historyControls = new LibraryControls();
+const historyLoads = [];
+const historyPage = Object.assign(new Page(), { section: app.HISTORY, controls: historyControls,
+  readPause: () => {}, page: { scroller: { scrollEdge: edge => assert.equal(edge, 0) } },
+  load: () => historyLoads.push([historyControls.scope, historyControls.query, historyPage.listing?.next]) });
+historyPage.aboutToAppear();
+historyControls.busy = true;
+historyControls.query = '流浪地球';
+historyControls.draft = ' 流浪地球2 ';
+historyControls.filterHistory('视频');
+assert.deepEqual(historyLoads.at(-1), ['视频', '流浪地球2', '']);
+historyPage.listing.next = '2';
+historyControls.draft = '';
+historyControls.filterHistory('直播');
+assert.deepEqual(historyLoads.at(-1), ['直播', '', '']);
+historyControls.detach();
+historyControls.filterHistory('专栏');
+assert.equal(historyLoads.length, 3);
 // Swapping panes adds the gesture inset while a destination covers the personal tab.
 const jumps = [];
 let offset = 186;
@@ -420,6 +446,16 @@ const live = await extra.library('7', app.HISTORY, '', '', -20, '直播');
 assert.equal(live.rows[0].link, 'https://live.bilibili.com/99');
 assert.equal(live.rows[0].cloudKey, 'live_55');
 assert.match(operations.at(-1).path, /type=live/);
+replies.push({ list: null, has_more: false });
+const emptyHistory = await extra.library('7', app.HISTORY, '', '', -20, '直播', 'GPT');
+assert.equal(emptyHistory.rows.length, 0);
+assert.equal(emptyHistory.next, '');
+for (const malformed of [{ has_more: false }, { list: null, has_more: true }]) {
+  replies.push(malformed);
+  await assert.rejects(extra.library('7', app.HISTORY, '', '', -20, '直播', 'GPT'), /历史列表读取未完成/);
+}
+replies.push({ list: null, has_more: false });
+await assert.rejects(extra.library('7', app.HISTORY, '', '', -20, '直播', '', true), /历史列表读取未完成/);
 replies.push({ list: [{ title: '专栏', kid: 8, history: { business: 'article', oid: 8 } }], has_more: true });
 assert.equal((await extra.library('7', app.HISTORY, '', '2', -20, '专栏', 'a & b')).next, '3');
 assert.match(operations.at(-1).path, /business=article&pn=2&keyword=a%20%26%20b/);

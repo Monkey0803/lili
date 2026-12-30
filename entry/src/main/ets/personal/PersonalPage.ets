@@ -68,42 +68,39 @@ export struct PersonalPage {
   @State selected: number[] = [];
   private readonly model: LibraryListModel = new LibraryListModel();
 
-  @State draft: string = '';
   @State bulk: boolean = false;
   @State chosen: EntryItem[] = [];
-  @State paused?: boolean = undefined;
-  @State pauseError: boolean = false;
   private pauseGeneration: number = 0;
 
   private async readPause(): Promise<void> {
     if (!this.accounts.current || this.section !== HISTORY) { return; }
     const token = ++this.pauseGeneration;
     const uid = this.accounts.current;
-    this.pauseError = false;
+    this.controls.pauseError = false;
     try {
       const value = await historyPaused();
-      if (uid === this.accounts.current && token === this.pauseGeneration) { this.paused = value; }
+      if (uid === this.accounts.current && token === this.pauseGeneration) { this.controls.paused = value; }
     } catch (_) {
       if (uid === this.accounts.current && token === this.pauseGeneration) {
-        this.paused = undefined;
-        this.pauseError = true;
+        this.controls.paused = undefined;
+        this.controls.pauseError = true;
       }
     }
   }
 
   private togglePause(): void {
-    if (this.paused === undefined) { this.readPause(); return; }
-    const value = !this.paused;
+    if (this.controls.paused === undefined) { this.readPause(); return; }
+    const value = !this.controls.paused;
     const id = this.model.stamp;
     const uid = this.accounts.current;
     this.confirm(value ? '暂停平台历史？' : '恢复平台历史？', '影响该账号的云端记录，本机停记设置保持不变。', async () => {
       this.pauseGeneration++;
-      this.paused = undefined;
+      this.controls.paused = undefined;
       try {
         await setHistoryPaused(value, () => this.valid(id, uid));
-        if (this.valid(id, uid)) { this.paused = value; }
+        if (this.valid(id, uid)) { this.controls.paused = value; }
       } catch (error) {
-        if (this.valid(id, uid)) { this.pauseError = true; }
+        if (this.valid(id, uid)) { this.controls.pauseError = true; }
         throw error as Error;
       }
     }, false);
@@ -128,9 +125,9 @@ export struct PersonalPage {
   }
 
   private switchScope(scope: string, query: string = ''): void {
-    if (this.controls.busy || this.controls.removing) { return; }
+    if ((this.controls.busy && this.section !== HISTORY) || this.controls.removing) { return; }
     this.controls.query = query.trim();
-    this.draft = this.controls.query;
+    this.controls.draft = this.controls.query;
     this.controls.scope = scope;
     this.bulk = false;
     this.chosen = [];
@@ -141,7 +138,6 @@ export struct PersonalPage {
   }
 
   private scopes(): string[] {
-    if (this.section === HISTORY && this.accounts.current) { return ['', '视频', '直播', '专栏']; }
     if (this.section === FAVORITES && !this.folder) { return ['', '订阅', '跨夹', '专栏', '话题']; }
     if (this.section === LATER) { return ['', '未看完', '已看完']; }
     return [];
@@ -208,18 +204,14 @@ export struct PersonalPage {
         }.width('100%')
       }
       Row({ space: $r('app.float.hui_space_s') }) {
-        HuiTextInput({ theme: this.ui, text: this.draft, limit: 60,
+        HuiTextInput({ theme: this.ui, text: this.controls.draft, limit: 60,
           placeholder: this.controls.scope === '跨夹' ? '搜索所有收藏夹中的视频' : '在列表中查找',
-          onChange: (v: string) => { this.draft = v; }, onSubmit: () => this.switchScope(this.controls.scope, this.draft) })
+          onChange: (v: string) => { this.controls.draft = v; }, onSubmit: () => this.switchScope(this.controls.scope, this.controls.draft) })
           .layoutWeight(1)
-        this.tool(() => '查找', () => this.switchScope(this.controls.scope, this.draft))
+        this.tool(() => '查找', () => this.switchScope(this.controls.scope, this.controls.draft))
         if (this.controls.query) { this.tool(() => '清除', () => this.switchScope(this.controls.scope)) }
       }.width('100%')
       Flex({ wrap: FlexWrap.Wrap, alignItems: ItemAlign.Center }) {
-        if (this.section === HISTORY && this.accounts.current) {
-          this.tool(() => this.paused === undefined ? (this.pauseError ? '重试读取平台历史状态' : '读取平台历史状态…') :
-            this.paused ? '恢复平台历史' : '暂停平台历史', () => this.togglePause())
-        }
         if (this.section === LATER) { this.tool(() => '全部连播', () => this.playAll()) }
         if (this.writable()) {
           this.tool(() => this.bulk ? '退出多选' : '多选', () => { this.bulk = !this.bulk; this.chosen = []; })
@@ -245,6 +237,10 @@ export struct PersonalPage {
     this.controls.shown = () => {
       if (this.section === FOLLOWING && this.model.revision !== followingRevision()) { this.load(); }
     };
+    if (this.section === HISTORY) {
+      this.controls.filterHistory = (scope: string) => this.switchScope(scope, this.controls.draft);
+      this.controls.togglePause = () => this.togglePause();
+    }
     this.controls.pick = (id: number) => this.pickGroup(id);
     this.controls.prepare = (kind: string) => this.prepare(kind);
     this.controls.clear = (local: boolean, viewed: boolean = false) => this.clear(local, viewed);
@@ -586,7 +582,7 @@ export struct PersonalPage {
   entries() {
     List({ scroller: this.page.scroller }) {
       if (this.section === PROFILE) { ListItem() { this.identity() } }
-      if (this.section === LATER || this.section === HISTORY || this.section === FAVORITES) {
+      if (this.section === LATER || this.section === FAVORITES) {
         ListItem() { this.filters() }.backgroundColor(readingSurface(this.wallpaperVisible)).borderRadius($r('app.float.hui_radius_card'))
       }
       ForEach(this.visibleRows(), (item: EntryItem) => {

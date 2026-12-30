@@ -40,7 +40,8 @@ import { DynamicPage } from '../dynamic/DynamicPage';
 import { Timeline } from '../dynamic/Timeline';
 import { Post } from '../dynamic/Activity';
 import { SettingsPage } from '../personal/SettingsPage';
-import { LibraryHeader } from '../personal/LibraryHeader';
+import { HISTORY } from '../personal/Library';
+import { HISTORY_FILTER_HEIGHT, HistoryFilters, LibraryHeader } from '../personal/LibraryHeader';
 import { compactLibrary } from '../personal/LibraryControls';
 import { PersonalPage } from '../personal/PersonalPage';
 import { Recent } from '../data/Recent';
@@ -788,9 +789,19 @@ struct Index {
     })
   }
 
+  private historyHeight(page: NavigationPage): number {
+    return page.section === HISTORY && this.accounts.current ? HISTORY_FILTER_HEIGHT : 0;
+  }
+
+  @Builder
+  historyFilters(page: NavigationPage) {
+    HistoryFilters({ controls: page.libraryControls })
+  }
+
   @Builder
   personal(page: NavigationPage) {
-    PersonalPage({ controls: page.libraryControls, accounts: this.accounts, page: page, topInset: this.titleInset(),
+    PersonalPage({ controls: page.libraryControls, accounts: this.accounts, page: page,
+      topInset: this.titleInset() + this.historyHeight(page) + (page.section === HISTORY ? 6 : 0),
       clearance: page.section ? this.pageClearance() : this.tabClearance(),
       section: page.section, folder: page.folder, recent: this.recent,
       scroll: (delta: number, offset: number) => {
@@ -938,7 +949,9 @@ struct Index {
   private pageTitle(name: string, page: NavigationPage): HdsNavigationTitleBarOptions {
     const title = name === 'library' && compactLibrary(page.section) ? '' : page.title;
     const options = titleOptions(this.ui, title, () => { this.pageHeader(name, page); });
-    if (name === 'search' && !this.searchEditing && options.content) {
+    if (name === 'library' && this.historyHeight(page) && options.content) {
+      options.content.bottomBuilder = { builder: () => { this.historyFilters(page); }, height: HISTORY_FILTER_HEIGHT };
+    } else if (name === 'search' && !this.searchEditing && options.content) {
       options.content.bottomBuilder = { builder: () => { this.searchFilters(); }, height: this.filterHeight() };
     }
     return options;

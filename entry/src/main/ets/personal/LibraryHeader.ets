@@ -1,8 +1,10 @@
-import { huiMenuOptions, HuiMenu, HuiTheme } from 'harmony_ui';
+import { deviceInfo } from '@kit.BasicServicesKit';
+import { READING_WIDTH } from '../ui/Responsive';
+import { HuiChipGroup, HuiChipGroupController, HuiChoiceChip, HuiTextInput, huiMenuOptions, HuiMenu, HuiTheme } from 'harmony_ui';
 import { IconAction } from '../ui/Appearance';
 import { MenuLabel } from '../ui/Menu';
 import { TITLE_HEIGHT } from '../ui/NavigationStyle';
-import { FAVORITES, FOLLOWING } from './Library';
+import { FAVORITES, FOLLOWING, HISTORY } from './Library';
 import { LibraryControls } from './LibraryControls';
 
 @Component
@@ -22,7 +24,15 @@ export struct LibraryHeader {
 
   build() {
     Row({ space: $r('app.float.hui_space_s') }) {
-      if (this.section === FOLLOWING) {
+      if (this.section === HISTORY) {
+        HuiTextInput({ theme: this.ui, compact: true, text: this.controls.draft, limit: 60,
+          placeholder: '在列表中查找', enterKeyType: EnterKeyType.Search,
+          onChange: (value: string) => {
+            this.controls.draft = value;
+            if (!value && this.controls.query) { this.controls.filterHistory(this.controls.scope); }
+          },
+          onSubmit: () => this.controls.filterHistory(this.controls.scope) }).layoutWeight(1)
+      } else if (this.section === FOLLOWING) {
         Row() {
           MenuLabel({ label: this.controls.groupLabel() })
             .bindMenu(HuiMenu(this.controls.groupOptions().inWindow(this.getUIContext()), this.ui), huiMenuOptions(this.ui))
@@ -49,6 +59,43 @@ export struct LibraryHeader {
       }
     }.width('100%').height(TITLE_HEIGHT)
       .padding({ left: $r('app.float.hui_title_leading'), right: $r('app.float.hui_space_s') })
-      .enabled(!this.controls.busy && !this.controls.removing).hitTestBehavior(HitTestMode.Transparent)
+      .enabled((this.section === HISTORY || !this.controls.busy) && !this.controls.removing).hitTestBehavior(HitTestMode.Transparent)
+  }
+}
+
+export const HISTORY_FILTER_HEIGHT: number = 48;
+const LABELS: string[] = ['全部', '视频', '直播', '专栏'];
+const CHIP_GAP: number = 8;
+
+@Component
+export struct HistoryFilters {
+  @Consume ui: HuiTheme;
+  @ObjectLink controls: LibraryControls;
+  @State widthVp: number = 0;
+  private readonly controller: HuiChipGroupController = new HuiChipGroupController('historyCategories');
+
+  private pick(index: number): void {
+    const scope = index === 0 ? '' : LABELS[index];
+    if (scope !== this.controls.scope) { this.controls.filterHistory(scope); }
+  }
+
+  build() {
+    Row() {
+      Row({ space: CHIP_GAP }) {
+        if (deviceInfo.apiAvailable('26.0.0')) {
+          HuiChipGroup({ controller: this.controller, theme: this.ui, labels: LABELS, edgeSpace: 0,
+            itemHeight: 36, groupHeight: 44, itemWidth: (this.widthVp - CHIP_GAP * (LABELS.length - 1)) / LABELS.length,
+            selectedIndex: LABELS.indexOf(this.controls.scope || LABELS[0]),
+            onSelectedIndexChange: (index: number) => this.pick(index) }).layoutWeight(1)
+        } else {
+          ForEach(LABELS, (label: string, index: number) => {
+            HuiChoiceChip({ theme: this.ui, compact: true, block: true, label: label,
+              selected: (this.controls.scope || LABELS[0]) === label, onPick: () => this.pick(index) }).layoutWeight(1)
+          })
+        }
+      }.width('100%').onSizeChange((_, size) => { this.widthVp = Number(size.width); })
+    }.width('100%').constraintSize({ maxWidth: READING_WIDTH }).height(HISTORY_FILTER_HEIGHT)
+      .padding({ left: $r('app.float.hui_space_l'), right: $r('app.float.hui_space_l') })
+      .enabled(!this.controls.removing)
   }
 }
