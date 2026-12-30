@@ -5,7 +5,7 @@ import { homeButtonBackground, TITLE_HEIGHT } from '../ui/NavigationStyle';
 import { NavigationPage } from './NavigationPage';
 import { SHORT_SCROLL } from '../ui/ScrollNavigation';
 import { HuiChipGroup, HuiChipGroupController, huiExtent, huiMenuOptions, HuiIconButton, HuiMaterial, HuiMenu, HuiSurface, HuiTheme } from 'harmony_ui';
-import { IconAction } from '../ui/Appearance';
+import { IconAction, readingSurface } from '../ui/Appearance';
 import { choiceMenu } from '../ui/Menu';
 import { CATEGORIES, ORDERS, isFollowList } from '../series/Series';
 import { Accounts } from '../account/Accounts';
@@ -215,10 +215,17 @@ export struct NavigationHeader {
 
 @Component
 export struct RefreshHeader {
+  @Prop showTitle: boolean = false;
   page: NavigationPage = new NavigationPage();
 
   build() {
     Row({ space: $r('app.float.hui_space_s') }) {
+      if (this.showTitle) {
+        Text(this.page.title).fontSize($r('app.float.hui_font_size_title')).fontWeight(FontWeight.Medium)
+          .fontColor($r('app.color.ink')).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+          .padding($r('app.float.hui_space_s')).backgroundColor(readingSurface(true))
+          .borderRadius($r('app.float.hui_radius_media')).margin({ left: $r('app.float.hui_title_leading') })
+      }
       Blank()
       RefreshAction(this.page)
     }.width('100%').height(TITLE_HEIGHT).padding({ right: $r('app.float.hui_space_s') }).hitTestBehavior(HitTestMode.Transparent)

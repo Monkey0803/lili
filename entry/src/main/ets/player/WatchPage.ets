@@ -29,7 +29,7 @@ import { FollowButton } from '../series/FollowButton';
 import { VideoRoute, VideoTarget } from './VideoRoute';
 import { emptyEdges } from '../ui/SafeArea';
 import { HuiCustomDialog, HuiVideoPlayer, HuiVideoControlsTimer, HuiEdges, HuiSheet, HuiTheme, HuiSurface, HuiMaterial, HuiButton } from 'harmony_ui';
-import { wallpaperInset, IconAction } from '../ui/Appearance';
+import { IconAction } from '../ui/Appearance';
 import { Toast } from 'toast_kit';
 import { common } from '@kit.AbilityKit';
 import { CaptionSheet } from './CaptionSheet';
@@ -59,7 +59,8 @@ const PANEL_WIDTH: number = 350;
 
 @Component
 export struct WatchPage {
-  @Consume wallpaperVisible: boolean;
+  // Keep nested comments and recommendations on the plain theme without changing other routes.
+  @Provide({ allowOverride: 'wallpaperVisible' }) wallpaperVisible: boolean = false;
   @Prop clearance: number = 0;
   @Prop portraitTop: number = 0;
   @Consume ui: HuiTheme;
@@ -1339,7 +1340,7 @@ export struct WatchPage {
           .translate({ y: 8 * (1 - this.chromeProgress) + 6 * (1 - this.detailProgress) })
           .onAppear(() => this.enterDetails())
           .flexBasis(this.detailPane ? this.detailPane : 0).visibility(this.fullLayout() ? Visibility.None : Visibility.Visible)
-      }.width('100%').height('100%').backgroundColor(this.fullLayout() ? Color.Black : wallpaperInset(this.wallpaperVisible))
+      }.width('100%').height('100%').backgroundColor(this.fullLayout() ? Color.Black : $r('app.color.start'))
         .padding({ top: this.enteringLandscape ? this.portraitTop : 0 })
         .onSizeChange((_old: SizeOptions, size: SizeOptions) => {
           if (Number(size.width) <= 1 || Number(size.height) <= 1) { return; }

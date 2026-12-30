@@ -215,13 +215,27 @@ for (const [uri, transparency, active] of [
   assert.equal(readingSurface(root.wallpaperVisible), active ? 'app.color.wallpaper_reading' : 'transparent');
 }
 assert.match(navigation, /PageWallpaper\(\)\s+this\.tabsView\(\)/);
-assert.match(navigation, /PageWallpaper\(\)\s+this\.destinationContent\(name, page\)/);
+assert.match(navigation, /if \(name !== 'player'\) \{ PageWallpaper\(\) \}\s+this\.destinationContent\(name, page\)/);
 // Window height belongs to page backgrounds only. The preview must size itself to the sheet.
 assert.match(navigation, /this\.wallpaperHeight = windowHeight;/);
 assert.match(appearance, /coverHeight: this\.wallpaperHeight/);
 assert.match(appearance, /height\(this\.coverHeight \|\| '100%'\)/);
 assert.match(appearance, /Stack\(\{ alignContent: Alignment.TopStart \}\)[\s\S]*?clip\(true\)/);
 assert.doesNotMatch(view('personal/SettingsPage'), /coverHeight:/);
-assert.match(view('player/WatchPage'), /this\.fullLayout\(\) \? Color\.Black : wallpaperInset/);
+const watch = view('player/WatchPage');
+assert.match(watch, /@Provide\(\{ allowOverride: 'wallpaperVisible' \}\).*: boolean = false/);
+assert.match(watch, /this\.fullLayout\(\) \? Color\.Black : \$r\('app.color.start'\)/);
+assert.doesNotMatch(watch, /wallpaperInset|@Consume wallpaperVisible/);
+const creator = view('dynamic/CreatorHeader');
+assert.doesNotMatch(creator, /height\(TITLE_HEIGHT\).*backgroundColor/);
+assert.match(creator, /readingSurface\(this.wallpaperVisible\)/);
+const space = view('dynamic/DynamicPage').split('  space() {')[1].split('  build() {')[0];
+assert.match(space, /this\.tab\('动态', 1\)\s+\}\.backgroundColor\(readingSurface/);
+assert.doesNotMatch(space, /backgroundColor\(wallpaperSurface/);
+assert.match(navigation, /showTitle: name === 'season' && this\.wallpaperVisible/);
+const details = view('series/SeriesPage').split('details(s: Season, v: VideoInfo)')[1];
+assert.doesNotMatch(details, /scrollBar\(BarState.Off\).*backgroundColor/);
+assert.match(details, /readingSurface\(this.wallpaperVisible\)/);
+assert.match(view('series/EpisodePicker'), /readingSurface\(this.wallpaperVisible\)/);
 assert.match(view('account/AccountPage'), /QRCode\(.*\.backgroundColor\(Color\.White\)/);
 console.log('PASS wallpaper visibility, card colors, navigation coverage, video and QR isolation');

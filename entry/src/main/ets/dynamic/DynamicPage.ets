@@ -1,4 +1,4 @@
-import { wallpaperSurface, wallpaperInset } from '../ui/Appearance';
+import { readingSurface, wallpaperSurface, wallpaperInset } from '../ui/Appearance';
 import { MotionPolicy } from 'harmony_motion';
 import { FirstBatch } from '../motion/FirstBatch';
 import { tileId } from '../motion/HomeTransition';
@@ -147,7 +147,7 @@ export struct DynamicPage {
         }.layoutWeight(1)
         if (!full) { Text('详情').fontSize($r('app.float.hui_font_size_caption')).fontColor(this.ui.accent).height($r('app.float.hui_size_32')) }
       }.width('100%')
-    }.padding($r('app.float.hui_space_m')).width('100%').borderRadius(this.model.uid ? 0 : $r('app.float.hui_radius_card')).backgroundColor(wallpaperSurface(this.wallpaperVisible))
+    }.padding($r('app.float.hui_space_m')).width('100%').borderRadius(this.model.uid && !this.wallpaperVisible ? 0 : $r('app.float.hui_radius_card')).backgroundColor(wallpaperSurface(this.wallpaperVisible))
       .onClick(() => { if (!full) { this.open(item); } })
   }
 
@@ -161,7 +161,7 @@ export struct DynamicPage {
   @Builder
   feed() {
     List({ scroller: this.model.uid ? this.activities : this.page.scroller,
-      space: this.model.uid ? 0 : huiExtent(this.getUIContext(), $r('app.float.hui_space_dense')) }) {
+      space: this.model.uid && !this.wallpaperVisible ? 0 : huiExtent(this.getUIContext(), $r('app.float.hui_space_dense')) }) {
       if (this.model.current) {
         ListItem() { this.card(this.model.current, true) }
       } else {
@@ -178,7 +178,9 @@ export struct DynamicPage {
       .edgeEffect(EdgeEffect.Spring, SHORT_SCROLL)
       .nestedScroll({ scrollForward: this.model.uid ? NestedScrollMode.PARENT_FIRST : NestedScrollMode.SELF_ONLY,
         scrollBackward: this.model.uid ? NestedScrollMode.SELF_FIRST : NestedScrollMode.SELF_ONLY })
-      .divider(this.model.uid ? { strokeWidth: 1, color: $r('app.color.subtle'), startMargin: 12, endMargin: 12 } : null)
+      .padding(this.model.uid && this.wallpaperVisible ? { left: $r('app.float.hui_space_l'),
+        right: $r('app.float.hui_space_l'), top: $r('app.float.hui_space_s') } : 0)
+      .divider(this.model.uid && !this.wallpaperVisible ? { strokeWidth: 1, color: $r('app.color.subtle'), startMargin: 12, endMargin: 12 } : null)
       .opacity(this.entrance.opacity)
       .translate({ y: this.entrance.offset })
       .onVisibleAreaChange([0], (visible: boolean) => this.entrance.visibility(visible))
@@ -211,10 +213,14 @@ export struct DynamicPage {
         back: this.back, login: this.login, refresh: () => this.page.refresh() })
       Scroll(this.page.scroller) {
         Column() {
-          CreatorHeader({ model: this.model, login: this.login, browse: (section: string) => {
-            if (!this.model.user && section === COMMON) { this.login(); return; }
-            this.directory.open(this.model.uid, this.model.user, section);
-          } })
+          Column() {
+            CreatorHeader({ model: this.model, login: this.login, browse: (section: string) => {
+              if (!this.model.user && section === COMMON) { this.login(); return; }
+              this.directory.open(this.model.uid, this.model.user, section);
+            } })
+          }.width('100%').padding(this.wallpaperVisible ? {
+            left: $r('app.float.hui_space_l'), right: $r('app.float.hui_space_l'),
+            top: $r('app.float.hui_space_s'), bottom: $r('app.float.hui_space_s') } : 0)
             .onSizeChange((_old: SizeOptions, size: SizeOptions) => {
               this.headerHeight = Number(size.height);
               this.updateHeader();
@@ -225,14 +231,17 @@ export struct DynamicPage {
               Row() {
                 this.tab('视频投稿', 0)
                 this.tab('动态', 1)
-              }.width('100%')
+              }.backgroundColor(readingSurface(this.wallpaperVisible))
+                .borderRadius($r('app.float.hui_radius_media'))
               Row() {
                 Row().height($r('app.float.hui_indicator_height')).width($r('app.float.hui_size_26'))
                   .backgroundColor(this.ui.accent).borderRadius($r('app.float.hui_radius_indicator'))
               }.width('50%').constraintSize({ maxWidth: $r('app.float.creator_tab_width') }).justifyContent(FlexAlign.Center)
                 .hitTestBehavior(HitTestMode.None)
                 .translate({ x: (100 * this.progress) + '%' })
-            }.width('100%').height($r('app.float.hui_tap_target_size')).backgroundColor(wallpaperSurface(this.wallpaperVisible))
+            }.width('100%').height($r('app.float.hui_tap_target_size'))
+              .padding(this.wallpaperVisible ? { left: $r('app.float.hui_space_l'), right: $r('app.float.hui_space_l') } : 0)
+              .backgroundColor(this.wallpaperVisible ? Color.Transparent : $r('app.color.surface'))
             Swiper(this.swiper) {
               CreatorUploads({ list: this.submissions, scroller: this.uploads, active: this.model.videos,
                 clearance: this.clearance, play: this.play, search: (keyword: string) => {

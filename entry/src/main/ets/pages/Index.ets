@@ -947,7 +947,7 @@ struct Index {
       LibraryHeader({ controls: page.libraryControls, section: page.section, folder: page.folder, folderName: page.folder ? page.title : '',
         signedIn: !!this.accounts.current })
     } else if (name === 'wall' || name === 'library' || name === 'season') {
-      RefreshHeader({ page: page })
+      RefreshHeader({ page: page, showTitle: name === 'season' && this.wallpaperVisible })
     }
   }
 
@@ -963,7 +963,8 @@ struct Index {
   }
 
   private pageTitle(name: string, page: NavigationPage): HdsNavigationTitleBarOptions {
-    const title = name === 'library' && compactLibrary(page.section) ? '' : page.title;
+    const customTitle = (name === 'library' && compactLibrary(page.section)) || (name === 'season' && this.wallpaperVisible);
+    const title = customTitle ? '' : page.title;
     const options = titleOptions(this.ui, title, () => { this.pageHeader(name, page); });
     if (name === 'library' && this.libraryFilterHeight(page) && options.content) {
       options.content.bottomBuilder = { builder: () => { this.libraryFilters(page); }, height: LIBRARY_FILTER_HEIGHT };
@@ -1020,7 +1021,7 @@ struct Index {
   destinationPage(name: string, page: NavigationPage) {
     NavDestination() {
       Stack() {
-        PageWallpaper()
+        if (name !== 'player') { PageWallpaper() }
         this.destinationContent(name, page)
       }.width('100%').height('100%')
     }.titleBar(this.pageTitle(name, page)).titleMode(HdsNavDestinationTitleMode.MINI)

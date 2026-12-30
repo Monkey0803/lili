@@ -277,7 +277,8 @@ export struct SeriesPage {
                 }
               }.width('100%')
             }.layoutWeight(1).alignItems(HorizontalAlign.Start)
-          }.width('100%')
+          }.width('100%').padding(this.wallpaperVisible ? $r('app.float.hui_space_m') : 0)
+            .backgroundColor(readingSurface(this.wallpaperVisible)).borderRadius($r('app.float.hui_radius_media'))
           if (this.notice) {
             RetryAction({ message: this.notice, label: '刷新详情', run: () => this.changed() })
           }
@@ -288,17 +289,20 @@ export struct SeriesPage {
               Text('继续播放  ·  ' + timeLabel(this.history[0].progress) + '  ' + this.history[0].note)
                 .fontSize($r('app.float.hui_font_size_section')).fontColor(this.ui.accent).height($r('app.float.hui_control_compact')).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).layoutWeight(1)
             }.height($r('app.float.hui_control_small')).width('100%').accessibilityGroup(true).accessibilityRole(AccessibilityRoleType.BUTTON)
-              .onClick(() => this.play(v, this.history[0].cid))
+              .padding(wallpaperPadding(this.wallpaperVisible)).backgroundColor(readingSurface(this.wallpaperVisible))
+              .borderRadius($r('app.float.hui_radius_media')).onClick(() => this.play(v, this.history[0].cid))
           }
           if (v.parts.length) {
             EpisodePreview({ video: v, history: this.history, select: (cid: number) => this.play(v, cid),
               open: (index: number) => { if (!this.detailOverlay) { this.panelStart = index; this.detailOverlay = '选集'; } } })
           } else {
             Text('暂无可播放剧集').fontWeight(FontWeight.Bold).fontColor($r('app.color.ink'))
+              .padding(this.wallpaperVisible ? $r('app.float.hui_space_s') : 0)
+              .backgroundColor(readingSurface(this.wallpaperVisible)).borderRadius($r('app.float.hui_radius_media'))
           }
         }.alignItems(HorizontalAlign.Start).padding({ top: $r('app.float.hui_space_s'), bottom: $r('app.float.hui_space_xs') })
       }
-    }.scrollBar(BarState.Off).height('100%').width('100%').backgroundColor(readingSurface(this.wallpaperVisible))
+    }.scrollBar(BarState.Off).height('100%').width('100%')
       .contentStartOffset(this.topInset)
       .onWillScroll((_delta: number, _state: ScrollState, source: ScrollSource) => {
         this.manualScroll = huiIsUserScroll(source);

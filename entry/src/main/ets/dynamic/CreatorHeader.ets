@@ -64,6 +64,8 @@ export struct CreatorHeader {
         Text('UID ' + this.model.uid).fontSize($r('app.float.hui_font_size_label')).fontColor($r('app.color.secondary'))
       }
     }.alignItems(HorizontalAlign.Start).layoutWeight(1)
+      .padding(small && this.wallpaperVisible ? $r('app.float.hui_space_s') : 0)
+      .backgroundColor(readingSurface(small && this.wallpaperVisible)).borderRadius($r('app.float.hui_radius_media'))
     CreatorFollow({ model: this.model, login: this.login })
   }
 
@@ -83,7 +85,7 @@ export struct CreatorHeader {
           Blank()
         }
         IconAction({ compact: true, label: '刷新', symbol: $r('sys.symbol.arrow_clockwise'), run: this.refresh })
-      }.height(TITLE_HEIGHT).width('100%').backgroundColor(readingSurface(this.wallpaperVisible)).padding({ left: $r('app.float.hui_space_s'), right: $r('app.float.hui_space_s') })
+      }.height(TITLE_HEIGHT).width('100%').padding({ left: $r('app.float.hui_space_s'), right: $r('app.float.hui_space_s') })
     } else {
       Column({ space: $r('app.float.hui_space_m') }) {
         Row({ space: $r('app.float.hui_space_m') }) { this.identity(false) }.width('100%')
@@ -108,9 +110,11 @@ export struct CreatorHeader {
         } else if (this.model.profileError) {
           RetryAction({ message: '资料加载失败', run: () => this.model.author() })
         }
-      }.padding({ left: $r('app.float.hui_space_xl'), right: $r('app.float.hui_space_xl'),
+      }.padding(this.wallpaperVisible ? $r('app.float.hui_space_m') :
+        { left: $r('app.float.hui_space_xl'), right: $r('app.float.hui_space_xl'),
         top: $r('app.float.hui_space_dense'), bottom: $r('app.float.hui_space_xl') })
         .alignItems(HorizontalAlign.Start).width('100%').backgroundColor(readingSurface(this.wallpaperVisible))
+        .borderRadius(this.wallpaperVisible ? $r('app.float.hui_radius_media') : 0)
     }
   }
 }

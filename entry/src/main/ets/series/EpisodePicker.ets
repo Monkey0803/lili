@@ -1,3 +1,4 @@
+import { readingSurface, wallpaperPadding } from '../ui/Appearance';
 import { Motion, MotionStyle, Tempo } from 'harmony_motion';
 import { SHORT_SCROLL } from '../ui/ScrollNavigation';
 import { HuiChoiceChip, HuiSheetHeader, HuiTheme, huiExtent } from 'harmony_ui';
@@ -65,6 +66,7 @@ struct EpisodeRow {
 
 @Component
 export struct EpisodePreview {
+  @Consume wallpaperVisible: boolean;
   @Prop video: VideoInfo;
   @Prop @Watch('locate') history: EntryItem[];
   @State columns: number = 5;
@@ -106,7 +108,8 @@ export struct EpisodePreview {
         Text('全 ' + this.video.parts.length + ' 集  ›').fontSize($r('app.float.hui_font_size_section'))
           .fontColor($r('app.color.secondary')).height($r('app.float.hui_control_small'))
           .accessibilityText('全部选集').accessibilityRole(AccessibilityRoleType.BUTTON).onClick(() => this.open(this.anchor))
-      }.width('100%')
+      }.width('100%').padding(wallpaperPadding(this.wallpaperVisible))
+        .backgroundColor(readingSurface(this.wallpaperVisible)).borderRadius($r('app.float.hui_radius_media'))
       if (this.video.parts.length <= this.pageSize()) {
         this.rows(0, this.video.parts.length)
       } else {
@@ -126,6 +129,8 @@ export struct EpisodePreview {
           })
         Text((this.page() + 1) + ' / ' + Math.ceil(this.video.parts.length / this.pageSize()))
           .fontSize($r('app.float.hui_font_size_label')).fontColor($r('app.color.secondary'))
+          .padding(this.wallpaperVisible ? $r('app.float.hui_space_xs') : 0)
+          .backgroundColor(readingSurface(this.wallpaperVisible)).borderRadius($r('app.float.hui_radius_media'))
       }
     }.width('100%').onAreaChange((_: Area, area: Area) => { this.columns = episodeColumns(Number(area.width)); })
   }
