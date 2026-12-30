@@ -12,6 +12,7 @@ export class SystemPlayer {
   async attach(_host: common.UIAbilityContext, _multiple: boolean, _cover: string): Promise<void> {}
   async updateArtwork(_cover: string): Promise<void> {}
   describe(_cid: number, _title: string, _artist: string): void {}
+  skip(_direction: number): number { return 0; }
   sync(_force: boolean = false): void {}
   allow(_enabled: boolean): void {}
   visibility(_visible: boolean): void {}

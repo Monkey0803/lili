@@ -338,3 +338,9 @@ export async function passportRequest(path: string, cookie: string, fields?: Rec
 export async function requestSegments(bvid: string, cid: number, categories: string[]): Promise<string> {
   return "[]";
 }
+
+// The offline bundle has no network access or writable segment service.
+export async function shortTarget(_url: string): Promise<string> { throw new Error('离线测试不解析短链接'); }
+export async function writeSegment(_vote: boolean, _body: string): Promise<number> { return 503; }
+export async function heatData(_aid: number, _cid: number, _bvid: string): Promise<string> { return '[]'; }
+export async function storyboardIndex(_url: string): Promise<ArrayBuffer> { return new ArrayBuffer(0); }
