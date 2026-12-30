@@ -595,9 +595,10 @@ const areas = [area(0, 80, 0, 40), area(30, 0, 0, 0), area(0, 0, 0, 50)];
 const listeners = new Map();
 let extended = true;
 let status = 1;
+let windowHeightPx = 2832;
 const target = {
   getWindowStatus: () => status,
-  getWindowProperties: () => ({ isLayoutFullScreen: extended }),
+  getWindowProperties: () => ({ isLayoutFullScreen: extended, windowRect: {height: windowHeightPx} }),
   getWindowAvoidArea: type => areas[type],
   on: (name, callback) => listeners.set(name, callback),
   off: (name, callback) => { assert.equal(listeners.get(name), callback); listeners.delete(name); }
@@ -613,20 +614,30 @@ const { SafeArea, huiClearance } = runInNewContext(stripTypeScriptTypes(runtime)
 const ui = { getHostContext: () => ({}), px2vp: value => value / 2 };
 const binding = new SafeArea();
 const snapshots = [];
-const publish = (edges, full) => snapshots.push({ ...edges, full });
+const windowHeights = [];
+const publish = (edges, full, height) => {
+  snapshots.push({ ...edges, full });
+  windowHeights.push(height);
+};
 const pending = binding.attach(ui, publish);
 binding.detach();
 await pending;
 assert.equal(listeners.size, 0);
 await binding.attach(ui, publish);
 assert.deepEqual(snapshots.at(-1), { top: 40, bottom: 25, left: 15, right: 0, full: true });
+assert.equal(windowHeights.at(-1), 1416, 'wallpaper covers the entire window including system bar areas');
 const stale = listeners.get('avoidAreaChange');
 await binding.attach(ui, publish);
 stale();
 assert.equal(snapshots.length, 2);
+listeners.get('avoidAreaChange')();
+assert.equal(windowHeights.at(-1), 1416, 'keyboard avoidance alone must not resize the wallpaper');
+windowHeightPx = 1320;
 areas[1] = area(0, 0, 100, 0);
 listeners.get('windowSizeChange')();
 assert.equal(snapshots.at(-1).right, 50);
+const landscapeInsets = snapshots.at(-1);
+assert.equal(windowHeights.at(-1), 660, 'split-screen updates the wallpaper with the window');
 extended = false;
 status = 5;
 listeners.get('windowStatusChange')();
@@ -687,7 +698,7 @@ assert.equal(layout.pageClearance(), 16);
 assert.equal(layout.destinationPadding('sms', {}).bottom, 0);
 const caption = read('player/WatchPage').match(/^  private captionPadding\(\): Padding \{[\s\S]*?^  \}/m)[0];
 const Caption = runInNewContext(stripTypeScriptTypes('class Caption {\n' + caption + '\n}\nCaption'));
-const overlay = Object.assign(new Caption(), { insets: snapshots[2], heightVp: 400, look: { bottom: 4 },
+const overlay = Object.assign(new Caption(), { insets: landscapeInsets, heightVp: 400, look: { bottom: 4 },
   fullscreen: true, controls: true, controlsHeight: 104 });
 assert.deepEqual({ ...overlay.captionPadding() }, { left: 0, right: 50, bottom: 104 });
 overlay.controls = false;

@@ -166,10 +166,11 @@ export function wallpaperPadding(visible: boolean, bottom: boolean = false): Pad
 export struct WallpaperBackground {
   @Prop uri: string;
   @Prop transparency: number;
+  @Prop coverHeight: number = 0;
 
   build() {
     if (this.uri) {
-      Image(this.uri).objectFit(ImageFit.Cover).width('100%').height('100%')
+      Image(this.uri).objectFit(ImageFit.Cover).width('100%').height(this.coverHeight || '100%')
         .opacity((100 - this.transparency) / 100)
         .draggable(false).hitTestBehavior(HitTestMode.None).accessibilityLevel('no')
     }
@@ -179,8 +180,13 @@ export struct WallpaperBackground {
 @Component
 export struct PageWallpaper {
   @Consume wallpaper: Wallpaper;
+  @Consume wallpaperHeight: number;
 
   build() {
-    WallpaperBackground({ uri: this.wallpaper.uri, transparency: this.wallpaper.transparency })
+    Stack({ alignContent: Alignment.TopStart }) {
+      WallpaperBackground({ uri: this.wallpaper.uri, transparency: this.wallpaper.transparency,
+        coverHeight: this.wallpaperHeight })
+    }.width('100%').height('100%').clip(true)
+      .hitTestBehavior(HitTestMode.None).accessibilityLevel('no')
   }
 }

@@ -10,7 +10,7 @@ export class SafeArea {
   private observer: HuiInsetObserver = new HuiInsetObserver();
   private generation: number = 0;
 
-  async attach(ui: UIContext, publish: (edges: HuiEdges, extended: boolean) => void): Promise<void> {
+  async attach(ui: UIContext, publish: (edges: HuiEdges, extended: boolean, windowHeight: number) => void): Promise<void> {
     this.detach();
     const generation = this.generation;
     const host = ui.getHostContext();
@@ -20,7 +20,13 @@ export class SafeArea {
     catch { console.warn('Lili window insets unavailable'); return; }
     if (generation !== this.generation) { return; }
     // Index expands both system edges in split-screen as well as fullscreen.
-    this.observer.attach(win, ui, publish, true);
+    this.observer.attach(win, ui, (edges: HuiEdges, extended: boolean) => {
+      // RESIZE shortens the content area, but only a real window resize should change the wallpaper crop.
+      let height = 0;
+      try { height = ui.px2vp(win.getWindowProperties().windowRect.height); }
+      catch (_) { /* Fall back to the measured page while the window is detached. */ }
+      publish(edges, extended, height);
+    }, true);
   }
 
   refresh(): void { this.observer.refresh(); }

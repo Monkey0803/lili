@@ -76,6 +76,7 @@ struct Index {
   @Provide ui: HuiTheme = appearance(false, 'adaptive');
   @Provide @Watch('wallpaperChanged') wallpaper: Wallpaper = new Wallpaper();
   @Provide wallpaperVisible: boolean = false;
+  @Provide wallpaperHeight: number = 0;
   // Cards only depend on visibility, not on every movement of the transparency slider.
   private wallpaperChanged(): void {
     if (this.wallpaperVisible !== this.wallpaper.visible) { this.wallpaperVisible = this.wallpaper.visible; }
@@ -219,7 +220,8 @@ struct Index {
   aboutToAppear(): void {
     const context = this.getUIContext().getHostContext();
     if (context) {
-      this.safeArea.attach(this.getUIContext(), (edges: HuiEdges, extended: boolean) => {
+      this.safeArea.attach(this.getUIContext(), (edges: HuiEdges, extended: boolean, windowHeight: number) => {
+        this.wallpaperHeight = windowHeight;
         this.extended = extended;
         this.edges = edges;
       });
