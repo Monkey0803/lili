@@ -2,6 +2,8 @@ import { Timeline } from './Timeline';
 import { TimelineThumbnail } from './TimelineOverlay';
 import { accessibility } from '@kit.AccessibilityKit';
 import { RestoreFrame } from '../ui/ListPositions';
+import { SpeedFeedback } from './SpeedFeedback';
+import { LevelFeedback } from './LevelFeedback';
 import { GestureHint } from './GestureHint';
 import { Motion, MotionStyle, NativeTransition, MotionPolicy, Tempo } from 'harmony_motion';
 import { PHONE_ROTATION, PhoneRotation } from './PhoneRotation';
@@ -15,7 +17,8 @@ import { WatchInfo } from './WatchInfo';
 import { WatchActions } from './WatchActions';
 import { WatchPicker } from './WatchPicker';
 import { resumePoint, watchProgress } from './WatchProgress';
-import { doubleTapDirection, panPosition, panLevel } from './WatchGesture';
+import { pulse } from './GestureFeedback';
+import { AspectChoice, HoldPath, Swipe, ratioKey, verticalZone, panPosition, panLevel } from './WatchGesture';
 import { detailWidth, PANE_GAP, PLAYER_FOOTER } from '../ui/Responsive';
 import { EpisodeWalk, collectionOrder, hasNeighbor } from './EpisodeOrder';
 import { startup } from './Startup';
@@ -33,7 +36,7 @@ import { IconAction } from '../ui/Appearance';
 import { Toast } from 'toast_kit';
 import { common } from '@kit.AbilityKit';
 import { CaptionSheet } from './CaptionSheet';
-import { Captions, CaptionStyle, readStyle, frameWidth, frameHeight } from './Captions';
+import { RATIOS, Captions, CaptionStyle, readStyle, frameWidth, frameHeight } from './Captions';
 import { PlayPlan } from './PlayPlan';
 import { PlaySheet } from './PlaySheet';
 import { SystemPlayer } from './SystemPlayer';
@@ -49,13 +52,16 @@ import { chapters, Point, publicLink, Suggestions } from './VideoDetails';
 import { VideoShot } from './VideoShot';
 import { copyLink, shareLink, shareFrame } from './ShareVideo';
 import { Line, detail, VideoUnavailable, CollectionItem, VideoInfo, Part, count, timeLabel, QUALITIES } from '../data/Bili';
-import { Playback, RATES } from './Playback';
+import { Playback, RATES, HOLD_RATES } from './Playback';
 import { DanmakuSheet } from './DanmakuSheet';
 import { Composer, DanmakuStyle, styleFrom, resetDisplay } from './Danmaku';
 import { Barrage } from './Barrage';
 import { PlayerWindow } from './PlayerWindow';
 
 const PANEL_WIDTH: number = 350;
+
+// Shared vertical distance in vp for a unit gain swipe.
+const LEVEL_TRAVEL: number = 360;
 
 @Component
 export struct WatchPage {
@@ -235,7 +241,7 @@ export struct WatchPage {
   @State drag: number = -1;
   @State captions: Captions = new Captions();
   @State look: CaptionStyle = new CaptionStyle();
-  @State @Watch('ratioChanged') ratio: number = 0;
+  @State ratio: number = 0;
   private captionTimer: number = -1;
   @State mini: boolean = false;
   @State plan: PlayPlan = new PlayPlan();
@@ -285,6 +291,7 @@ export struct WatchPage {
   @State volumePanelId: number = 0;
   @State requestedVolume: number | undefined = undefined;
   @State panKind: string = '';
+  private verticalOffset: number = 0;
   private initial: number = 0;
 
   private initialOpen: boolean = true;
@@ -304,7 +311,7 @@ export struct WatchPage {
       if (level === undefined && this.requestedVolume !== undefined) { this.volumePanelId++; }
       this.requestedVolume = level;
     }, (text: string, percent?: number) => {
-      if (this.active && !this.mini && !this.panel && !this.locked &&
+      if (this.active && !this.mini && !this.panel && !this.locked && !this.player.boosting &&
         (!this.panKind || this.panKind === '音量')) { this.feedback(text, percent); }
     });
     if (this.flying && !MotionPolicy.reduced) { this.detailProgress = 0; }
@@ -317,6 +324,7 @@ export struct WatchPage {
     this.plan.qualities(this.recent.playbackQuality(this.uid, false, QUALITIES),
       this.recent.playbackQuality(this.uid, true, QUALITIES));
     this.player.networkQuality = (mobile: boolean) => this.plan.quality(mobile);
+    this.player.holdRate = this.recent.option(this.uid, 'holdRate', HOLD_RATES, 2);
     this.player.defaults(this.plan.quality(false), this.recent.option(this.uid, 'rate', RATES, 1));
     this.showDanmaku = this.recent.setting(this.uid, 'showDm', true);
     this.captions.autoSelect = this.recent.setting(this.uid, 'showSub', false);
@@ -385,6 +393,7 @@ export struct WatchPage {
       this.feedback('后台播放不可用');
     };
     this.player.changed = (force: boolean) => {
+      if (this.interacting && (!this.player.ready || (!this.panKind && !this.player.boosting))) { this.cancelGesture(); }
       this.syncKeepAwake();
       if (!this.player.ready && this.quickMenu) { this.quickMenu = ''; }
       if (this.player.ready || this.player.reconnecting) { this.automatic = undefined; }
@@ -444,6 +453,7 @@ export struct WatchPage {
   }
 
   aboutToDisappear(): void {
+    this.cancelGesture();
     this.detailMotion.cancel();
     this.resetChrome();
     this.rotationReady = false;
@@ -660,7 +670,15 @@ export struct WatchPage {
     this.saveTimer = setTimeout(() => this.saveStyle(), 250);
   }
 
-  ratioChanged(): void { this.player.setRatio(this.ratio); }
+  private applyAspect(base: number, fill: boolean): boolean {
+    const mode = fill ? 1 : base;
+    if (!this.player.setRatio(mode)) { return false; }
+    this.aspect.base = base;
+    this.aspect.fill = fill;
+    this.ratio = mode;
+    if (this.aspectKey) { this.recent.saveOption(this.uid, this.aspectKey, this.aspect.encoded()); }
+    return true;
+  }
 
   private saveCaptionStyle(): void {
     this.captionTimer = -1;
@@ -798,6 +816,7 @@ export struct WatchPage {
   }
 
   private start(): void {
+    this.restoreAspect();
     this.clipPreview = undefined;
     this.timeline = new Timeline();
     this.quickMenu = '';
@@ -833,12 +852,143 @@ export struct WatchPage {
     this.resume = 0;
   }
 
+  private path: HoldPath = new HoldPath();
+  private swipe: Swipe = new Swipe();
+  private touchX: number = -1;
+  private touchStart: number = 0;
+  private touchTop: number = 0;
+  private offsetX: number = 0;
+  private multi: boolean = false;
+  private distance: number = 0;
+  private blocked: boolean = false;
+  private previousControls: boolean = false;
+  private interacting: boolean = false;
+  private aspect: AspectChoice = new AspectChoice();
+  private aspectKey: string = '';
+  @State wheel: boolean = false;
+  @State confirming: boolean = false;
+  @State fine: boolean = false;
+  @State levelSide: string = '';
+
+  private hideForGesture(): void {
+    if (this.interacting) { return; }
+    this.interacting = true;
+    this.previousControls = this.controls;
+    this.hideTimer.cancel();
+    this.controls = false;
+    this.hint = '';
+    clearTimeout(this.hintTimer);
+  }
+
+  private restoreAfterGesture(): void {
+    if (!this.interacting) { return; }
+    this.interacting = false;
+    if (this.previousControls && !this.panel && !this.locked && this.active && !this.mini) { this.reveal(); }
+  }
+
   private cancelGesture(): void {
+    this.blocked = true;
+    this.distance = 0;
     if (this.panKind || this.hintLevel >= 0) { this.hint = ''; }
     this.mediaVolume.reset();
     this.player.boost(false);
     this.drag = -1;
     this.panKind = '';
+    this.wheel = false;
+    this.confirming = false;
+    this.levelSide = '';
+    this.restoreAfterGesture();
+  }
+
+  private available(): boolean {
+    return this.active && !this.locked && !this.panel && !this.mini && !this.changing &&
+      !this.awaitingLayout && this.player.ready;
+  }
+
+  private unlockSpeed(): void {
+    if (this.available() && this.player.unlockRate()) { pulse(); }
+  }
+
+  private beginHold(): void {
+    if (!this.available() || this.blocked || this.multi || this.panKind) { return; }
+    if (this.player.rateLocked) { this.unlockSpeed(); this.blocked = true; return; }
+    this.player.boost(true);
+    if (!this.player.boosting) { return; }
+    this.hideForGesture();
+    this.path.begin(this.touchStart, this.touchTop, RATES.indexOf(this.player.rate), this.heightVp);
+    pulse();
+    console.info('Lili gesture hold ' + this.player.rate);
+  }
+
+  private moveHold(point: TouchObject): void {
+    this.path.move(point.windowX, point.windowY, RATES.length - 1);
+    this.wheel = this.path.expanded;
+    if (this.confirming !== this.path.confirm) {
+      this.confirming = this.path.confirm;
+      if (this.confirming) { pulse(); }
+    }
+    const next = RATES[this.path.index];
+    if (this.player.rate !== next) {
+      if (this.player.scrubRate(next)) { pulse(18); }
+      else { this.path.index = RATES.indexOf(this.player.rate); }
+    }
+  }
+
+  private restoreAspect(): void {
+    this.aspectKey = ratioKey(this.video.bvid, this.video.seasonId, this.video.collectionId);
+    this.aspect.restore(this.recent.option(this.uid, this.aspectKey, AspectChoice.values, 0));
+    this.ratio = this.aspect.mode();
+    this.player.setRatio(this.ratio);
+  }
+
+  private pinch(points: TouchObject[]): void {
+    const distance = Math.hypot(points[0].windowX - points[1].windowX, points[0].windowY - points[1].windowY);
+    if (!this.multi) {
+      this.multi = true;
+      this.cancelGesture();
+      this.distance = distance;
+      return;
+    }
+    if (!this.distance || !this.available() || this.player.audioOnly) { return; }
+    const delta = distance - this.distance;
+    if (Math.abs(delta) < 24) { return; }
+    this.distance = 0;
+    if (delta > 0 && this.ratio === 1) { return; }
+    if (delta < 0 && this.ratio !== 1) { return; }
+    const base = this.aspect.base === 1 ? 0 : this.aspect.base;
+    if (!this.applyAspect(base, delta > 0)) { return; }
+    this.feedback(RATIOS[this.ratio]);
+    pulse();
+  }
+
+  // LongPress and Pan are exclusive in HuiVideoPlayer. Track the winning hold
+  // through raw input so a system cancellation can never confirm a lock.
+  private surfaceTouch(event: TouchEvent): void {
+    const points = event.touches;
+    if (event.type === TouchType.Cancel) { this.cancelGesture(); return; }
+    if (event.type === TouchType.Down && points.length === 1) {
+      this.multi = false;
+      this.blocked = false;
+      this.touchStart = points[0].windowX;
+      this.touchTop = points[0].windowY;
+      this.touchX = this.player.mirrored && !this.player.audioOnly ? this.widthVp - points[0].x : points[0].x;
+      this.offsetX = 0;
+      return;
+    }
+    if (points.length >= 2) { this.pinch(points); return; }
+    if (this.multi || this.blocked) { return; }
+    if (event.type === TouchType.Move && points.length === 1) {
+      this.offsetX = points[0].windowX - this.touchStart;
+      if (this.player.boosting) { this.moveHold(points[0]); }
+    } else if (event.type === TouchType.Up && this.player.boosting) {
+      const lock = this.confirming && this.available();
+      this.player.finishBoost(lock);
+      if (lock) { pulse(80); }
+      console.info('Lili gesture release ' + this.player.rate + ' locked=' + this.player.rateLocked);
+      this.wheel = false;
+      this.confirming = false;
+      this.restoreAfterGesture();
+    }
   }
 
   private setLock(value: boolean): void {
@@ -866,43 +1016,51 @@ export struct WatchPage {
   }
 
   private updatePan(event: GestureEvent): void {
-    if (!this.active || this.locked || !this.player.ready || this.panel || this.mini) { return; }
+    if (!this.available() || this.multi || this.blocked || this.player.boosting) { return; }
     if (!this.panKind) {
-      clearTimeout(this.hintTimer);
-      this.hint = '';
+      const x = Math.abs(event.offsetX);
+      const y = Math.abs(event.offsetY);
+      if (Math.max(x, y) < Math.min(x, y) * 1.2) { return; }
+      this.panKind = x > y ? '进度' : verticalZone(this.touchX, this.widthVp);
+      if (!this.panKind) { this.blocked = true; return; }
+      this.hideForGesture();
       this.hintLevel = -1;
-      if (Math.abs(event.offsetX) > Math.abs(event.offsetY)) {
-        this.panKind = '进度';
-        this.initial = this.player.position;
-      } else if (event.fingerList[0].localX < this.widthVp / 2) {
-        this.panKind = '亮度';
-        this.initial = this.displayWindow.brightness;
-      } else {
-        this.panKind = '音量';
-        this.mediaVolume.begin();
+      this.swipe = new Swipe();
+      this.initial = this.player.position;
+      if (this.panKind === '进度') { this.drag = this.initial; }
+      else {
+        this.levelSide = this.panKind;
+        this.verticalOffset = 0;
+        if (this.panKind === '亮度') { this.initial = this.displayWindow.brightness; }
+        else { this.mediaVolume.begin(); }
       }
     }
     if (this.panKind === '进度') {
-      this.drag = panPosition(this.initial, this.player.mirrored && !this.player.audioOnly ? -event.offsetX : event.offsetX, this.widthVp, this.player.duration);
+      const dx = this.swipe.delta(this.offsetX, event.velocityX);
+      this.drag = panPosition(this.drag, dx, this.widthVp, this.player.duration);
+      this.fine = this.swipe.fine;
       this.feedback(timeLabel(this.drag / 1000) + ' / ' + timeLabel(this.player.duration / 1000));
-    } else if (this.panKind === '亮度') {
-      const value = panLevel(this.initial, event.offsetY, this.heightVp);
-      this.displayWindow.adjust(value);
-      this.feedback('亮度 ' + Math.round(value * 100) + '%', Math.round(value * 100));
     } else {
-      this.mediaVolume.move(event.offsetY, this.heightVp);
+      this.verticalOffset += this.swipe.delta(event.offsetY, event.velocityY);
+      if (this.panKind === '亮度') {
+        const value = panLevel(this.initial, this.verticalOffset, LEVEL_TRAVEL);
+        this.verticalOffset = (this.initial - value) * LEVEL_TRAVEL;
+        this.displayWindow.adjust(value);
+        this.feedback('亮度 ' + Math.round(value * 100) + '%', Math.round(value * 100));
+      } else { this.verticalOffset = this.mediaVolume.move(this.verticalOffset, LEVEL_TRAVEL); }
     }
   }
 
   private finishPan(): void {
-    if (this.locked || this.panel || !this.panKind) { return; }
-    if (this.drag >= 0) { this.player.seek(this.drag); }
+    if (!this.panKind) { return; }
+    if (!this.available() || this.multi) { this.cancelGesture(); return; }
+    if (this.panKind === '进度') { this.player.seek(this.drag); }
     if (this.panKind === '音量') { this.mediaVolume.end(); }
-    else { console.info('Lili gesture ' + this.hint); }
-    if (this.panKind !== '音量' || this.hintLevel >= 0) { this.hint = ''; }
+    console.info('Lili gesture ' + this.hint);
+    if (this.hintLevel >= 0 || this.panKind === '进度') { this.hint = ''; }
     this.drag = -1;
     this.panKind = '';
-    this.reveal();
+    this.restoreAfterGesture();
   }
 
   private compose(): void {
@@ -1016,8 +1174,6 @@ export struct WatchPage {
     return Math.min(width / this.player.width, height / this.player.height) / this.sourceScale();
   }
 
-  private touchX: number = -1;
-
   private holdingCover(): boolean {
     return !!this.cover && this.awaitingFrame && !this.mini && !this.fullscreen;
   }
@@ -1036,36 +1192,29 @@ export struct WatchPage {
         onReady: () => this.start(),
         loading: !this.holdingCover() && !this.mini && !this.player.error && !this.player.reconnecting &&
           (!this.player.ready || (this.player.playing && this.player.buffering)),
-        onPanStart: () => { this.panKind = ''; },
         onPan: (event: GestureEvent) => this.updatePan(event),
         onPanEnd: (cancelled: boolean) => {
-          if (cancelled) { this.cancelGesture(); this.reveal(); } else { this.finishPan(); }
+          if (cancelled) { if (this.panKind) { this.cancelGesture(); } }
+          else { this.finishPan(); }
         },
-        onHold: (active: boolean) => {
-          if (!active || (this.fullscreen && !this.locked && !this.panel && !this.mini && this.active)) {
-            this.player.boost(active);
-          }
-        },
+        onHold: (active: boolean) => { if (active) { this.beginHold(); } },
         onToggle: () => {
-          if (this.locked || this.panel || this.mini) { this.reveal(); return; }
-          if (!this.active || !this.player.ready) { return; }
+          if (!this.available() || this.multi || this.blocked) { return; }
           this.displayWindow.guardDoubleTap();
-          const direction = doubleTapDirection(this.touchX, this.widthVp);
-          if (direction) {
-            this.system.skip(direction);
-            this.feedback(timeLabel(this.player.position / 1000) + ' / ' + timeLabel(this.player.duration / 1000));
-            this.reveal();
-            return;
-          }
+          const resume = !this.player.playing;
           this.player.toggle();
-          this.reveal();
-          this.feedback(this.player.playing ? '暂停' : '播放');
+          if (resume) {
+            this.hideTimer.cancel();
+            this.controls = false;
+            this.feedback('▶');
+          } else { this.hint = ''; this.reveal(); }
         },
         onTap: () => {
-          // A constrained window may accept the orientation request without resizing.
+          if (this.multi || this.blocked) { return; }
           if (this.awaitingLayout) { this.resetChrome(); this.reveal(); return; }
           if (this.controls) { this.controls = false; } else { this.reveal(); }
         } }).scale({ x: this.player.mirrored && !this.player.audioOnly ? -1 : 1, y: 1 })
+        .onTouch((event: TouchEvent) => this.surfaceTouch(event))
       if (this.player.audioOnly && this.player.ready) {
         Text('仅音频').fontColor(Color.White).fontSize($r('app.float.hui_font_size_section'))
           .position({ top: '25%', left: '50%' }).markAnchor({ x: '50%' }).hitTestBehavior(HitTestMode.None)
@@ -1123,19 +1272,39 @@ export struct WatchPage {
           .padding($r('app.float.hui_space_m')).borderRadius($r('app.float.hui_radius_media'))
       }
       if (!this.changing && !this.switchError && !this.locked && !this.player.playing && this.player.ready && !this.mini && this.controls) {
-        IconAction({ label: '播放', symbol: $r('sys.symbol.play_fill'), overVideo: true, run: () => { this.reveal(); this.player.setPlaying(true); } })
+        IconAction({ label: '播放', symbol: $r('sys.symbol.play_fill'), overVideo: true, run: () => { this.controls = false; this.player.setPlaying(true); } })
           .opacity(this.chromeProgress).hitTestBehavior(this.awaitingLayout ? HitTestMode.None : HitTestMode.Default)
           .backgroundColor($r('app.color.hui_overlay_controls')).borderRadius($r('app.float.hui_radius_round_22'))
           .attributeModifier(new HuiSurface(HuiMaterial.glassInteractive(this.ui.immersive, this.ui)))
       }
-      if (this.drag >= 0 && !this.mini) {
-        TimelineThumbnail({ timeline: this.timeline, ms: this.drag }).translate({ y: this.panKind ? -65 : -14 })
+      if (this.drag >= 0 && !this.mini && !this.panKind) {
+        TimelineThumbnail({ timeline: this.timeline, ms: this.drag }).translate({ y: -14 })
       }
-      if (this.player.boosting) {
-        GestureHint({ label: this.player.rate + ' 倍加速中' })
-      } else if (this.panKind && this.hint) {
-        GestureHint({ label: this.hint, level: this.hintLevel,
-          positionMs: this.drag, durationMs: this.player.duration })
+      if ((this.player.boosting || this.player.rateLocked) && !this.locked && !this.mini && !this.panel &&
+        !this.panKind && this.player.ready) {
+        SpeedFeedback({ rate: this.player.rate, wheel: this.wheel, confirming: this.confirming,
+          locked: this.player.rateLocked, heightVp: this.heightVp,
+          top: (this.fullLayout() ? this.insets.top : 0) + (this.controls ? 44 : 4),
+          unlock: () => this.unlockSpeed() })
+      }
+      if (this.panKind === '进度' && this.drag >= 0) {
+        Column({ space: $r('app.float.hui_space_xs') }) {
+          if (this.timeline.board.times.length && this.timeline.board.sheet(this.drag)) {
+            TimelineThumbnail({ timeline: this.timeline, ms: this.drag })
+          }
+          GestureHint({ label: this.hint + '   ' + (this.drag >= this.initial ? '+' : '−') +
+            Math.round(Math.abs(this.drag - this.initial) / 1000) + 's', fine: this.fine,
+            positionMs: this.drag, durationMs: this.player.duration })
+        }.hitTestBehavior(HitTestMode.None).transition(Motion.fade(MotionStyle.Quick))
+      } else if (this.hint && this.hintLevel >= 0 && this.levelSide && !this.locked && !this.mini) {
+        // Leave room for the system media panel on the right edge.
+        LevelFeedback({ isBrightness: this.levelSide === '亮度', level: this.hintLevel,
+          travel: Math.max(24, Math.min(104, this.heightVp - 100)) })
+          .position({ x: this.levelSide === '亮度' ? this.insets.left + 38 :
+            this.widthVp - this.insets.right - 86, y: '50%' }).markAnchor({ x: '50%', y: '50%' })
+      } else if (this.hint === '▶' && !this.locked) {
+        SymbolGlyph($r('sys.symbol.play_fill')).fontSize($r('app.float.hui_font_size_large')).fontColor([Color.White])
+          .hitTestBehavior(HitTestMode.None).transition(Motion.fade(MotionStyle.Quick))
       } else if (this.manualClip && !this.locked && !this.mini && this.drag < 0 && !this.panel && this.player.playing) {
         HuiButton({ theme: this.ui, compact: true, onTap: () => this.applyClip(),
           label: (this.manualClip.action === 'mute' ? '静音' : '跳过') + LABELS[this.manualClip.kind] })
@@ -1152,7 +1321,7 @@ export struct WatchPage {
             this.video.parts[this.part].part : this.video.title,
           reveal: () => this.reveal(), change: (delta: number) => this.step(delta),
           capture: () => { this.capture() }, barrageActions: () => { this.danmakuActions() } })
-          .hitTestBehavior(this.awaitingLayout ? HitTestMode.None : HitTestMode.Default)
+          .hitTestBehavior(this.awaitingLayout ? HitTestMode.None : HitTestMode.Transparent)
           .opacity(this.chromeProgress).translate({ y: 6 * (1 - this.chromeProgress) })
       }
       if (this.fullLayout() && this.controls && !this.mini) {
@@ -1177,9 +1346,6 @@ export struct WatchPage {
           .position({ x: this.insets.left + (this.fullscreen ? 92 : 12), y: '50%' }).translate({ y: '-50%' })
       }
     }.id(this.screenId)
-      .onTouch((event: TouchEvent) => {
-        if (event.type === TouchType.Down) { this.touchX = event.touches[0]?.x ?? -1; }
-      })
       // Keep the live surface at its measured size until the phone window turns.
       .width(this.enteringLandscape || this.restoringPortrait ? this.widthVp : '100%')
       .height(this.enteringLandscape || this.restoringPortrait ? this.heightVp : (this.fullscreen ? '100%' : undefined))
@@ -1426,7 +1592,7 @@ export struct WatchPage {
                 this.segmentRun.inspect(ms);
                 this.player.seek(ms);
               },
-              panel: this.$panel, ratio: $ratio, apply: () => {
+              panel: this.$panel, ratio: $ratio, chooseRatio: (mode: number) => { this.applyAspect(mode, false); }, apply: () => {
                 clearTimeout(this.captionTimer);
                 this.captionTimer = setTimeout(() => this.saveCaptionStyle(), 250);
               }

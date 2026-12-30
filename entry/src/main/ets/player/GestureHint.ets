@@ -3,6 +3,7 @@ import { Motion, MotionStyle, MotionPolicy } from 'harmony_motion';
 @Component
 export struct GestureHint {
   @Prop label: string = '';
+  @Prop fine: boolean = false;
   @Prop positionMs: number = -1;
   @Prop durationMs: number = 0;
   @Prop level: number = -1;
@@ -24,14 +25,16 @@ export struct GestureHint {
         }, (index: number) => index.toString())
       }.translate({ x: -(this.positionMs % 1000) * 8 / 1000 })
       Row().width($r('app.float.hui_space_xxs')).height($r('app.float.seek_ruler_height')).borderRadius($r('app.float.hui_stroke')).backgroundColor(Color.White)
-    }.width($r('app.float.seek_ruler_width')).height($r('app.float.seek_ruler_height')).clip(true)
+    }.width($r('app.float.seek_ruler_width')).height($r('app.float.seek_ruler_height')).clip(true).transition(Motion.fade(MotionStyle.Quick))
   }
 
   build() {
     Column({ space: $r('app.float.hui_space_xs') }) {
       Text(this.label).fontColor(Color.White).fontSize($r('app.float.hui_font_size_compact'))
       if (this.positionMs >= 0 && !MotionPolicy.reduced) {
-        this.ruler()
+        Stack() {
+          if (this.fine) { this.ruler() }
+        }.height($r('app.float.seek_ruler_height'))
       } else if (this.level >= 0) {
         Progress({ value: this.level, total: 100, type: ProgressType.Linear })
           .style({ strokeWidth: 3, enableSmoothEffect: false })

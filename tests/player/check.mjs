@@ -261,10 +261,10 @@ const { Playback: TestPlayer, RATES, RATE_LABELS, routeTiming } = runInNewContex
   };
   const timer = readFileSync(new URL('../../entry/oh_modules/harmony_ui/src/main/ets/media/HuiVideo.ets',
     import.meta.url), 'utf8').match(/class HuiVideoControlsTimer \{[\s\S]*?^\}/m)[0];
-  const { Controls, Watch, HuiVideoControlsTimer } = runInNewContext(stripTypeScriptTypes(
-    timer + '\nclass Controls {\n' + methods('PlaybackControls', ['menuSpec', 'dismissQuickMenu']) +
+  const { Controls, Watch, HuiVideoControlsTimer, AspectChoice } = runInNewContext(stripTypeScriptTypes(
+    read('player/WatchGesture') + '\n' + timer + '\nclass Controls {\n' + methods('PlaybackControls', ['menuSpec', 'dismissQuickMenu']) +
     '\n' + methods('PlaySheet', ['codecMenu', 'streamLabels', 'streamIndex']) + '\n}\nclass Watch {\n' +
-    methods('WatchPage', ['start', 'modeChanged', 'reveal', 'settleLayout', 'settleChrome', 'resetChrome', 'stableFrame']) + '\n}\n') + '({Controls, Watch, HuiVideoControlsTimer})', {
+    methods('WatchPage', ['start', 'restoreAspect', 'modeChanged', 'reveal', 'settleLayout', 'settleChrome', 'resetChrome', 'stableFrame']) + '\n}\n') + '({Controls, Watch, HuiVideoControlsTimer, AspectChoice})', {
     Timeline: class {},
     RATES, RATE_LABELS, CODECS: ['自动', 'AVC'], qualityLabel: String, choiceMenu: (_, __, pick) => pick,
     setTimeout: schedule, clearTimeout: id => timers.delete(id), PHONE_ROTATION: true, MotionPolicy: { reduced: true }, RestoreFrame: class {}
@@ -285,7 +285,7 @@ const { Playback: TestPlayer, RATES, RATE_LABELS, routeTiming } = runInNewContex
   assert.equal(label('音轨'), 'High');
   assert.equal(label('视频解码'), '软解');
   const watch = Object.assign(new Watch(), {
-    player, drag: -1, hideTimer: new HuiVideoControlsTimer(), cancelGesture() {},
+    player, aspect: new AspectChoice(), recent: { option() { return 0; } }, drag: -1, hideTimer: new HuiVideoControlsTimer(), cancelGesture() {},
     rotation: { manual() {} }, layoutMotion: { cancel() {} }, chromeMotion: { cancel() {} }, displayWindow: { setFull() {} },
     getUIContext: () => ({ postFrameCallback() {} }), shot: reset, composer: reset, barrage: reset,
     video: { bvid: 'next', parts: [{ cid: 102 }] }, part: 0, currentCid: () => 102, page: {}, resetSegments() {},
@@ -498,11 +498,11 @@ await flush();
 test.setRate(1.5);
 test.boost(true);
 test.boost(true);
-assert.equal(test.rate, 3);
+assert.equal(test.rate, 2);
 test.boost(false);
 speedEngine.handlers.playbackRateDone(3);
 assert.equal(test.rate, 1.5);
-assert.deepEqual(speedCalls, [1.5, 3, 1.5]);
+assert.deepEqual(speedCalls, [1.5, 2, 1.5]);
 assert.deepEqual([...RATES], [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3, 3.5, 4]);
 assert.deepEqual([...RATE_LABELS], [...RATES].map(String));
 for (const mpv of [false, true]) {
@@ -512,12 +512,12 @@ for (const mpv of [false, true]) {
     test.setRate(rate);
     test.boost(true);
     test.boost(true);
-    const target = Math.min(4, rate * 2);
+    const target = Math.max(2, rate);
     assert.equal(test.rate, target);
-    assert.equal(test.boosting, rate < 4);
+    assert.equal(test.boosting, true);
     test.boost(false);
     assert.equal(test.rate, rate);
-    assert.deepEqual(speedCalls, rate === 4 ? [4] : [rate, target, rate]);
+    assert.deepEqual(speedCalls, rate >= 2 ? [rate] : [rate, target, rate]);
   }
   test.setRate(1.25);
   const applyRate = speedEngine.setPlaybackRate;
@@ -531,6 +531,22 @@ for (const mpv of [false, true]) {
 }
 test.setRate(1.5);
 test.boost(true);
+assert.equal(test.scrubRate(3), true);
+test.finishBoost(true);
+speedEngine.handlers.stateChange('paused');
+assert.equal(test.rate, 3);
+assert.ok(test.rateLocked);
+assert.ok(test.unlockRate());
+assert.equal(test.rate, 1.5);
+speedEngine.handlers.stateChange('playing');
+test.boost(true);
+test.scrubRate(0.5);
+test.finishBoost(true);
+test.setRate(1.75);
+assert.equal(test.rateLocked, false);
+assert.equal(test.rate, 1.75);
+test.setRate(1.5);
+test.boost(true);
 speedEngine.handlers.stateChange('paused');
 await flush();
 assert.equal(test.rate, 1.5);
@@ -542,6 +558,51 @@ test.stop();
 assert.equal(test.rate, 1.5);
 assert.equal(test.boosting, false);
 console.log('PASS temporary speed, late callbacks, pause and release');
+
+// The replacement engine must receive the lock, without overwriting the user's normal speed.
+{
+  const player = new TestPlayer();
+  const activate = async () => {
+    await flush();
+    const engine = player.engine;
+    const rates = [];
+    engine.setPlaybackRate = value => rates.push(value);
+    engine.handlers.stateChange('initialized');
+    await flush();
+    engine.handlers.stateChange('prepared');
+    engine.handlers.stateChange('playing');
+    return rates;
+  };
+  adaptiveSource = { url: 'high', quality: 80, codec: 1, codecs: [1], choices: [64, 80] };
+  player.defaults(80, 2);
+  player.holdRate = 3;
+  player.start('BV-A', 101, 'surface');
+  const first = await activate();
+  player.boost(true);
+  player.finishBoost(true);
+  assert.deepEqual(first, [2, 3]);
+  const old = player.engine;
+  adaptiveSource = { ...adaptiveSource, url: 'low', quality: 64 };
+  player.selectQuality(64);
+  const replacement = await activate();
+  assert.notEqual(player.engine, old);
+  assert.equal(player.quality, 64);
+  assert.equal(player.rateLocked, true);
+  assert.deepEqual(replacement, [3]);
+  assert.ok(player.unlockRate());
+  assert.deepEqual(replacement, [3, 2]);
+  for (const [bvid, cid] of [['BV-A', 102], ['BV-B', 103]]) {
+    player.boost(true);
+    player.finishBoost(true);
+    assert.equal(player.rateLocked, true);
+    player.start(bvid, cid, 'surface');
+    assert.deepEqual(await activate(), [2]);
+    assert.equal(player.rateLocked, false);
+  }
+  player.stop();
+  adaptiveSource = undefined;
+  console.log('PASS locked rate survives quality change, resets across parts and collection items');
+}
 
 async function focusedEngine() {
   const engine = await begin();
@@ -1340,8 +1401,14 @@ sourceFailure = undefined;
   volume.begin();
   volume.move(-150, 150);
   assert.equal(levels.at(-1), 10);
+  const top = volume.move(-250, 150);
+  volume.move(top + 18, 150);
+  assert.equal(levels.at(-1), 9, 'reversing at maximum must not consume excess distance');
   volume.move(150, 150);
   assert.equal(levels.at(-1), 1);
+  const bottom = volume.move(250, 150);
+  volume.move(bottom - 18, 150);
+  assert.equal(levels.at(-1), 2, 'reversing at minimum must not consume excess distance');
   volume.end();
   max = min;
   volume.begin();
@@ -1482,10 +1549,6 @@ sourceFailure = undefined;
 }
 
 {
-  const { doubleTapDirection } = runInNewContext(stripTypeScriptTypes(read('player/WatchGesture')) +
-    '\n({doubleTapDirection})');
-  assert.deepEqual([-1, 0, 99, 100, 150, 200, 201, 300, 301].map(x => doubleTapDirection(x, 300)),
-    [0, -1, -1, 0, 0, 0, 1, 1, 0]);
   const seeks = [];
   const player = { duration: 40000, position: 9000, seek: value => seeks.push(value) };
   const commands = new SystemPlayer(player);
@@ -1494,7 +1557,7 @@ sourceFailure = undefined;
   player.position = 31000;
   commands.skip(1);
   assert.deepEqual(seeks, [0, 24000, 40000]);
-  console.log('PASS side taps share bounded system seek, center and out-of-range taps retain toggle');
+  console.log('PASS system seek remains bounded independently of screen gestures');
 }
 
 {

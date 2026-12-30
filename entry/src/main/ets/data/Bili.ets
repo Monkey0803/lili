@@ -14,7 +14,7 @@ export interface Part { episodeLabel?: string; episodeBadge?: string; skip?: Cre
 interface EpisodeRef { bvid?: string; cid?: number; title?: string; arc?: EpisodeTitle }
 interface EpisodeTitle { title?: string }
 interface Section { title?: string; episodes?: EpisodeRef[] }
-interface Collection { title?: string; sections?: Section[] }
+interface Collection { id?: number; title?: string; sections?: Section[] }
 export interface CollectionItem { bvid: string; cid: number; title: string; section: string }
 
 function collectionItems(group?: Collection): CollectionItem[] {
@@ -80,6 +80,7 @@ export function timeLabel(seconds: number): string {
 export class VideoInfo {
   collection: CollectionItem[];
   collectionTitle: string;
+  collectionId: number = 0;
   seasonId: number = 0;
   followLabel: string = '';
   followed: boolean = false;
@@ -104,6 +105,7 @@ export class VideoInfo {
   parts: Part[];
   constructor(v: Raw) {
     this.collection = collectionItems(v.ugc_season);
+    this.collectionId = v.ugc_season?.id ?? 0;
     this.collectionTitle = plain(v.ugc_season?.title) || '视频合集';
     this.title = plain(v.title);
     this.bvid = v.bvid;

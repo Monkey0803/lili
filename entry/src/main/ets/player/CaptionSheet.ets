@@ -18,6 +18,7 @@ export struct CaptionSheet {
   back: () => void = () => {};
   @Link panel: string;
   @Link ratio: number;
+  chooseRatio: (mode: number) => void = () => {};
   @State warning: string = '';
   @State picking: boolean = false;
   apply: () => void = () => {};
@@ -292,7 +293,7 @@ export struct CaptionSheet {
           this.adjust('底部距离', () => this.look.bottom, 50, 0, '%', (n: number) => { this.look.bottom = n; })
           if (!this.defaultsOnly) {
             this.preference('画面比例', () => RATIOS[this.ratio],
-              () => choiceMenu(RATIOS, this.ratio, (index: number) => { this.ratio = index; }))
+              () => choiceMenu(RATIOS, this.ratio, (index: number) => { this.chooseRatio(index); }))
           }
         }.width('100%').alignItems(HorizontalAlign.Start)
           .padding({ right: $r('app.float.hui_space_m'), bottom: $r('app.float.hui_space_m') })

@@ -11,6 +11,7 @@ const requests = [];
 const env = {
   preferences: { getPreferencesSync: () => ({
     getSync: (k, d) => storage.get(k) ?? d,
+    getAllSync: () => Object.fromEntries(storage),
     putSync: (k, v) => storage.set(k, v),
     deleteSync: k => storage.delete(k),
     flush: async () => {}

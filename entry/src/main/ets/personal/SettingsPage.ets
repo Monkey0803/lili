@@ -12,7 +12,7 @@ import { Toast } from 'toast_kit';
 import { bundleManager } from '@kit.AbilityKit';
 import { Recent } from '../data/Recent';
 import { CODECS, QUALITIES, qualityLabel } from '../data/Bili';
-import { RATES, RATE_LABELS } from '../player/Playback';
+import { HOLD_RATES, RATES, RATE_LABELS } from '../player/Playback';
 import { MODES } from '../player/PlayPlan';
 import { Composer, DanmakuStyle, styleFrom, resetDisplay } from '../player/Danmaku';
 import { DanmakuPage } from '../player/Barrage';
@@ -27,6 +27,7 @@ const PLAYER: string = '播放器';
 const QUALITY: string = 'Wi-Fi 默认画质';
 const MOBILE: string = '移动网络默认画质';
 const CODEC: string = '优先编码';
+const HOLD_RATE: string = '长按倍速';
 const RATE: string = '默认倍速';
 const MODE: string = '视频播放模式';
 const SERIES: string = '剧集播放模式';
@@ -172,6 +173,7 @@ export struct SettingsPage {
   @State codec: number = 0;
   @State quality: number = 0;
   @State mobileQuality: number = 0;
+  @State holdRate: number = 2;
   @State rate: number = 1;
   @State mode: number = 0;
   @State series: number = 1;
@@ -209,6 +211,7 @@ export struct SettingsPage {
   aboutToAppear(): void {
     const host = this.getUIContext().getHostContext();
     if (host) { this.colorMode = HuiAppearance.read(appearanceStore(host)); }
+    this.holdRate = this.recent.option(this.uid, 'holdRate', HOLD_RATES, 2);
     this.backend = this.recent.option(this.uid, 'playerBackend', [0, 1], 0);
     this.codec = this.recent.option(this.uid, 'codec', [0, 1, 2, 3], 0);
     this.quality = this.recent.option(this.uid, 'quality', QUALITIES, 0);
@@ -265,6 +268,7 @@ export struct SettingsPage {
     if (kind === PLAYER) { return ['AVPlayer', 'libmpv']; }
     if (kind === QUALITY || kind === MOBILE) { return QUALITIES.map((q: number) => qualityLabel(q)); }
     if (kind === CODEC) { return CODECS; }
+    if (kind === HOLD_RATE) { return HOLD_RATES.map((rate: number) => String(rate) + '×'); }
     if (kind === RATE) { return RATE_LABELS; }
     return MODES;
   }
@@ -276,6 +280,7 @@ export struct SettingsPage {
     if (kind === PLAYER) { return this.backend; }
     if (kind === QUALITY || kind === MOBILE) { return QUALITIES.indexOf(kind === QUALITY ? this.quality : this.mobileQuality); }
     if (kind === CODEC) { return this.codec; }
+    if (kind === HOLD_RATE) { return HOLD_RATES.indexOf(this.holdRate); }
     if (kind === RATE) { return RATES.indexOf(this.rate); }
     return kind === SERIES ? this.series : this.mode;
   }
@@ -297,6 +302,9 @@ export struct SettingsPage {
     } else if (kind === CODEC) {
       this.codec = index;
       this.recent.saveOption(this.uid, 'codec', index);
+    } else if (kind === HOLD_RATE) {
+      this.holdRate = HOLD_RATES[index];
+      this.recent.saveOption(this.uid, 'holdRate', this.holdRate);
     } else if (kind === RATE) {
       this.rate = RATES[index];
       this.recent.saveOption(this.uid, 'rate', this.rate);
@@ -423,6 +431,7 @@ export struct SettingsPage {
               if (PHONE_ROTATION) {
                 RotationSetting({ recent: this.recent, uid: this.uid })
               }
+              this.preference(HOLD_RATE)
               this.preference(MODE)
               this.preference(SERIES)
               Divider().color($r('app.color.subtle'))

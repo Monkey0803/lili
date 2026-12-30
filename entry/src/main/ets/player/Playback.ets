@@ -12,6 +12,7 @@ import { StreamOptions, VideoUnavailable, Source, reserveProgressive, stream, qu
 
 const MAX_RATE: number = 4;
 export const RATES: number[] = HUI_VIDEO_RATES.concat([2.5, 3, 3.5, MAX_RATE]);
+export const HOLD_RATES: number[] = RATES.filter((value: number) => value > 1);
 export const RATE_LABELS: string[] = RATES.map((rate: number) => String(rate));
 
 @Observed
@@ -30,6 +31,8 @@ export class Playback {
   rate: number = 1;
   private selectedRate: number = 1;
   boosting: boolean = false;
+  holdRate: number = 2;
+  rateLocked: boolean = false;
   private segmentMuted: boolean = false;
   private seeking: boolean = false;
   private seekResult?: (success: boolean) => void;
@@ -120,21 +123,22 @@ export class Playback {
   }
 
   private ratio: number = 0;
-  setRatio(mode: number): void {
-    if (canIUse('SystemCapability.Multimedia.Media.Core')) {
-      this.ratio = mode;
-      if (this.mpv) { this.mpv.setRatio(mode); return; }
-      if (this.output.attached) {
-        this.output.update(this.width, this.height, this.animeMode, mode);
-        return;
-      }
-      if (!this.engine || !this.ready) { return; }
-      try {
+  setRatio(mode: number): boolean {
+    if (!canIUse('SystemCapability.Multimedia.Media.Core')) { return false; }
+    try {
+      if (this.mpv) { this.mpv.setRatio(mode); }
+      else if (this.output.attached) { this.output.update(this.width, this.height, this.animeMode, mode); }
+      else if (this.engine && this.ready) {
         // @SuppressWarnings syscap
         this.engine.videoScaleType = mode === 0 ? media.VideoScaleType.VIDEO_SCALE_TYPE_SCALED_ASPECT :
           // @SuppressWarnings syscap
           mode === 1 ? media.VideoScaleType.VIDEO_SCALE_TYPE_FIT_CROP : media.VideoScaleType.VIDEO_SCALE_TYPE_FIT;
-      } catch (_) { this.notify('当前设备不支持此画面比例'); }
+      }
+      this.ratio = mode;
+      return true;
+    } catch (_) {
+      this.notify('当前设备不支持此画面比例');
+      return false;
     }
   }
 
@@ -300,6 +304,7 @@ export class Playback {
   }
 
   stop(): void {
+    this.rateLocked = false;
     this.buffer.recovery(false, Date.now());
     this.buffer.wait(false, Date.now());
     if (this.firstFrame) { console.info('Lili continuity ' + this.buffer.summary()); }
@@ -313,7 +318,7 @@ export class Playback {
   private release(keepPrime: boolean = false): void {
     this.resumeOnFocus = false;
     this.boosting = false;
-    this.rate = this.selectedRate;
+    if (!this.rateLocked) { this.rate = this.selectedRate; }
     ++this.version;
     this.routeChanged = false;
     this.sampleBuffer = undefined;
@@ -364,8 +369,9 @@ export class Playback {
     this.sleeping = false;
     this.reconnecting = '';
     this.lastWasMp4 = false;
-    this.epId = epId;
     this.preview = false;
+    if (this.cid !== cid || this.bvid !== bvid || this.epId !== epId) { this.rateLocked = false; }
+    this.epId = epId;
     this.bvid = bvid;
     this.cid = cid;
     this.surface = surface;
@@ -482,14 +488,36 @@ export class Playback {
     if (this.requestRate(rate)) {
       this.selectedRate = rate;
       this.boosting = false;
+      this.rateLocked = false;
     }
   }
 
   boost(active: boolean): void {
-    if (active === this.boosting || (active && !this.playing)) { return; }
-    const target = active ? Math.min(this.selectedRate * 2, MAX_RATE) : this.selectedRate;
-    if (active && target === this.selectedRate) { return; }
-    if (this.requestRate(target)) { this.boosting = active; }
+    if (!active) { this.finishBoost(false); return; }
+    if (this.boosting || this.rateLocked || !this.ready || !this.playing) { return; }
+    const target = Math.max(this.selectedRate, this.holdRate);
+    this.boosting = target === this.rate || this.requestRate(target);
+  }
+
+  scrubRate(rate: number): boolean {
+    return this.boosting && (rate === this.rate || this.requestRate(rate));
+  }
+
+  finishBoost(lock: boolean): void {
+    if (!this.boosting) { return; }
+    this.boosting = false;
+    this.rateLocked = lock;
+    if (!lock && this.rate !== this.selectedRate && !this.requestRate(this.selectedRate)) {
+      // Retain the actual speed, but never turn a cancellation into a lock.
+      this.notify('无法恢复倍速');
+    }
+  }
+
+  unlockRate(): boolean {
+    if (!this.rateLocked || !this.ready) { return false; }
+    if (this.rate !== this.selectedRate && !this.requestRate(this.selectedRate)) { return false; }
+    this.rateLocked = false;
+    return true;
   }
 
   private requestRate(rate: number): boolean {
@@ -973,7 +1001,11 @@ export class Playback {
         }
       }).catch(() => {});
       if (!this.audioOnly && !this.promote && this.target && this.quality !== this.target) { this.notify('所选画质不可用，已切换至 ' + qualityLabel(this.quality)); }
-      if (this.rate !== 1) { this.setRate(this.rate); }
+      if (this.rate !== 1 && !this.requestRate(this.rate)) {
+        this.rateLocked = false;
+        this.rate = 1;
+        if (this.selectedRate !== 1) { this.requestRate(this.selectedRate); }
+      }
       if (this.segmentMuted || this.balanced) { this.applySegmentMute(); }
       if (!this.foreground || !this.wanted || this.sleeping) {
         clearTimeout(this.timeout);

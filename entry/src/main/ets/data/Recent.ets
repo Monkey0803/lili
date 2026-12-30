@@ -8,7 +8,7 @@ import { preferences } from '@kit.ArkData';
 import { EntryItem } from './LibraryEntry';
 import { VideoInfo } from './Bili';
 
-const OPTIONS: string[] = ['codec', 'quality', 'mobileQuality', 'rate', 'startPlay', 'resume', 'showDm', 'showSub', 'watchLog', 'searchLog', 'suggest', 'episodeList',
+const OPTIONS: string[] = ['codec', 'quality', 'mobileQuality', 'rate', 'holdRate', 'startPlay', 'resume', 'showDm', 'showSub', 'watchLog', 'searchLog', 'suggest', 'episodeList',
   'segments', 'segments.minimum', 'segments.modes'];
 
 export class Recent implements RankStore {
@@ -200,9 +200,12 @@ export class Recent implements RankStore {
       this.store?.deleteSync('terms.' + (uid || 'guest'));
       const owner = 'segments.contributor.' + (uid || 'guest');
       const preferencesStore = this.store;
-      if (preferencesStore && preferencesStore.getSync(owner, '')) {
+      if (preferencesStore) {
+        const hasContributor = !!preferencesStore.getSync(owner, '');
+        const suffix = '.' + (uid || 'guest');
         Object.keys(preferencesStore.getAllSync()).forEach((key: string) => {
-          if (key === owner || key.startsWith(owner + '.')) { this.store?.deleteSync(key); }
+          if ((hasContributor && (key === owner || key.startsWith(owner + '.'))) ||
+            (key.startsWith('watchRatio.') && key.endsWith(suffix))) { preferencesStore.deleteSync(key); }
         });
       }
     } catch (_) { console.warn('Lili history clear failed'); }

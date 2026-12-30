@@ -81,14 +81,19 @@ export class MediaVolumeGesture {
     } catch (_) { this.unavailable(); }
   }
 
-  move(dy: number, height: number): void {
-    if (!this.dragging || height <= 0) { return; }
+  // Keep sub-step travel, but discard overshoot so reversing at either limit responds immediately.
+  move(dy: number, height: number): number {
+    if (!this.dragging || height <= 0) { return 0; }
     const range = this.max - this.min;
-    const level = this.min + Math.round(panLevel((this.start - this.min) / range, dy, height) * range);
-    if (level === this.last) { return; }
-    this.last = level;
-    this.pending = true;
-    this.request(level);
+    const initial = (this.start - this.min) / range;
+    const value = panLevel(initial, dy, height);
+    const level = this.min + Math.round(value * range);
+    if (level !== this.last) {
+      this.last = level;
+      this.pending = true;
+      this.request(level);
+    }
+    return (initial - value) * height;
   }
 
   end(): void { this.dragging = false; }
