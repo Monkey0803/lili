@@ -31,11 +31,17 @@ const HOLD_RATE: string = '长按倍速';
 const RATE: string = '默认倍速';
 const MODE: string = '视频播放模式';
 const SERIES: string = '剧集播放模式';
-const ABOUT: string = '关于应用';
+const ABOUT: string = '关于 Lili';
+const APPEARANCE: string = '外观与个性化';
+const PLAYBACK: string = '播放设置';
+const COMMENTS: string = '弹幕与字幕';
+const PRIVACY: string = '历史记录与隐私';
 export const SETTINGS: string = '设置';
 
 @Component
 export struct SettingsPage {
+  @Prop section: string = '';
+  openSection: (title: string) => void = () => {};
   @Prop clearance: number = 0;
   @Prop systemTop: number = 0;
   @Prop topInset: number = 0;
@@ -46,7 +52,7 @@ export struct SettingsPage {
   @State savingMaterial: boolean = false;
 
   private wallpaperPanelChanged(): void {
-    if (this.panel !== '壁纸预览') { this.wallpaper.cancel(); }
+    if (this.section === APPEARANCE && this.panel !== '壁纸预览') { this.wallpaper.cancel(); }
   }
 
   private async chooseWallpaper(): Promise<void> {
@@ -186,6 +192,7 @@ export struct SettingsPage {
   @State version: string = '';
   @State watchCount: number = 0;
   @State termsCount: number = 0;
+  private styleOwner: string = '';
   private timer: number = -1;
 
   @State colorMode: string = 'system';
@@ -209,20 +216,25 @@ export struct SettingsPage {
   }
 
   aboutToAppear(): void {
+    if (this.section === PLAYBACK) {
+      this.holdRate = this.recent.option(this.uid, 'holdRate', HOLD_RATES, 2);
+      this.backend = this.recent.option(this.uid, 'playerBackend', [0, 1], 0);
+      this.codec = this.recent.option(this.uid, 'codec', [0, 1, 2, 3], 0);
+      this.mode = this.recent.playbackMode(this.uid, false);
+      this.series = this.recent.playbackMode(this.uid, true);
+    } else if (this.section === COMMENTS) {
+      this.dm = styleFrom(this.recent.danmaku(this.uid));
+      this.look = readStyle(this.recent.captionStyle(this.uid));
+    } else if (this.section === PRIVACY) {
+      this.watchCount = this.recent.read(this.uid).length;
+      this.termsCount = this.recent.terms(this.uid).length;
+    }
+    if (this.section) { return; }
     const host = this.getUIContext().getHostContext();
     if (host) { this.colorMode = HuiAppearance.read(appearanceStore(host)); }
-    this.holdRate = this.recent.option(this.uid, 'holdRate', HOLD_RATES, 2);
-    this.backend = this.recent.option(this.uid, 'playerBackend', [0, 1], 0);
-    this.codec = this.recent.option(this.uid, 'codec', [0, 1, 2, 3], 0);
     this.quality = this.recent.option(this.uid, 'quality', QUALITIES, 0);
     this.mobileQuality = this.recent.option(this.uid, 'mobileQuality', QUALITIES, this.quality);
     this.rate = this.recent.option(this.uid, 'rate', RATES, 1);
-    this.mode = this.recent.playbackMode(this.uid, false);
-    this.series = this.recent.playbackMode(this.uid, true);
-    this.dm = styleFrom(this.recent.danmaku(this.uid));
-    this.look = readStyle(this.recent.captionStyle(this.uid));
-    this.watchCount = this.recent.read(this.uid).length;
-    this.termsCount = this.recent.terms(this.uid).length;
     try {
       const app = bundleManager.getBundleInfoForSelfSync(bundleManager.BundleFlag.GET_BUNDLE_INFO_DEFAULT);
       this.version = app.versionName + ' (' + app.versionCode + ')';
@@ -232,19 +244,22 @@ export struct SettingsPage {
   private saveStyles(): void {
     clearTimeout(this.timer);
     this.timer = -1;
-    this.recent.saveDanmaku(this.uid, JSON.stringify(this.dm));
-    this.recent.saveCaptionStyle(this.uid, JSON.stringify(this.look));
+    this.recent.saveDanmaku(this.styleOwner, JSON.stringify(this.dm));
+    this.recent.saveCaptionStyle(this.styleOwner, JSON.stringify(this.look));
   }
 
   private changed(): void {
     clearTimeout(this.timer);
+    this.styleOwner = this.uid;
     this.timer = setTimeout(() => this.saveStyles(), 200);
   }
 
   aboutToDisappear(): void {
-    this.draggingTransparency = false;
-    this.wallpaper.cancelAdjustment();
-    this.wallpaper.cancel();
+    if (this.section === APPEARANCE) {
+      this.draggingTransparency = false;
+      this.wallpaper.cancelAdjustment();
+      this.wallpaper.cancel();
+    }
     if (this.timer !== -1) { this.saveStyles(); }
   }
 
@@ -321,10 +336,26 @@ export struct SettingsPage {
       (index: number) => this.select(kind, index)).inWindow(this.getUIContext()), this.ui)
   }
 
+  private preferenceIcon(kind: string): Resource {
+    switch (kind) {
+      case '外观模式': return $r('sys.symbol.dark_mode');
+      case '主题色': return $r('sys.symbol.paintpalette');
+      case QUALITY: return $r('sys.symbol.wifi');
+      case MOBILE: return $r('sys.symbol.signal');
+      case HOLD_RATE:
+      case RATE: return $r('sys.symbol.video_speed');
+      case PLAYER: return $r('sys.symbol.play_circle');
+      case CODEC: return $r('sys.symbol.video_doc');
+      case MODE: return $r('sys.symbol.repeat_play');
+      case SERIES: return $r('sys.symbol.list_badge_play');
+      default: return $r('sys.symbol.slider_horizontal_2');
+    }
+  }
+
   @Builder
   preference(kind: string) {
     Row() {
-      HuiSettingRow({ title: kind }) {
+      HuiSettingRow({ title: kind, icon: this.preferenceIcon(kind), accent: this.ui.accent }) {
         MenuLabel({ label: this.labels(kind)[this.current(kind)] }).constraintSize({ maxWidth: PREFERENCE_VALUE_MAX })
       }
     }.width('100%').accessibilityGroup(true).accessibilityRole(AccessibilityRoleType.BUTTON)
@@ -334,25 +365,41 @@ export struct SettingsPage {
   }
 
   @Builder
-  line(label: string, value: () => string, run: () => void, clear: boolean = false) {
-    HuiSettingRow({ title: label, clickable: true, onAction: run }) {
-      Text(value()).constraintSize({ maxWidth: PREFERENCE_VALUE_MAX }).textAlign(TextAlign.End)
-        .fontSize($r('app.float.hui_font_size_section')).fontColor($r('app.color.secondary'))
-      SymbolGlyph(clear ? $r('sys.symbol.trash') : $r('sys.symbol.chevron_right'))
-        .fontSize(clear ? $r('app.float.hui_icon_size_small') : $r('app.float.hui_icon_14')).fontColor([$r('app.color.secondary')]).margin({ left: $r('app.float.hui_space_s') })
+  category(title: string, icon: Resource) {
+    this.line(title, icon, () => '', () => this.openSection(title))
+  }
+
+  @Builder
+  line(label: string, icon: Resource, value: () => string, run: () => void, action: boolean = false) {
+    HuiSettingRow({ title: label, icon: icon, accent: this.ui.accent, clickable: true, onAction: run }) {
+      if (value()) {
+        Text(value()).constraintSize({ maxWidth: PREFERENCE_VALUE_MAX }).textAlign(TextAlign.End)
+          .fontSize($r('app.float.hui_font_size_section')).fontColor($r('app.color.secondary'))
+      }
+      if (!action) {
+        SymbolGlyph($r('sys.symbol.chevron_right')).fontSize($r('app.float.hui_icon_14'))
+          .fontColor([$r('app.color.secondary')]).margin({ left: $r('app.float.hui_space_s') })
+      }
     }
   }
 
   @Builder
-  flag(label: string, key: string, initial: boolean) {
-    HuiSettingRow({ title: label }) {
-      SwitchControl({ label: label,
-        checked: this.flags[key] ?? this.recent.setting(this.uid, key, initial),
-        change: (value: boolean) => {
-          this.flags[key] = value;
-          this.recent.setSetting(this.uid, key, value);
-        } })
-    }
+  toggleRow(label: string, icon: Resource, checked: () => boolean, change: (value: boolean) => void,
+    enabled: () => boolean = () => true) {
+    Row() {
+      HuiSettingRow({ title: label, icon: icon, accent: this.ui.accent }) {
+        SwitchControl({ label: label, checked: checked(), change: change })
+      }
+    }.width('100%').enabled(enabled()).onClick(() => change(!checked()))
+  }
+
+  @Builder
+  flag(label: string, key: string, initial: boolean, icon: Resource) {
+    this.toggleRow(label, icon, () => this.flags[key] ?? this.recent.setting(this.uid, key, initial),
+      (value: boolean) => {
+        this.flags[key] = value;
+        this.recent.setSetting(this.uid, key, value);
+      })
   }
 
   @Builder
@@ -377,6 +424,13 @@ export struct SettingsPage {
     }.width('100%').height('100%').padding({ left: $r('app.float.hui_space_xl'), right: $r('app.float.hui_space_xl'), bottom: $r('app.float.hui_space_l') })
   }
 
+  private ownsPanel(): boolean {
+    if (this.section === APPEARANCE) { return this.panel === '壁纸预览'; }
+    if (this.section === PLAYBACK) { return this.panel === '空降助手'; }
+    if (this.section === COMMENTS) { return this.panel === '弹幕设置' || this.panel === '字幕样式'; }
+    return !this.section && this.panel === ABOUT;
+  }
+
   @Builder
   sectionHeading(title: string) {
     if (this.wallpaperVisible) {
@@ -390,84 +444,134 @@ export struct SettingsPage {
     }
   }
 
+  @Builder
+  home() {
+    this.sectionHeading('常用设置')
+    HuiCard({ theme: this.ui, surface: wallpaperSurface(this.wallpaperVisible) }) {
+      this.preference('外观模式')
+      this.preference(QUALITY)
+      this.preference(MOBILE)
+      this.preference(RATE)
+      this.flag('默认显示弹幕', 'showDm', true, $r('sys.symbol.barrage_on'))
+    }
+    this.sectionHeading('更多设置')
+    HuiCard({ theme: this.ui, surface: wallpaperSurface(this.wallpaperVisible) }) {
+      this.category(APPEARANCE, $r('sys.symbol.paintpalette'))
+      this.category(PLAYBACK, $r('sys.symbol.play_circle'))
+      this.category(COMMENTS, $r('sys.symbol.barrage_setting'))
+      this.category(PRIVACY, $r('sys.symbol.lock_shield'))
+    }
+    HuiCard({ theme: this.ui, surface: wallpaperSurface(this.wallpaperVisible) }) {
+      this.line(ABOUT, $r('sys.symbol.info_circle'), () => '', () => { this.panel = ABOUT; })
+    }
+  }
+
+  @Builder
+  appearanceSettings() {
+    this.sectionHeading('主题')
+    HuiCard({ theme: this.ui, surface: wallpaperSurface(this.wallpaperVisible) }) {
+      this.preference('主题色')
+      this.line('本地壁纸', $r('sys.symbol.picture'),
+        () => this.wallpaper.busy ? '处理中…' : this.wallpaper.uri ? '更换图片' : '选择图片', () => this.chooseWallpaper())
+      if (this.wallpaper.uri) {
+        this.transparencySlider(false)
+        this.line('恢复默认壁纸', $r('sys.symbol.arrow_counterclockwise'), () => '', () => this.applyWallpaper(true), true)
+      }
+    }
+    this.sectionHeading('光感效果')
+    HuiCard({ theme: this.ui, surface: wallpaperSurface(this.wallpaperVisible) }) {
+      this.toggleRow(IMMERSIVE, $r('sys.symbol.sun_max'), () => this.ui.materialEnabled,
+        (value: boolean) => this.changeMaterial(value, this.ui.materialLevel ?? 'adaptive'), () => !this.savingMaterial)
+      this.preference(MATERIAL)
+    }
+    this.sectionHeading('导航栏')
+    HuiCard({ theme: this.ui, surface: wallpaperSurface(this.wallpaperVisible) }) {
+      this.toggleRow('上滑时隐藏顶部导航栏', $r('sys.symbol.arrow_up'), () => this.autoTop,
+        (value: boolean) => this.setAutoHide(true, value))
+      this.toggleRow('上滑时隐藏底部标签栏', $r('sys.symbol.arrow_down'), () => this.autoBottom,
+        (value: boolean) => this.setAutoHide(false, value))
+    }
+  }
+
+  @Builder
+  playbackSettings() {
+    this.sectionHeading('播放器与解码')
+    HuiCard({ theme: this.ui, surface: wallpaperSurface(this.wallpaperVisible) }) {
+      this.preference(PLAYER)
+      this.preference(CODEC)
+    }
+    this.note('所选画质不可用或编码不受支持时自动切换。')
+    this.sectionHeading('播放方式')
+    HuiCard({ theme: this.ui, surface: wallpaperSurface(this.wallpaperVisible) }) {
+      if (PHONE_ROTATION) {
+        RotationSetting({ recent: this.recent, uid: this.uid, icon: $r('sys.symbol.screen_rotation') })
+      }
+      this.preference(HOLD_RATE)
+      this.preference(MODE)
+      this.preference(SERIES)
+    }
+    this.sectionHeading('播放行为')
+    HuiCard({ theme: this.ui, surface: wallpaperSurface(this.wallpaperVisible) }) {
+      this.flag('打开视频时自动播放', 'startPlay', true, $r('sys.symbol.play_fill'))
+      this.flag('断点续播', 'resume', true, $r('sys.symbol.arrow_counterclockwise_clock'))
+      this.line('空降助手', $r('sys.symbol.forward_end_fill'), () => '片段过滤', () => { this.panel = '空降助手'; })
+      this.flag('自动跳过片头片尾', 'skip', false, $r('sys.symbol.skip_silence'))
+    }
+    this.note('自动跳过在下次播放生效，仅支持已标记的片头片尾。')
+  }
+
+  @Builder
+  commentSettings() {
+    this.sectionHeading('弹幕')
+    HuiCard({ theme: this.ui, surface: wallpaperSurface(this.wallpaperVisible) }) {
+      this.line('弹幕设置', $r('sys.symbol.barrage_setting'), () => '样式与屏蔽', () => { this.panel = '弹幕设置'; })
+    }
+    this.sectionHeading('字幕')
+    HuiCard({ theme: this.ui, surface: wallpaperSurface(this.wallpaperVisible) }) {
+      this.flag('自动开启在线字幕', 'showSub', false, $r('sys.symbol.text_and_t'))
+      this.line('字幕样式', $r('sys.symbol.textformat'), () => '预览与调整', () => { this.panel = '字幕样式'; })
+    }
+  }
+
+  @Builder
+  privacySettings() {
+    this.sectionHeading('隐私偏好')
+    HuiCard({ theme: this.ui, surface: wallpaperSurface(this.wallpaperVisible) }) {
+      this.flag('保存本机观看历史', 'watchLog', true, $r('sys.symbol.clock'))
+      this.flag('保存搜索历史', 'searchLog', true, $r('sys.symbol.magnifyingglass'))
+      this.flag('联网搜索建议', 'suggest', true, $r('sys.symbol.lightbulb_1'))
+    }
+    this.note('关闭记录不会删除已有历史，也不影响平台记录。关闭联网建议后，仅在搜索时发送关键词。')
+    this.sectionHeading('数据管理')
+    HuiCard({ theme: this.ui, surface: wallpaperSurface(this.wallpaperVisible) }) {
+      this.line('清空本机观看历史', $r('sys.symbol.trash'), () => this.watchCount + ' 条', () => this.clear(true), true)
+      this.line('清空搜索历史', $r('sys.symbol.trash'), () => this.termsCount + ' 条', () => this.clear(false), true)
+    }
+  }
+
   build() {
     Stack() {
       Column() {
         Scroll(this.list) {
           Column({ space: $r('app.float.hui_space_dense') }) {
-            this.sectionHeading('外观')
-            HuiCard({ theme: this.ui, surface: wallpaperSurface(this.wallpaperVisible) }) {
-              this.preference('外观模式')
-              this.preference('主题色')
-              this.line('本地壁纸', () => this.wallpaper.busy ? '处理中…' : this.wallpaper.uri ? '更换图片' : '选择图片',
-                () => this.chooseWallpaper())
-              if (this.wallpaper.uri) {
-                this.transparencySlider(false)
-                this.line('恢复默认壁纸', () => '', () => this.applyWallpaper(true), true)
-              }
-              HuiSettingRow({ title: IMMERSIVE }) {
-                SwitchControl({ label: IMMERSIVE, checked: this.ui.materialEnabled,
-                  change: (value: boolean) => this.changeMaterial(value, this.ui.materialLevel ?? 'adaptive') })
-                  .enabled(!this.savingMaterial)
-              }
-              this.preference(MATERIAL)
-              HuiSettingRow({ title: '上滑时隐藏顶部导航栏' }) {
-                SwitchControl({ label: '上滑时隐藏顶部导航栏', checked: this.autoTop,
-                  change: (value: boolean) => this.setAutoHide(true, value) })
-              }
-              HuiSettingRow({ title: '上滑时隐藏底部标签栏' }) {
-                SwitchControl({ label: '上滑时隐藏底部标签栏', checked: this.autoBottom,
-                  change: (value: boolean) => this.setAutoHide(false, value) })
-              }
-            }
-            this.sectionHeading(this.uid ? '播放偏好 · UID ' + this.uid : '播放偏好 · 游客')
-            HuiCard({ theme: this.ui, surface: wallpaperSurface(this.wallpaperVisible) }) {
-              this.preference(PLAYER)
-              this.preference(QUALITY)
-              this.preference(MOBILE)
-              this.preference(CODEC)
-              this.note('所选画质不可用或编码不受支持时自动切换。')
-              this.preference(RATE)
-              if (PHONE_ROTATION) {
-                RotationSetting({ recent: this.recent, uid: this.uid })
-              }
-              this.preference(HOLD_RATE)
-              this.preference(MODE)
-              this.preference(SERIES)
-              Divider().color($r('app.color.subtle'))
-              this.flag('打开视频时自动播放', 'startPlay', true)
-              this.flag('断点续播', 'resume', true)
-              this.line('空降助手', () => '片段过滤', () => { this.panel = '空降助手'; })
-              this.flag('自动跳过片头片尾', 'skip', false)
-              this.note('下次播放生效。仅支持跳过已标记的片头片尾。')
-            }
-            this.sectionHeading('弹幕与字幕')
-            HuiCard({ theme: this.ui, surface: wallpaperSurface(this.wallpaperVisible) }) {
-              this.flag('默认显示弹幕', 'showDm', true)
-              this.line('弹幕设置', () => '样式与屏蔽', () => { this.panel = '弹幕设置'; })
-              this.flag('自动开启在线字幕', 'showSub', false)
-              this.line('字幕样式', () => '预览与调整', () => { this.panel = '字幕样式'; })
-            }
-            this.sectionHeading('历史记录与隐私')
-            HuiCard({ theme: this.ui, surface: wallpaperSurface(this.wallpaperVisible) }) {
-              this.flag('保存本机观看历史', 'watchLog', true)
-              this.flag('保存搜索历史', 'searchLog', true)
-              this.flag('联网搜索建议', 'suggest', true)
-              this.note('关闭记录不会删除已有历史，也不影响平台记录。关闭联网建议后，仅在搜索时发送关键词。')
-              Divider().color($r('app.color.subtle'))
-              this.line('清空本机观看历史', () => this.watchCount + ' 条', () => this.clear(true), true)
-              this.line('清空搜索历史', () => this.termsCount + ' 条', () => this.clear(false), true)
-            }
-            HuiCard({ theme: this.ui, surface: wallpaperSurface(this.wallpaperVisible) }) {
-              this.line(ABOUT, () => 'Lili', () => { this.panel = ABOUT; })
+            if (this.section === APPEARANCE) {
+              this.appearanceSettings()
+            } else if (this.section === PLAYBACK) {
+              this.playbackSettings()
+            } else if (this.section === COMMENTS) {
+              this.commentSettings()
+            } else if (this.section === PRIVACY) {
+              this.privacySettings()
+            } else {
+              this.home()
             }
           }.padding({ top: this.topInset, bottom: this.clearance }).width('100%').constraintSize({ maxWidth: READING_WIDTH })
-        }.layoutWeight(1).width('100%').scrollBar(BarState.Off)
+        }.layoutWeight(1).width('100%').align(Alignment.Top).scrollBar(BarState.Off)
           .edgeEffect(EdgeEffect.Spring, SHORT_SCROLL)
           .attributeModifier(new HuiScrollBinding(this.list, this.scroll))
       }.padding({ left: $r('app.float.hui_space_l'), right: $r('app.float.hui_space_l') }).width('100%').height('100%')
       HuiSheet({ theme: this.ui, inset: this.systemTop, keyboardMode: SheetKeyboardAvoidMode.TRANSLATE_AND_RESIZE,
-        visible: !!this.panel, locked: this.panel === '壁纸预览' && this.wallpaper.busy, showClose: false,
+        visible: this.ownsPanel(), locked: this.panel === '壁纸预览' && this.wallpaper.busy, showClose: false,
         initialSize: this.panel === ABOUT ? 340 : 510, onDismiss: () => { this.panel = ''; } }) {
         if (this.panel === '壁纸预览') {
           this.wallpaperPreview()
@@ -483,7 +587,7 @@ export struct SettingsPage {
         } else if (this.panel === '字幕样式') {
           CaptionSheet({ look: this.look, captions: this.captions, defaultsOnly: true,
             panel: this.$panel, ratio: $ratio, apply: () => this.changed() })
-        } else if (this.panel) {
+        } else if (this.panel === ABOUT) {
           this.about()
         }
       }

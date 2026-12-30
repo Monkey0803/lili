@@ -1067,7 +1067,11 @@ struct Index {
       } else if (name === 'library') {
         this.personal(page)
       } else if (name === 'settings') {
-        SettingsPage({ scroll: (delta: number, offset: number) => this.destinationScroll(page, delta, offset),
+        SettingsPage({ section: page.section, openSection: (title: string) => {
+            const child = new NavigationPage(title);
+            child.section = title;
+            this.push('settings', child);
+          }, scroll: (delta: number, offset: number) => this.destinationScroll(page, delta, offset),
           clearance: this.pageClearance(), systemTop: this.edges.top, uid: this.accounts.current, panel: this.$panel, recent: this.recent,
           list: page.scroller, topInset: this.titleInset(), clearSearch: () => this.discovery.remove('') })
       } else if (name === 'inbox') {
