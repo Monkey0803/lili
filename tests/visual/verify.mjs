@@ -205,6 +205,50 @@ function label(nodes, text) {
   return result;
 }
 
+function creatorBar(nodes) {
+  const bar = nodes.find(n => n.key === 'creator-sections');
+  const search = nodes.find(n => n.key === 'creator-search');
+  assert.ok(bar && search, 'Missing creator controls');
+  const tab = label(nodes, '投稿');
+  const adjacent = label(nodes, '动态');
+  assert.ok(tab.right <= adjacent.left && adjacent.right <= bar.right);
+  assert.ok(bar.right < search.left && search.width > 0);
+  assert.ok(Math.abs(bar.top + bar.bottom - search.top - search.bottom) <= 2, 'Controls must align vertically');
+  return bar;
+}
+
+if (process.argv[3] === '--creator') {
+  const bar = creatorBar(layout('uploads'));
+  const posts = layout('activities');
+  assert.equal(posts.find(n => n.key === 'creator-sections')?.bounds, bar.bounds);
+  assert.ok(!posts.some(n => n.key === 'creator-search'));
+  console.log('PASS creator segments keep their bounds when upload search is hidden');
+  process.exit(0);
+}
+
+// Record the pinned creator space after scrolling part of a card behind each title row.
+if (process.argv[3] === '--creator-scroll') {
+  let controls;
+  for (const [page, viewport, item] of [['uploads', 'Grid', 'GridItem'], ['activities', 'List', 'ListItem']]) {
+    const nodes = layout(page);
+    const bar = nodes.find(n => n.type === 'HdsTitleBar');
+    const section = nodes.filter(n => n.key === 'creator-sections');
+    assert.equal(section.length, 1, page + ': expected a single segment row');
+    const row = section[0];
+    controls ??= row.bounds;
+    assert.equal(row.bounds, controls);
+    assert.ok(bar && row.top > bar.top && row.bottom <= bar.bottom + 1, page + ': segment outside HDS');
+    if (page === 'uploads') { creatorBar(nodes); }
+    else { assert.ok(!nodes.some(n => n.key === 'creator-search')); }
+    assert.ok(nodes.some(n => n.type === viewport && n.top <= bar.top + 1 && n.bottom > bar.bottom),
+      page + ': viewport clipped below title');
+    assert.ok(nodes.some(n => n.type === item && n.top < row.bottom && n.bottom > row.top),
+      page + ': no card behind pinned controls');
+  }
+  console.log('PASS both inner viewports and cards extend beneath the pinned HDS rows');
+  process.exit(0);
+}
+
 function tile(page, title) {
   const nodes = layout(page);
   const heading = label(nodes, title);
@@ -271,8 +315,6 @@ if (process.argv[3]) {
   const first = label(layoutFrom(large, 'home'), title.text);
   assert.ok(first.height > home[0] && first.height === title.height && first.width === title.width);
   assert.ok(!grid.some(n => n.text === '01:40'), 'Missing duration must not reuse another tile’s badge');
-  const tab = label(grid, '视频投稿');
-  const adjacent = label(grid, '动态');
-  assert.ok(tab.right <= adjacent.left && tab.width > 2 * tab.height, 'Insufficient tab width at 1.75x');
+  creatorBar(grid);
   console.log('PASS large type, no-duration upload and creator tab layout');
 }

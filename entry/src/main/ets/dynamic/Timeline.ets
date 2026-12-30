@@ -27,6 +27,8 @@ export class Timeline {
   profile?: Space;
   current?: Post;
   videos: boolean;
+  compactHeader: boolean = false;
+  uploadDraft: string = '';
   profileError: boolean = false;
   following: boolean = false;
   writing: boolean = false;

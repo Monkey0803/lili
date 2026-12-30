@@ -36,6 +36,8 @@ import { SearchFilters, SearchPanel } from '../search/SearchPanel';
 import { Inbox } from '../messages/Inbox';
 import { Message } from '../messages/Service';
 import { InboxActions, MessagePage } from '../messages/MessagePage';
+import { CreatorControls } from '../dynamic/CreatorControls';
+import { CreatorHeader } from '../dynamic/CreatorHeader';
 import { DynamicPage } from '../dynamic/DynamicPage';
 import { Timeline } from '../dynamic/Timeline';
 import { Post } from '../dynamic/Activity';
@@ -101,6 +103,7 @@ struct Index {
   ];
   @Provide autoTop: boolean = true;
   @Provide autoBottom: boolean = true;
+  @State pinnedCreators: number[] = [];
   @State selectingPage: number = -1;
   @State hiddenDestination: number = -1;
   private suggestions: Scroller = new Scroller();
@@ -737,7 +740,11 @@ struct Index {
 
   @Builder
   wall(model: Timeline, root: boolean, page: NavigationPage) {
-    DynamicPage({ model: model, openLink: (url: string) => this.openContent(url), page: page, back: () => { this.onBackPress(); }, topInset: this.titleInset(), clearance: root ? this.tabClearance() : this.pageClearance(),
+    DynamicPage({ model: model, openLink: (url: string) => this.openContent(url), page: page, topInset: this.titleInset(), clearance: root ? this.tabClearance() : this.pageClearance(),
+      pinned: (value: boolean) => {
+        this.pinnedCreators = value ? this.pinnedCreators.concat([page.id]) :
+          this.pinnedCreators.filter((id: number) => id !== page.id);
+      },
       scroll: (delta: number, offset: number) => { if (root) { this.scroll(2, delta, offset); } else { this.destinationScroll(page, delta, offset); } },
       login: () => this.openLogin(), play: (item: Post, anchor: string) => this.play({ bvid: item.bvid, anchor: anchor, title: item.title, pic: item.cover }),
       author: (uid: string, name: string) => this.timeline(uid, name),
@@ -946,6 +953,8 @@ struct Index {
     } else if (name === 'library' && compactLibrary(page.section)) {
       LibraryHeader({ controls: page.libraryControls, section: page.section, folder: page.folder, folderName: page.folder ? page.title : '',
         signedIn: !!this.accounts.current })
+    } else if (name === 'wall' && page.timeline?.uid) {
+      CreatorHeader({ isToolbar: true, model: page.timeline, login: () => this.openLogin(), refresh: () => page.refresh() })
     } else if (name === 'wall' || name === 'library' || name === 'season') {
       RefreshHeader({ page: page, showTitle: name === 'season' && this.wallpaperVisible })
     }
@@ -962,11 +971,28 @@ struct Index {
       apply: (q: Query) => this.search(this.results.query, q) })
   }
 
+  @Builder
+  creatorBar(page: NavigationPage) {
+    if (page.timeline) {
+      CreatorControls({ model: page.timeline, scroll: page.creator })
+    }
+  }
+
   private pageTitle(name: string, page: NavigationPage): HdsNavigationTitleBarOptions {
-    const customTitle = (name === 'library' && compactLibrary(page.section)) || (name === 'season' && this.wallpaperVisible);
+    const customTitle = !!page.timeline?.uid || (name === 'library' && compactLibrary(page.section)) || (name === 'season' && this.wallpaperVisible);
     const title = customTitle ? '' : page.title;
     const options = titleOptions(this.ui, title, () => { this.pageHeader(name, page); });
-    if (name === 'library' && this.libraryFilterHeight(page) && options.content) {
+    if (name === 'wall' && this.pinnedCreators.includes(page.id) && options.content) {
+      // Keep the native mask inside the two title rows, clear of the first thumbnail or notice.
+      if (this.ui.materialEnabled && options.style?.originalStyle && options.style.scrollEffectStyle) {
+        options.style.scrollEffectStyle.backgroundStyle = {
+          backgroundColor: $r('app.color.navigation_scrim'), blurRadius: 32, maskExtraHeight: 0
+        };
+        options.style.originalStyle.backgroundStyle = options.style.scrollEffectStyle.backgroundStyle;
+      }
+      options.content.bottomBuilder = { builder: () => { this.creatorBar(page); },
+        height: huiExtent(this.getUIContext(), $r('app.float.hui_tap_target_size')) };
+    } else if (name === 'library' && this.libraryFilterHeight(page) && options.content) {
       options.content.bottomBuilder = { builder: () => { this.libraryFilters(page); }, height: LIBRARY_FILTER_HEIGHT };
     } else if (name === 'search' && !this.searchEditing && options.content) {
       options.content.bottomBuilder = { builder: () => { this.searchFilters(); }, height: this.filterHeight() };
@@ -1026,8 +1052,9 @@ struct Index {
       }.width('100%').height('100%')
     }.titleBar(this.pageTitle(name, page)).titleMode(HdsNavDestinationTitleMode.MINI)
       .hideBackButton(this.selectingPage === page.id)
-      .bindToScrollable(name === 'search' ? [this.searchScroll, this.suggestions] : [page.scroller])
-      .hideTitleBar(!!page.timeline?.uid || this.fullscreen || this.restoringPortrait || this.collapsedTitle(name, page),
+      .bindToScrollable(name === 'search' ? [this.searchScroll, this.suggestions] :
+        page.timeline?.uid ? [page.scroller, page.creator.uploads, page.creator.activities] : [page.scroller])
+      .hideTitleBar(this.fullscreen || this.restoringPortrait || this.collapsedTitle(name, page),
         name !== 'player').backgroundColor($r('app.color.start'))
       .onShown(() => {
         this.hiddenDestination = this.autoTop && page.motion.hidden ? page.id : -1;

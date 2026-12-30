@@ -303,3 +303,71 @@ directory.open('88','10','合集',directory.rows[1]);
 await flush();
 assert.equal(directory.rows[0].id,'BV1ZnCyzUEUg');
 console.log('PASS creator seasons and series keep independent identities');
+
+// The creator scroll view extends behind the HDS title just like Settings.
+const spaceView = read('DynamicPage').split('  space() {')[1].split('  build() {')[0];
+const navigation = read('../pages/Index');
+assert.match(navigation, /CreatorHeader\(\{ isToolbar: true, model: page\.timeline/);
+assert.doesNotMatch(navigation, /hideTitleBar\(!!page\.timeline/);
+assert.match(navigation, /bindToScrollable\([\s\S]*?page\.scroller, page\.creator\.uploads, page\.creator\.activities/);
+assert.match(navigation, /bottomBuilder = .*this\.creatorBar\(page\)/);
+assert.doesNotMatch(spaceView, /isToolbar: true/);
+assert.match(spaceView, /Scroll\(this\.page\.scroller\)[\s\S]*padding\(\{ top: this\.topInset \}\)/);
+assert.match(spaceView, /\.height\('100%'\)\s+\}\.width\('100%'\)\.padding\(\{ top: this\.topInset \}\)/);
+assert.doesNotMatch(read('CreatorHeader'), /label: '返回'/);
+console.log('PASS creator profile scrolls beneath the native title with a reserved tab viewport');
+
+const creatorView = read('DynamicPage');
+const uploadGrid = read('CreatorUploads');
+assert.match(spaceView, /position\(\{ x: 0, y: -this\.contentInset\(\)/);
+assert.match(spaceView, /clip\(!this\.model\.compactHeader\)/);
+assert.match(uploadGrid, /contentStartOffset\(this\.contentInset\(\)\)/);
+assert.match(uploadGrid, /Grid\(this\.scroller\) \{\s*if \(this\.list\.partial\)/);
+assert.match(read('CreatorControls'), /HuiSegmentButton\([\s\S]*if \(this.model.videos\) \{\s*Stack\(\) \{\s*HuiSearch\(/);
+assert.doesNotMatch(uploadGrid, /HuiSearch|creator-search/);
+assert.doesNotMatch(creatorView, /onContentDidScroll|hui_indicator_height/);
+assert.doesNotMatch(read('CreatorHeader').split('identity(small: boolean)')[1].split('CreatorFollow(')[0], /readingSurface/);
+const methods = ['searchUploads', 'changeSection', 'updateHeader'].map(name => {
+  const start = creatorView.indexOf('  private ' + name + '(');
+  assert.ok(start >= 0);
+  return creatorView.slice(start, creatorView.indexOf('\n  }', start) + 4);
+});
+const Bar = runInNewContext(stripTypeScriptTypes('class Bar {\n' + methods.join('\n') + '\n}\nBar'), { Edge: { Top: 0 } });
+let focusClears = 0;
+let jumps = 0;
+const transitions = [];
+let offset = 0;
+creator.uploadDraft = '未提交';
+const scroll = { focused: true, restoreFocus: false, uploads: { scrollEdge: () => jumps++ } };
+const bar = Object.assign(new Bar(), { model: creator, headerHeight: 160,
+  page: { creator: scroll, scroller: { currentOffset: () => ({ yOffset: offset }) } },
+  pinned: value => transitions.push(value),
+  getUIContext: () => ({ getFocusController: () => ({ clearFocus: () => focusClears++ }) }) });
+const savedUploads = creator.submissions.rows;
+bar.updateHeader();
+offset = 160;
+bar.updateHeader();
+assert.equal(scroll.restoreFocus, true);
+scroll.focused = false;
+bar.updateHeader();
+offset = 70;
+bar.updateHeader();
+assert.equal(scroll.restoreFocus, false);
+assert.deepEqual(transitions, [true, false]);
+assert.equal(creator.compactHeader, false);
+creator.activities.started = true;
+bar.changeSection(1);
+assert.equal(creator.videos, false);
+assert.equal(focusClears, 1);
+bar.searchUploads('未提交');
+bar.changeSection(0);
+assert.equal(creator.videos, true);
+assert.equal(creator.submissions.keyword, 'first');
+assert.equal(creator.submissions.rows, savedUploads);
+assert.equal(creator.uploadDraft, '未提交');
+assert.equal(jumps, 0);
+bar.searchUploads('second');
+await flush();
+assert.equal(creator.submissions.keyword, 'second');
+assert.equal(jumps, 1);
+console.log('PASS creator segment selection preserves drafts, results and scroll until submission');

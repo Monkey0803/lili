@@ -1,5 +1,5 @@
 import { SelectionPulse } from '../motion/Feedback';
-import { HuiTheme, HuiButton, AppButtonVariant, huiConfirmDialog } from 'harmony_ui';
+import { HuiTheme, HuiButton, AppButtonSize, AppButtonVariant, huiConfirmDialog } from 'harmony_ui';
 import { Toast } from 'toast_kit';
 import { readingSurface, IconAction, RetryAction } from '../ui/Appearance';
 import { TITLE_HEIGHT } from '../ui/NavigationStyle';
@@ -9,9 +9,15 @@ import { Timeline } from './Timeline';
 
 @Component
 struct CreatorFollow {
+  @Prop inTitle: boolean = false;
   @Consume ui: HuiTheme;
   @ObjectLink model: Timeline;
   login: () => void = () => {};
+
+  private buttonSize(): AppButtonSize {
+    const ui = this.getUIContext();
+    return this.inTitle && ui.px2vp(ui.fp2px(16)) > 20 ? AppButtonSize.SMALL : AppButtonSize.NORMAL;
+  }
 
   private changeFollow(): void {
     if (!this.model.user) { this.login(); return; }
@@ -27,8 +33,9 @@ struct CreatorFollow {
     if (this.model.profile && this.model.user !== this.model.uid) {
       SelectionPulse({ selected: this.model.following }) {
         HuiButton({ theme: this.ui, label: this.model.following ? '已关注' : '关注',
-          compact: true, variant: this.model.following ? AppButtonVariant.SECONDARY : AppButtonVariant.PRIMARY,
-          disabled: this.model.writing, immersive: this.ui.immersive, onTap: () => this.changeFollow() })
+          compact: true, buttonSize: this.buttonSize(), variant: this.model.following ? AppButtonVariant.SECONDARY : AppButtonVariant.PRIMARY,
+          disabled: this.model.writing, immersive: this.ui.immersive && (!this.inTitle || this.model.following),
+          onTap: () => this.changeFollow() })
       }
     }
   }
@@ -39,7 +46,6 @@ export struct CreatorHeader {
   @Consume wallpaperVisible: boolean;
   @ObjectLink model: Timeline;
   login: () => void = () => {};
-  back: () => void = () => {};
   refresh: () => void = () => {};
   browse: (section: string) => void = () => {};
 
@@ -50,7 +56,6 @@ export struct CreatorHeader {
       .textAlign(TextAlign.Center).accessibilityRole(AccessibilityRoleType.BUTTON).onClick(() => this.browse(label))
   }
   @Prop isToolbar: boolean = false;
-  @Prop compact: boolean = false;
 
   @Builder
   identity(small: boolean) {
@@ -59,14 +64,14 @@ export struct CreatorHeader {
       .border({ width: small ? 1 : 2, color: $r('app.color.surface') })
     Column({ space: $r('app.float.hui_space_xs') }) {
       Text(this.model.name).fontColor($r('app.color.ink')).fontSize(small ? $r('app.float.hui_font_size_title') : $r('app.float.hui_font_size_headline'))
-        .fontWeight(FontWeight.Bold).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+        .minFontSize(small ? $r('app.float.hui_font_size_caption') : undefined)
+        .maxFontSize(small ? $r('app.float.hui_font_size_title') : undefined)
+        .maxFontScale(small ? 1.25 : undefined).fontWeight(FontWeight.Bold).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
       if (!small) {
         Text('UID ' + this.model.uid).fontSize($r('app.float.hui_font_size_label')).fontColor($r('app.color.secondary'))
       }
     }.alignItems(HorizontalAlign.Start).layoutWeight(1)
-      .padding(small && this.wallpaperVisible ? $r('app.float.hui_space_s') : 0)
-      .backgroundColor(readingSurface(small && this.wallpaperVisible)).borderRadius($r('app.float.hui_radius_media'))
-    CreatorFollow({ model: this.model, login: this.login })
+    CreatorFollow({ model: this.model, login: this.login, inTitle: small })
   }
 
   @Builder
@@ -77,15 +82,16 @@ export struct CreatorHeader {
 
   build() {
     if (this.isToolbar) {
-      Row({ space: $r('app.float.hui_space_s') }) {
-        IconAction({ compact: true, label: '返回', symbol: $r('sys.symbol.chevron_left'), run: this.back })
-        if (this.compact) {
+      Row({ space: $r('app.float.hui_space_xs') }) {
+        if (this.model.compactHeader) {
           this.identity(true)
         } else {
           Blank()
         }
         IconAction({ compact: true, label: '刷新', symbol: $r('sys.symbol.arrow_clockwise'), run: this.refresh })
-      }.height(TITLE_HEIGHT).width('100%').padding({ left: $r('app.float.hui_space_s'), right: $r('app.float.hui_space_s') })
+      }.height(TITLE_HEIGHT).width('100%')
+        .padding({ left: $r('app.float.hui_title_leading'), right: $r('app.float.hui_space_s') })
+        .hitTestBehavior(HitTestMode.Transparent)
     } else {
       Column({ space: $r('app.float.hui_space_m') }) {
         Row({ space: $r('app.float.hui_space_m') }) { this.identity(false) }.width('100%')

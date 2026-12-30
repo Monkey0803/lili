@@ -1,5 +1,5 @@
-import { readingSurface, wallpaperSurface, wallpaperInset } from '../ui/Appearance';
-import { MotionPolicy } from 'harmony_motion';
+import { CreatorControls } from './CreatorControls';
+import { wallpaperSurface, wallpaperInset } from '../ui/Appearance';
 import { FirstBatch } from '../motion/FirstBatch';
 import { tileId } from '../motion/HomeTransition';
 import { READING_WIDTH } from '../ui/Responsive';
@@ -8,12 +8,11 @@ import { CreatorDirectory, COMMON } from './CreatorDirectory';
 import { CreatorDirectorySheet } from './CreatorDirectorySheet';
 import { CreatorHeader } from './CreatorHeader';
 import { CreatorUploads } from './CreatorUploads';
-import { TITLE_HEIGHT } from '../ui/NavigationStyle';
 import { PagedList } from '../ui/PagedList';
 import { SHORT_SCROLL } from '../ui/ScrollNavigation';
 import { huiExtent, huiReportScroll, HuiMediaBadge, HuiTheme, HuiButton, HuiSheet } from 'harmony_ui';
 import { TimelineFooter } from './TimelineFooter';
-import { ScrollPage } from '../ui/ScrollPage';
+import { NavigationPage } from '../pages/NavigationPage';
 import { Post } from './Activity';
 import { Timeline, TimelineList } from './Timeline';
 import { count } from '../data/Bili';
@@ -34,14 +33,9 @@ export struct DynamicPage {
   @State @Watch('batchChanged') list: TimelineList = new TimelineList();
   @State submissions: TimelineList = new TimelineList();
   @State directory: CreatorDirectory = new CreatorDirectory();
-  @State compact: boolean = false;
-  @State progress: number = 0;
   private headerHeight: number = 0;
-  private uploads: Scroller = new Scroller();
-  private activities: Scroller = new Scroller();
-  private swiper: SwiperController = new SwiperController();
-  back: () => void = () => {};
-  page: ScrollPage = new ScrollPage();
+  pinned: (value: boolean) => void = () => {};
+  page: NavigationPage = new NavigationPage();
   login: () => void = () => {};
   openLink: (url: string) => void = () => {};
   play: (item: Post, anchor: string) => void = () => {};
@@ -51,17 +45,16 @@ export struct DynamicPage {
   aboutToAppear(): void {
     this.list = this.model.activities;
     this.submissions = this.model.submissions;
-    this.progress = this.model.videos ? 0 : 1;
+    if (this.model.uid) {
+      this.page.creator.search = (value: string) => this.searchUploads(value);
+    }
     this.page.refresh = () => {
-      if (this.model.list.loading || this.model.writing) {
-        if (!this.model.uid) { this.page.scroller.scrollEdge(Edge.Top); }
-        return;
-      }
       if (this.model.uid) {
-        const active = this.model.videos ? this.uploads : this.activities;
+        const active = this.model.videos ? this.page.creator.uploads : this.page.creator.activities;
         active.scrollEdge(Edge.Top);
       }
       this.page.scroller.scrollEdge(Edge.Top);
+      if (this.model.list.loading || this.model.writing) { return; }
       this.model.author();
       this.model.load();
     };
@@ -71,6 +64,10 @@ export struct DynamicPage {
 
   aboutToDisappear(): void {
     this.entrance.stop();
+    if (this.model.uid) {
+      this.page.creator.search = () => {};
+      if (this.model.compactHeader) { this.pinned(false); }
+    }
     this.page.refresh = () => {};
     this.directory.close();
     this.model.dispose();
@@ -160,7 +157,7 @@ export struct DynamicPage {
 
   @Builder
   feed() {
-    List({ scroller: this.model.uid ? this.activities : this.page.scroller,
+    List({ scroller: this.model.uid ? this.page.creator.activities : this.page.scroller,
       space: this.model.uid && !this.wallpaperVisible ? 0 : huiExtent(this.getUIContext(), $r('app.float.hui_space_dense')) }) {
       if (this.model.current) {
         ListItem() { this.card(this.model.current, true) }
@@ -174,12 +171,15 @@ export struct DynamicPage {
           if (!this.model.videos) { this.model.load(!!this.list.next); }
         } })
       }
-    }.scrollBar(BarState.Off).width('100%').constraintSize({ maxWidth: READING_WIDTH }).height('100%').contentStartOffset(this.model.uid ? 0 : this.topInset).contentEndOffset(this.clearance)
+    }.scrollBar(BarState.Off).width('100%').constraintSize({ maxWidth: READING_WIDTH }).height('100%')
+      .contentStartOffset(this.model.uid ?
+        this.contentInset() + (this.wallpaperVisible ? huiExtent(this.getUIContext(), $r('app.float.hui_space_s')) : 0) :
+        this.topInset).contentEndOffset(this.clearance)
       .edgeEffect(EdgeEffect.Spring, SHORT_SCROLL)
       .nestedScroll({ scrollForward: this.model.uid ? NestedScrollMode.PARENT_FIRST : NestedScrollMode.SELF_ONLY,
         scrollBackward: this.model.uid ? NestedScrollMode.SELF_FIRST : NestedScrollMode.SELF_ONLY })
       .padding(this.model.uid && this.wallpaperVisible ? { left: $r('app.float.hui_space_l'),
-        right: $r('app.float.hui_space_l'), top: $r('app.float.hui_space_s') } : 0)
+        right: $r('app.float.hui_space_l') } : 0)
       .divider(this.model.uid && !this.wallpaperVisible ? { strokeWidth: 1, color: $r('app.color.subtle'), startMargin: 12, endMargin: 12 } : null)
       .opacity(this.entrance.opacity)
       .translate({ y: this.entrance.offset })
@@ -191,26 +191,33 @@ export struct DynamicPage {
       }))
   }
 
-  private updateHeader(): void {
-    this.compact = this.headerHeight > 0 && this.page.scroller.currentOffset().yOffset >= this.headerHeight - 1;
+  private contentInset(): number {
+    return this.topInset + huiExtent(this.getUIContext(), $r('app.float.hui_tap_target_size'));
   }
 
-  @Builder
-  tab(label: string, index: number) {
-    Text(label).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
-      .width('50%').constraintSize({ maxWidth: $r('app.float.creator_tab_width') }).height($r('app.float.hui_tap_target_size'))
-      .textAlign(TextAlign.Center).fontSize($r('app.float.hui_font_size_body'))
-      .fontWeight(this.model.videos === (index === 0) ? FontWeight.Bold : FontWeight.Medium)
-      .fontColor(this.model.videos === (index === 0) ? this.ui.accent : $r('app.color.secondary'))
-      .accessibilityRole(AccessibilityRoleType.BUTTON).accessibilitySelected(this.model.videos === (index === 0))
-      .onClick(() => this.swiper.changeIndex(index, !MotionPolicy.reduced))
+  private updateHeader(): void {
+    const compact = this.headerHeight > 0 && this.page.scroller.currentOffset().yOffset >= this.headerHeight - 1;
+    if (this.model.compactHeader === compact) { return; }
+    this.page.creator.restoreFocus = this.page.creator.focused && this.model.videos;
+    this.model.compactHeader = compact;
+    this.pinned(compact);
+  }
+
+  private searchUploads(value: string): void {
+    if (!this.model.videos) { return; }
+    this.page.creator.uploads.scrollEdge(Edge.Top);
+    this.model.searchUploads(value);
+  }
+
+  private changeSection(index: number): void {
+    if (this.model.videos === (index === 0)) { return; }
+    if (index === 1) { this.getUIContext().getFocusController().clearFocus(); }
+    this.model.switchTab(index === 0);
   }
 
   @Builder
   space() {
     Column() {
-      CreatorHeader({ isToolbar: true, compact: this.compact, model: this.model,
-        back: this.back, login: this.login, refresh: () => this.page.refresh() })
       Scroll(this.page.scroller) {
         Column() {
           Column() {
@@ -221,52 +228,37 @@ export struct DynamicPage {
           }.width('100%').padding(this.wallpaperVisible ? {
             left: $r('app.float.hui_space_l'), right: $r('app.float.hui_space_l'),
             top: $r('app.float.hui_space_s'), bottom: $r('app.float.hui_space_s') } : 0)
+            .visibility(this.model.compactHeader ? Visibility.Hidden : Visibility.Visible)
             .onSizeChange((_old: SizeOptions, size: SizeOptions) => {
               this.headerHeight = Number(size.height);
               this.updateHeader();
             })
-          // Size the tabs and pager together so rotation keeps the header collapsed.
+          // Keep both scroll viewports full-sized across the handoff to the HDS bottom builder.
           Column() {
-            Stack({ alignContent: Alignment.BottomStart }) {
-              Row() {
-                this.tab('视频投稿', 0)
-                this.tab('动态', 1)
-              }.backgroundColor(readingSurface(this.wallpaperVisible))
-                .borderRadius($r('app.float.hui_radius_media'))
-              Row() {
-                Row().height($r('app.float.hui_indicator_height')).width($r('app.float.hui_size_26'))
-                  .backgroundColor(this.ui.accent).borderRadius($r('app.float.hui_radius_indicator'))
-              }.width('50%').constraintSize({ maxWidth: $r('app.float.creator_tab_width') }).justifyContent(FlexAlign.Center)
-                .hitTestBehavior(HitTestMode.None)
-                .translate({ x: (100 * this.progress) + '%' })
-            }.width('100%').height($r('app.float.hui_tap_target_size'))
-              .padding(this.wallpaperVisible ? { left: $r('app.float.hui_space_l'), right: $r('app.float.hui_space_l') } : 0)
-              .backgroundColor(this.wallpaperVisible ? Color.Transparent : $r('app.color.surface'))
-            Swiper(this.swiper) {
-              CreatorUploads({ list: this.submissions, scroller: this.uploads, active: this.model.videos,
-                clearance: this.clearance, play: this.play, search: (keyword: string) => {
-                  this.uploads.scrollEdge(Edge.Top);
-                  this.model.searchUploads(keyword);
-                }, more: () => {
-                  if (this.model.videos) { this.model.load(!!this.submissions.next); }
-                } })
-              this.feed()
-            }.width('100%').layoutWeight(1)
-              .backgroundColor(this.wallpaperVisible ? Color.Transparent : $r('app.color.surface'))
-              .index(this.model.videos ? 0 : 1).loop(false).indicator(false).cachedCount(1)
-              .onContentDidScroll((_selected: number, index: number, position: number) => {
-                this.progress = Math.max(0, Math.min(1, index - position));
-              })
-              .onChange((index: number) => {
-                this.model.switchTab(index === 0);
-                this.progress = index;
-              })
+            if (this.model.compactHeader) {
+              Blank().height($r('app.float.hui_tap_target_size')).hitTestBehavior(HitTestMode.None)
+            } else {
+              CreatorControls({ model: this.model, scroll: this.page.creator })
+            }
+            Stack() {
+              Swiper(this.page.creator.swiper) {
+                CreatorUploads({ list: this.submissions, scroller: this.page.creator.uploads, active: this.model.videos,
+                  topInset: this.contentInset(), clearance: this.clearance, play: this.play, more: () => {
+                    if (this.model.videos) { this.model.load(!!this.submissions.next); }
+                  } })
+                this.feed()
+              }.width('100%').height('calc(100% + ' + this.contentInset() + 'vp)')
+                .position({ x: 0, y: -this.contentInset() })
+                .backgroundColor(this.wallpaperVisible ? Color.Transparent : $r('app.color.surface'))
+                .index(this.model.videos ? 0 : 1).loop(false).indicator(false).cachedCount(1)
+                .onChange((index: number) => this.changeSection(index))
+            }.width('100%').layoutWeight(1).clip(!this.model.compactHeader)
           }.width('100%').height('100%')
-        }.width('100%')
-      }.width('100%').layoutWeight(1).scrollBar(BarState.Off)
+        }.width('100%').padding({ top: this.topInset })
+      }.width('100%').layoutWeight(1).align(Alignment.Top).scrollBar(BarState.Off)
         .edgeEffect(EdgeEffect.Spring, SHORT_SCROLL)
         .onDidScroll(() => this.updateHeader())
-    }.width('100%').height('100%').padding({ top: Math.max(0, this.topInset - TITLE_HEIGHT) })
+    }.width('100%').height('100%')
       .linearGradient(this.wallpaperVisible ? undefined :
         { angle: 160, colors: [[this.ui.tint, 0], [$r('app.color.surface'), 0.54]] })
   }

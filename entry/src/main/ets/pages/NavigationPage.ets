@@ -1,3 +1,4 @@
+import { CreatorScroll } from '../dynamic/CreatorControls';
 import { HomeTransition } from '../motion/HomeTransition';
 import { VideoRoute, VideoTarget } from '../player/VideoRoute';
 import { ScrollPage } from '../ui/ScrollPage';
@@ -31,6 +32,11 @@ export class NavigationPage extends ScrollPage implements VideoRoute {
   season: number = 0;
   inbox?: Inbox;
   timeline?: Timeline;
+  private creatorScroll?: CreatorScroll;
+  get creator(): CreatorScroll {
+    if (!this.creatorScroll) { this.creatorScroll = new CreatorScroll(); }
+    return this.creatorScroll;
+  }
   target?: VideoTarget;
   video?: VideoInfo;
   cid: number = 0;
