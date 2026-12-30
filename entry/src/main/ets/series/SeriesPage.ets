@@ -7,7 +7,7 @@ import { SeriesIndex } from './SeriesIndex';
 import { SHORT_SCROLL } from '../ui/ScrollNavigation';
 import { huiExtent, huiReportScroll, huiIsUserScroll } from 'harmony_ui';
 import { FollowButton } from './FollowButton';
-import { RetryAction } from '../ui/Appearance';
+import { wallpaperPadding, readingSurface, RetryAction } from '../ui/Appearance';
 import { ScrollPage } from '../ui/ScrollPage';
 import { AppButtonVariant, HuiTextDialog, HuiSheet, HuiTheme, HuiButton, HuiEmptyState, HuiMediaBadge } from 'harmony_ui';
 import { Updates } from './Updates';
@@ -19,6 +19,7 @@ import { CATEGORIES, isFollowList, Poster, Season, ORDERS, toVideo } from './Ser
 
 @Component
 export struct SeriesPage {
+  @Consume wallpaperVisible: boolean;
   @State columns: number = 3;
   private manualScroll: boolean = false;
   private positions: ListPositions = new ListPositions();
@@ -210,10 +211,13 @@ export struct SeriesPage {
               }
               Text(p.title).lineHeight($r('app.float.hui_line_height_dense')).fontSize($r('app.float.hui_font_size_section')).fontWeight(FontWeight.Medium).fontColor($r('app.color.ink'))
                 .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+                .padding(wallpaperPadding(this.wallpaperVisible))
               Text(p.index_show || p.new_ep?.index_show || p.order || '').fontSize($r('app.float.hui_font_size_label')).fontColor($r('app.color.secondary')).maxLines(1)
-            }.alignItems(HorizontalAlign.Start).onClick(() => {
-              this.choose(p.season_id, this.getUniqueId() + ':' + p.season_id, p.cover.replace('http:', 'https:') + '@320w_426h_1c.webp');
-            })
+                .padding(wallpaperPadding(this.wallpaperVisible, true))
+            }.alignItems(HorizontalAlign.Start).backgroundColor(readingSurface(this.wallpaperVisible)).borderRadius($r('app.float.hui_radius_media'))
+              .onClick(() => {
+                this.choose(p.season_id, this.getUniqueId() + ':' + p.season_id, p.cover.replace('http:', 'https:') + '@320w_426h_1c.webp');
+              })
           }
         }, (p: Poster) => String(p.season_id))
       }
@@ -294,7 +298,8 @@ export struct SeriesPage {
           }
         }.alignItems(HorizontalAlign.Start).padding({ top: $r('app.float.hui_space_s'), bottom: $r('app.float.hui_space_xs') })
       }
-    }.scrollBar(BarState.Off).height('100%').width('100%').contentStartOffset(this.topInset)
+    }.scrollBar(BarState.Off).height('100%').width('100%').backgroundColor(readingSurface(this.wallpaperVisible))
+      .contentStartOffset(this.topInset)
       .onWillScroll((_delta: number, _state: ScrollState, source: ScrollSource) => {
         this.manualScroll = huiIsUserScroll(source);
       })

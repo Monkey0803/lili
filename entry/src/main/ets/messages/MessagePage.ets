@@ -5,7 +5,7 @@ import { PagedList } from '../ui/PagedList';
 import { SHORT_SCROLL } from '../ui/ScrollNavigation';
 import { huiExtent, huiReportScroll } from 'harmony_ui';
 import { HuiTheme, HuiButton, HuiTextInput, HuiEmptyState, HuiCard, HuiSettingRow } from 'harmony_ui';
-import { IconAction, RetryAction } from '../ui/Appearance';
+import { wallpaperSurface, wallpaperInset, IconAction, RetryAction } from '../ui/Appearance';
 import { Inbox } from './Inbox';
 import { CATEGORIES, DIRECT, Message } from './Service';
 import { TITLE_HEIGHT } from '../ui/NavigationStyle';
@@ -32,6 +32,7 @@ export struct InboxActions {
 
 @Component
 export struct MessagePage {
+  @Consume wallpaperVisible: boolean;
   @Prop clearance: number = 0;
   @Prop topInset: number = 0;
   @Consume ui: HuiTheme;
@@ -75,7 +76,7 @@ export struct MessagePage {
   }
   @Builder
   menu() {
-    HuiCard({ theme: this.ui, surface: $r('app.color.surface') }) {
+    HuiCard({ theme: this.ui, surface: wallpaperSurface(this.wallpaperVisible) }) {
       ForEach(this.model.counts, (value: number, index: number) => {
         if (index) { Divider().color($r('app.color.subtle')).width('90%') }
         HuiSettingRow({ title: CATEGORIES[index], icon: this.symbols[index], accent: this.ui.accent,
@@ -114,7 +115,7 @@ export struct MessagePage {
           .maxLines(this.model.kind === DIRECT ? 2 : 10000).textOverflow({ overflow: TextOverflow.Ellipsis })
       }
       if (v.quote) {
-        Text(v.quote).fontSize($r('app.float.hui_font_size_section')).lineHeight($r('app.float.hui_line_height_dense')).fontColor($r('app.color.secondary')).width('100%').backgroundColor($r('app.color.start'))
+        Text(v.quote).fontSize($r('app.float.hui_font_size_section')).lineHeight($r('app.float.hui_line_height_dense')).fontColor($r('app.color.secondary')).width('100%').backgroundColor(wallpaperInset(this.wallpaperVisible))
           .borderRadius($r('app.float.hui_radius_thumbnail')).padding($r('app.float.hui_space_dense'))
       }
       if (v.video || v.dynamic) {
@@ -123,7 +124,7 @@ export struct MessagePage {
           SymbolGlyph($r('sys.symbol.chevron_right')).fontSize($r('app.float.hui_icon_14')).fontColor([this.ui.accent])
         }.height($r('app.float.hui_size_30'))
       }
-    }.width('100%').padding($r('app.float.hui_space_m')).alignItems(HorizontalAlign.Start).backgroundColor($r('app.color.surface')).borderRadius($r('app.float.hui_radius_card'))
+    }.width('100%').padding($r('app.float.hui_space_m')).alignItems(HorizontalAlign.Start).backgroundColor(wallpaperSurface(this.wallpaperVisible)).borderRadius($r('app.float.hui_radius_card'))
       .onClick(() => {
         if (this.model.kind === DIRECT) { this.enter(DIRECT, v); }
         else if (v.video) { this.play(v.video); }
@@ -204,6 +205,6 @@ export struct MessagePage {
           }.width('100%').margin({ bottom: $r('app.float.hui_space_dense') })
         }
       }
-    }.width('100%').constraintSize({ maxWidth: READING_WIDTH }).height('100%').padding({ left: $r('app.float.hui_space_l'), right: $r('app.float.hui_space_l') }).backgroundColor($r('app.color.start'))
+    }.width('100%').constraintSize({ maxWidth: READING_WIDTH }).height('100%').padding({ left: $r('app.float.hui_space_l'), right: $r('app.float.hui_space_l') }).backgroundColor(this.wallpaperVisible ? Color.Transparent : $r('app.color.start'))
   }
 }

@@ -1,5 +1,12 @@
 import { PreferenceStore } from './PreferenceStore';
 
+export const DEFAULT_WALLPAPER_TRANSPARENCY: number = 82;
+const TRANSPARENCY_KEY: string = 'appearance.wallpaperTransparency';
+
+export function normalizeTransparency(value: number): number {
+  return Number.isFinite(value) && value >= 0 && value <= 100 ? Math.round(value) : DEFAULT_WALLPAPER_TRANSPARENCY;
+}
+
 export class UserPreferences {
   private readonly storage: PreferenceStore;
 
@@ -12,15 +19,26 @@ export class UserPreferences {
     } catch (_) { return ''; }
   }
 
-  async saveWallpaper(name: string): Promise<void> {
+  wallpaperTransparency(): number {
+    try {
+      const value = this.storage.store?.getSync(TRANSPARENCY_KEY, DEFAULT_WALLPAPER_TRANSPARENCY);
+      if (typeof value === 'number') { return normalizeTransparency(value); }
+    } catch (_) { /* Use the default for unavailable preferences. */ }
+    return DEFAULT_WALLPAPER_TRANSPARENCY;
+  }
+
+  async saveWallpaper(transparency: number, name?: string): Promise<void> {
     const store = this.storage.store;
     if (!store) { throw new Error('外观设置不可用'); }
     const previous = this.wallpaper();
+    const previousTransparency = this.wallpaperTransparency();
     try {
-      store.putSync('appearance.wallpaper', name);
+      if (name !== undefined) { store.putSync('appearance.wallpaper', name); }
+      store.putSync(TRANSPARENCY_KEY, normalizeTransparency(transparency));
       await store.flush();
     } catch (_) {
-      store.putSync('appearance.wallpaper', previous);
+      if (name !== undefined) { store.putSync('appearance.wallpaper', previous); }
+      store.putSync(TRANSPARENCY_KEY, previousTransparency);
       throw new Error('壁纸未保存');
     }
   }

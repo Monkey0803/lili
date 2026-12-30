@@ -1,13 +1,14 @@
 import { PagedList } from '../ui/PagedList';
 import { SHORT_SCROLL } from '../ui/ScrollNavigation';
 import { HuiTheme, HuiChoiceChip, HuiEmptyState } from 'harmony_ui';
-import { CountAction, IconAction, RetryAction } from '../ui/Appearance';
+import { wallpaperInset, CountAction, IconAction, RetryAction } from '../ui/Appearance';
 import { count } from '../data/Bili';
 import { CommentFeed, Community } from './Community';
 import { CommentItem, Fragment } from './Api';
 
 @Component
 struct ReplyRow {
+  @Consume wallpaperVisible: boolean;
   @Consume ui: HuiTheme;
   @ObjectLink model: Community;
   @ObjectLink feed: CommentFeed;
@@ -46,7 +47,7 @@ struct ReplyRow {
           ForEach(this.item.preview, (line: string) => {
             Text(line).fontSize($r('app.float.hui_font_size_caption')).fontColor($r('app.color.ink')).width('100%').maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
           })
-        }.width('100%').padding($r('app.float.hui_space_dense')).backgroundColor($r('app.color.start')).borderRadius($r('app.float.hui_radius_thumbnail'))
+        }.width('100%').padding($r('app.float.hui_space_dense')).backgroundColor(wallpaperInset(this.wallpaperVisible)).borderRadius($r('app.float.hui_radius_thumbnail'))
           .onClick(() => this.model.expand(this.item.id))
       }
       Row({ space: $r('app.float.hui_space_l') }) {
@@ -75,6 +76,7 @@ struct ReplyRow {
 
 @Component
 struct CommentList {
+  @Consume wallpaperVisible: boolean;
   @Consume ui: HuiTheme;
   @ObjectLink model: Community;
   @ObjectLink feed: CommentFeed;
@@ -110,7 +112,7 @@ struct CommentList {
                 } else {
                   HuiEmptyState({ message: '暂无可见回复', inlineHint: true })
                 }
-              }.padding({ left: $r('app.float.hui_space_m'), right: $r('app.float.hui_space_dense') }).backgroundColor($r('app.color.start')).borderRadius($r('app.float.hui_radius_media')).width('100%')
+              }.padding({ left: $r('app.float.hui_space_m'), right: $r('app.float.hui_space_dense') }).backgroundColor(wallpaperInset(this.wallpaperVisible)).borderRadius($r('app.float.hui_radius_media')).width('100%')
             }
             Divider().color($r('app.color.subtle'))
           }

@@ -108,7 +108,11 @@ export class Recent implements RankStore {
 
   wallpaper(): string { return this.options.wallpaper(); }
 
-  saveWallpaper(name: string): Promise<void> { return this.options.saveWallpaper(name); }
+  wallpaperTransparency(): number { return this.options.wallpaperTransparency(); }
+
+  saveWallpaper(transparency: number, name?: string): Promise<void> {
+    return this.options.saveWallpaper(transparency, name);
+  }
 
   async saveTheme(blue: boolean): Promise<void> {
     try {

@@ -1,3 +1,4 @@
+import { Wallpaper } from '../data/Wallpaper';
 import { SelectionPulse, countChange } from '../motion/Feedback';
 import { Motion, MotionStyle } from 'harmony_motion';
 import { preferences } from '@kit.ArkData';
@@ -142,14 +143,44 @@ export struct SwitchControl {
   }
 }
 
+export function wallpaperSurface(visible: boolean): ResourceColor {
+  return visible ? $r('app.color.wallpaper_surface') : $r('app.color.surface');
+}
+
+export function wallpaperInset(visible: boolean): ResourceColor {
+  return visible ? $r('app.color.wallpaper_inset') : $r('app.color.start');
+}
+
+// Only the reading area needs a contrast layer. Keep existing unpainted surfaces clear without a wallpaper.
+export function readingSurface(visible: boolean): ResourceColor {
+  return visible ? $r('app.color.wallpaper_reading') : Color.Transparent;
+}
+
+export function wallpaperPadding(visible: boolean, bottom: boolean = false): Padding {
+  if (!visible) { return {}; }
+  return { left: $r('app.float.hui_space_s'), right: $r('app.float.hui_space_s'),
+    bottom: bottom ? $r('app.float.hui_space_s') : 0 };
+}
+
 @Component
 export struct WallpaperBackground {
-  @Prop uri: string = '';
+  @Prop uri: string;
+  @Prop transparency: number;
 
   build() {
     if (this.uri) {
       Image(this.uri).objectFit(ImageFit.Cover).width('100%').height('100%')
-        .opacity(0.18).hitTestBehavior(HitTestMode.None).accessibilityLevel('no')
+        .opacity((100 - this.transparency) / 100)
+        .draggable(false).hitTestBehavior(HitTestMode.None).accessibilityLevel('no')
     }
+  }
+}
+
+@Component
+export struct PageWallpaper {
+  @Consume wallpaper: Wallpaper;
+
+  build() {
+    WallpaperBackground({ uri: this.wallpaper.uri, transparency: this.wallpaper.transparency })
   }
 }

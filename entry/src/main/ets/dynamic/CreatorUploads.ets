@@ -1,3 +1,4 @@
+import { readingSurface } from '../ui/Appearance';
 import { FirstBatch } from '../motion/FirstBatch';
 import { tileId } from '../motion/HomeTransition';
 import { VideoTile } from '../ui/VideoTile';
@@ -10,6 +11,7 @@ import { TimelineList } from './Timeline';
 
 @Component
 export struct CreatorUploads {
+  @Consume wallpaperVisible: boolean;
   @Consume ui: HuiTheme;
   @State entrance: FirstBatch = new FirstBatch();
   private batchChanged(): void {
@@ -64,6 +66,7 @@ export struct CreatorUploads {
         ForEach(this.list.rows, (v: Post) => {
           GridItem() {
             VideoTile({ anchorId: tileId(this.getUniqueId() + ':' + v.id), cover: v.cover, title: v.title, duration: v.duration })
+              .backgroundColor(readingSurface(this.wallpaperVisible)).borderRadius($r('app.float.hui_radius_media'))
               .onClick(() => this.play(v, this.getUniqueId() + ':' + v.id))
           }
         }, (v: Post) => v.id)

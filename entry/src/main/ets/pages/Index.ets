@@ -22,7 +22,7 @@ import { VideoTarget } from '../player/VideoRoute';
 import { SmsLogin } from '../account/SmsLogin';
 import { HuiSheet, HuiEdges, huiClearance, HuiButton, HuiTheme, HuiMaterialCapability, HuiMaterial, HuiSurface, HuiEmptyState } from 'harmony_ui';
 import { Wallpaper } from '../data/Wallpaper';
-import { WallpaperBackground, IconAction, appearance } from '../ui/Appearance';
+import { PageWallpaper, IconAction, appearance } from '../ui/Appearance';
 import { Toast } from 'toast_kit';
 import { Updates } from '../series/Updates';
 import { PlayerLoading } from '../player/PlayerLoading';
@@ -73,7 +73,13 @@ interface FeedOptions { model: Feed; home: boolean }
 @Component
 struct Index {
   @Provide ui: HuiTheme = appearance(false, 'adaptive');
-  @Provide wallpaper: Wallpaper = new Wallpaper();
+  @Provide @Watch('wallpaperChanged') wallpaper: Wallpaper = new Wallpaper();
+  @Provide wallpaperVisible: boolean = false;
+  // Cards only depend on visibility, not on every movement of the transparency slider.
+  private wallpaperChanged(): void {
+    if (this.wallpaperVisible !== this.wallpaper.visible) { this.wallpaperVisible = this.wallpaper.visible; }
+  }
+
   @Provide blue: boolean = false;
   @State accounts: Accounts = new Accounts();
   private paths: NavPathStack = new NavPathStack();
@@ -365,6 +371,7 @@ struct Index {
     const name = this.route();
     if (name === 'accounts') { this.closeAccounts(); return true; }
     if (this.panel) {
+      if (name === 'settings' && this.panel === '壁纸预览' && this.wallpaper.busy) { return true; }
       if (name === 'player' && (this.currentPage().blocksDismiss?.() || this.backFromCaptions())) { return true; }
       this.panel = '';
       return true;
@@ -984,63 +991,9 @@ struct Index {
   destinationPage(name: string, page: NavigationPage) {
     NavDestination() {
       Stack() {
-        if (name === 'search') {
-          this.searchPage()
-        } else if (name === 'article' || name === 'volume') {
-          ArticlePage({ idValue: page.articleId, isVolume: name === 'volume', list: page.scroller,
-            topInset: this.titleInset(), bottomInset: this.pageClearance(),
-            open: (id: string, collection: boolean) => this.readArticle(id, collection),
-            web: () => this.openWeb('https://www.bilibili.com/read/' +
-              (name === 'volume' ? 'readlist/rl' : 'cv') + page.articleId) })
-        } else if (name === 'season') {
-          this.seriesPage(page.season, page)
-        } else if (name === 'wall') {
-          this.wall(page.timeline!, false, page)
-        } else if (name === 'accounts') {
-          AccountPage({ scroll: (delta: number, offset: number) => this.destinationScroll(page, delta, offset),
-            clearance: this.pageClearance(), accounts: this.accounts, topInset: this.titleInset(), list: page.scroller, login: () => {
-            this.accounts.startSms();
-            if (this.accounts.sms) { this.push('sms', new NavigationPage('手机号登录')); }
-          } })
-        } else if (name === 'sms') {
-          SmsLogin({ accounts: this.accounts }).padding({ left: $r('app.float.hui_space_l'), right: $r('app.float.hui_space_l') }).height('100%')
-        } else if (name === 'library') {
-          this.personal(page)
-        } else if (name === 'settings') {
-          SettingsPage({ scroll: (delta: number, offset: number) => this.destinationScroll(page, delta, offset),
-            clearance: this.pageClearance(), systemTop: this.edges.top, uid: this.accounts.current, panel: this.$panel, recent: this.recent,
-            list: page.scroller, topInset: this.titleInset(), clearSearch: () => this.discovery.remove('') })
-        } else if (name === 'inbox') {
-          this.inboxPage(page.inbox!, page)
-        } else if (name === 'player') {
-          if (this.playerId === page.id && this.pendingPlayerId === page.id && page.target) {
-            PlayerLoading({ screenId: screenId(page.id), flying: !!this.coverMotion.image && !!this.coverMotion.coverFor(page.id),
-              cover: this.coverMotion.coverFor(page.id),
-              measured: (width: number) => this.coverMotion.layout(this.getUIContext(), page.id, width), target: page.target, clicked: page.clicked, ready: (video: VideoInfo) => this.videoReady(page, video) })
-          } else if (this.playerId === page.id && page.video) {
-            WatchPage({ searchSelection: (term: string) => {
-              this.leavePlayer();
-              this.push('search', new NavigationPage());
-              this.search(term);
-            }, portraitTop: this.titleInset(), screenId: screenId(page.id), measured: (width: number) => this.coverMotion.layout(this.getUIContext(), page.id, width),
-              cover: this.coverMotion.coverFor(page.id), flying: !!this.coverMotion.image && !!this.coverMotion.coverFor(page.id),
-              revealFrame: () => this.coverMotion.reveal(page.id), backFromCaptions: () => this.backFromCaptions(),
-              clearance: this.pageClearance(), updates: this.updates, invalidate: () => { this.revision++; },
-              page: page, insets: this.edges, fullscreen: $fullscreen, restoringPortrait: $restoringPortrait, panel: this.$panel, video: page.video, active: this.active,
-              navigate: (target: VideoTarget, fromCid: number, ms: number) => {
-                page.cid = fromCid; page.ms = ms;
-                this.play(target, undefined, page.id);
-              },
-              uid: this.accounts.current, resume: page.ms, resumeCid: page.cid, recent: this.recent,
-              author: (uid: string, name: string) => this.timeline(uid, name),
-              savePosition: (cid: number, ms: number) => { page.cid = cid; page.ms = ms; },
-              login: () => this.openLogin() })
-          }
-        }
-        if (this.collapsedTitle(name, page)) {
-          this.statusBarCover()
-        }
-      }.width('100%').height('100%').padding(this.destinationPadding(name, page))
+        PageWallpaper()
+        this.destinationContent(name, page)
+      }.width('100%').height('100%')
     }.titleBar(this.pageTitle(name, page)).titleMode(HdsNavDestinationTitleMode.MINI)
       .bindToScrollable(name === 'search' ? [this.searchScroll, this.suggestions] : [page.scroller])
       .hideTitleBar(!!page.timeline?.uid || this.fullscreen || this.restoringPortrait || this.collapsedTitle(name, page),
@@ -1057,11 +1010,73 @@ struct Index {
       .onBackPressed((): boolean => { return this.onBackPress(); })
   }
 
+  @Builder
+  destinationContent(name: string, page: NavigationPage) {
+    Stack() {
+      if (name === 'search') {
+        this.searchPage()
+      } else if (name === 'article' || name === 'volume') {
+        ArticlePage({ idValue: page.articleId, isVolume: name === 'volume', list: page.scroller,
+          topInset: this.titleInset(), bottomInset: this.pageClearance(),
+          open: (id: string, collection: boolean) => this.readArticle(id, collection),
+          web: () => this.openWeb('https://www.bilibili.com/read/' +
+            (name === 'volume' ? 'readlist/rl' : 'cv') + page.articleId) })
+      } else if (name === 'season') {
+        this.seriesPage(page.season, page)
+      } else if (name === 'wall') {
+        this.wall(page.timeline!, false, page)
+      } else if (name === 'accounts') {
+        AccountPage({ scroll: (delta: number, offset: number) => this.destinationScroll(page, delta, offset),
+          clearance: this.pageClearance(), accounts: this.accounts, topInset: this.titleInset(), list: page.scroller, login: () => {
+          this.accounts.startSms();
+          if (this.accounts.sms) { this.push('sms', new NavigationPage('手机号登录')); }
+        } })
+      } else if (name === 'sms') {
+        SmsLogin({ accounts: this.accounts }).padding({ left: $r('app.float.hui_space_l'), right: $r('app.float.hui_space_l') }).height('100%')
+      } else if (name === 'library') {
+        this.personal(page)
+      } else if (name === 'settings') {
+        SettingsPage({ scroll: (delta: number, offset: number) => this.destinationScroll(page, delta, offset),
+          clearance: this.pageClearance(), systemTop: this.edges.top, uid: this.accounts.current, panel: this.$panel, recent: this.recent,
+          list: page.scroller, topInset: this.titleInset(), clearSearch: () => this.discovery.remove('') })
+      } else if (name === 'inbox') {
+        this.inboxPage(page.inbox!, page)
+      } else if (name === 'player') {
+        if (this.playerId === page.id && this.pendingPlayerId === page.id && page.target) {
+          PlayerLoading({ screenId: screenId(page.id), flying: !!this.coverMotion.image && !!this.coverMotion.coverFor(page.id),
+            cover: this.coverMotion.coverFor(page.id),
+            measured: (width: number) => this.coverMotion.layout(this.getUIContext(), page.id, width), target: page.target, clicked: page.clicked, ready: (video: VideoInfo) => this.videoReady(page, video) })
+        } else if (this.playerId === page.id && page.video) {
+          WatchPage({ searchSelection: (term: string) => {
+            this.leavePlayer();
+            this.push('search', new NavigationPage());
+            this.search(term);
+          }, portraitTop: this.titleInset(), screenId: screenId(page.id), measured: (width: number) => this.coverMotion.layout(this.getUIContext(), page.id, width),
+            cover: this.coverMotion.coverFor(page.id), flying: !!this.coverMotion.image && !!this.coverMotion.coverFor(page.id),
+            revealFrame: () => this.coverMotion.reveal(page.id), backFromCaptions: () => this.backFromCaptions(),
+            clearance: this.pageClearance(), updates: this.updates, invalidate: () => { this.revision++; },
+            page: page, insets: this.edges, fullscreen: $fullscreen, restoringPortrait: $restoringPortrait, panel: this.$panel, video: page.video, active: this.active,
+            navigate: (target: VideoTarget, fromCid: number, ms: number) => {
+              page.cid = fromCid; page.ms = ms;
+              this.play(target, undefined, page.id);
+            },
+            uid: this.accounts.current, resume: page.ms, resumeCid: page.cid, recent: this.recent,
+            author: (uid: string, name: string) => this.timeline(uid, name),
+            savePosition: (cid: number, ms: number) => { page.cid = cid; page.ms = ms; },
+            login: () => this.openLogin() })
+        }
+      }
+      if (this.collapsedTitle(name, page)) {
+        this.statusBarCover()
+      }
+    }.width('100%').height('100%').padding(this.destinationPadding(name, page))
+  }
+
   build() {
     Stack() {
       HdsNavigation(this.paths) {
         Stack() {
-          WallpaperBackground({ uri: this.wallpaper.uri })
+          PageWallpaper()
           this.tabsView()
         }.width('100%').height('100%')
       }.navDestination(this.destination).mode(NavigationMode.Stack)

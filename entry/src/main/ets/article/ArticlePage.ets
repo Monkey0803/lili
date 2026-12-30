@@ -1,9 +1,11 @@
+import { readingSurface } from '../ui/Appearance';
 import { huiExtent, HuiButton, HuiTheme } from 'harmony_ui';
 import { SHORT_SCROLL } from '../ui/ScrollNavigation';
 import { Article, ArticleRef, Block, volume } from './Article';
 
 @Component
 export struct ArticlePage {
+  @Consume wallpaperVisible: boolean;
   @Consume ui: HuiTheme;
   idValue: string = '';
   isVolume: boolean = false;
@@ -90,7 +92,7 @@ export struct ArticlePage {
               }
             }
           }, (_block: Block, index: number) => String(index))
-        }.width('100%').height('100%').padding({ left: 18, right: 18 })
+        }.width('100%').height('100%').backgroundColor(readingSurface(this.wallpaperVisible)).padding({ left: 18, right: 18 })
           .contentStartOffset(this.topInset + 12).contentEndOffset(this.bottomInset + 16)
           .edgeEffect(EdgeEffect.Spring, SHORT_SCROLL)
       }

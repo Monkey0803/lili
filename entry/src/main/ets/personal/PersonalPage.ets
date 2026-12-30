@@ -18,7 +18,7 @@ import { LibraryControls, compactLibrary } from './LibraryControls';
 import { MoreMenuIcon } from '../ui/Menu';
 import { ScrollPage } from '../ui/ScrollPage';
 import { huiMenuOptions, HuiMenu, MenuSpec, MenuItemSpec, HuiTheme, HuiButton, huiConfirmDialog, HuiSheet, HuiEmptyState, HuiCard, HuiSettingRow } from 'harmony_ui';
-import { IconAction, RetryAction } from '../ui/Appearance';
+import { readingSurface, wallpaperSurface, IconAction, RetryAction } from '../ui/Appearance';
 import { Toast } from 'toast_kit';
 import { Group, memberships, assign, nameGroup, nameFolder, deleteContainer, moveVideo, removeVideo, clearList, historyPaused, setHistoryPaused, moveUp, cleanInvalid, organize, clearCloudHistory } from './Management';
 import { folders, Folder, followingRevision } from '../social/Api';
@@ -30,6 +30,7 @@ import { HISTORY, LATER, FAVORITES, FOLLOWING, PROFILE, caption, matches, folder
 
 @Component
 export struct PersonalPage {
+  @Consume wallpaperVisible: boolean;
   @State entrance: FirstBatch = new FirstBatch();
   private batchChanged(): void {
     this.entrance.show(this.getUIContext(), this.listing.pagination, this.listing.entrance);
@@ -501,7 +502,9 @@ export struct PersonalPage {
       }).width('60%').flexGrow(1).padding({ right: $r('app.float.hui_space_s') })
       HuiButton({ theme: this.ui, label: this.accounts.current ? '账号管理' : '登录',
         compact: true, immersive: this.ui.immersive, onTap: this.manage }).margin({ top: $r('app.float.hui_space_xs'), bottom: $r('app.float.hui_space_xs') })
-    }.padding($r('app.float.hui_space_l')).width('100%').backgroundColor(this.ui.tint).borderRadius($r('app.float.hui_radius_card'))
+    }.padding($r('app.float.hui_space_l')).width('100%')
+      .backgroundColor(this.wallpaperVisible ? wallpaperSurface(true) : this.ui.tint)
+      .borderRadius($r('app.float.hui_radius_card'))
   }
   @Builder
   line(title: string, note: string, action: () => void) {
@@ -584,12 +587,12 @@ export struct PersonalPage {
     List({ scroller: this.page.scroller }) {
       if (this.section === PROFILE) { ListItem() { this.identity() } }
       if (this.section === LATER || this.section === HISTORY || this.section === FAVORITES) {
-        ListItem() { this.filters() }
+        ListItem() { this.filters() }.backgroundColor(readingSurface(this.wallpaperVisible)).borderRadius($r('app.float.hui_radius_card'))
       }
       ForEach(this.visibleRows(), (item: EntryItem) => {
         ListItem() { this.entry(item) }
           .transition(TransitionEffect.asymmetric(TransitionEffect.IDENTITY, Motion.fade(MotionStyle.Quick)))
-          .backgroundColor($r('app.color.surface')).borderRadius($r('app.float.hui_radius_card'))
+          .backgroundColor(wallpaperSurface(this.wallpaperVisible)).borderRadius($r('app.float.hui_radius_card'))
       }, (item: EntryItem) => JSON.stringify(item))
       if (this.listing.next && this.controls.query && !this.controls.busy && !this.listing.error) {
         ListItem() { this.tool(() => '继续查找', () => this.load(true)) }
@@ -619,7 +622,7 @@ export struct PersonalPage {
           huiReportScroll(this.page.scroller, delta, this.scroll);
         }
       }))
-      .enabled(!this.controls.removing).height('100%').width('100%').divider({ strokeWidth: 5, color: $r('app.color.start') })
+      .enabled(!this.controls.removing).height('100%').width('100%').divider({ strokeWidth: 5, color: this.wallpaperVisible ? Color.Transparent : $r('app.color.start') })
   }
 
   build() {
@@ -629,7 +632,7 @@ export struct PersonalPage {
           Scroll(this.page.scroller) {
             Column({ space: $r('app.float.hui_space_m') }) {
               this.identity()
-              HuiCard({ theme: this.ui, surface: $r('app.color.surface') }) {
+              HuiCard({ theme: this.ui, surface: wallpaperSurface(this.wallpaperVisible) }) {
                 ForEach(this.options, (name: string, index: number) => {
                   if (index) { Divider().color($r('app.color.subtle')).width('90%') }
                   this.line(name, name === HISTORY && !this.accounts.current ? '本机' : '', () => {

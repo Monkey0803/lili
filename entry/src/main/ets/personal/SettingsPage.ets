@@ -4,10 +4,10 @@ import { READING_WIDTH } from '../ui/Responsive';
 import { HuiScrollBinding } from 'harmony_ui';
 import { SHORT_SCROLL } from '../ui/ScrollNavigation';
 import { HuiAppearance, HuiMaterialCapability } from 'harmony_ui';
-import { HuiButton, AppButtonVariant, HuiTheme, huiMenuOptions, HuiMenu, HuiSettingRow, HuiSheet, HuiSheetHeader, huiConfirmDialog, HuiSection, HuiCard } from 'harmony_ui';
+import { HuiButton, AppButtonVariant, HuiTheme, huiMenuOptions, HuiMenu, HuiSettingRow, HuiSheet, HuiSheetHeader, huiConfirmDialog, HuiSection, HuiCard, HuiSlider } from 'harmony_ui';
 import { choiceMenu, MenuLabel, PREFERENCE_VALUE_MAX } from '../ui/Menu';
 import { Wallpaper } from '../data/Wallpaper';
-import { WallpaperBackground, SwitchControl, appearance, appearanceStore } from '../ui/Appearance';
+import { WallpaperBackground, wallpaperSurface, SwitchControl, appearance, appearanceStore } from '../ui/Appearance';
 import { Toast } from 'toast_kit';
 import { bundleManager } from '@kit.AbilityKit';
 import { Recent } from '../data/Recent';
@@ -41,6 +41,7 @@ export struct SettingsPage {
   @Consume ui: HuiTheme;
   @Consume blue: boolean;
   @Consume wallpaper: Wallpaper;
+  @Consume wallpaperVisible: boolean;
   @State savingMaterial: boolean = false;
 
   private wallpaperPanelChanged(): void {
@@ -66,14 +67,53 @@ export struct SettingsPage {
     } catch (_) { Toast.showIn(ui, '壁纸更改失败，请重试'); }
   }
 
+  private draggingTransparency: boolean = false;
+
+  private async adjustTransparency(preview: boolean, value: number, mode: SliderChangeMode): Promise<void> {
+    if (this.wallpaper.busy) { return; }
+    if (preview) {
+      this.wallpaper.previewTransparency = value;
+      return;
+    }
+    if (mode === SliderChangeMode.Begin) {
+      this.draggingTransparency = true;
+      return;
+    }
+    this.wallpaper.setTransparency(value);
+    // Keyboard and accessibility changes may arrive without a drag sequence.
+    if (mode === SliderChangeMode.Moving && this.draggingTransparency) { return; }
+    this.draggingTransparency = false;
+    const ui = this.getUIContext();
+    try { await this.wallpaper.saveTransparency(this.recent); }
+    catch (_) { Toast.showIn(ui, '壁纸透明度未保存，请重试'); }
+  }
+
+  @Builder
+  transparencySlider(preview: boolean) {
+    Row() {
+      Text('壁纸透明度').fontSize($r('app.float.hui_font_size_section')).fontColor($r('app.color.ink'))
+        .constraintSize({ maxWidth: '40%' })
+      HuiSlider({ theme: this.ui, min: 0, max: 100, step: 1,
+        value: preview ? this.wallpaper.previewTransparency : this.wallpaper.transparency,
+        config: { selectedColor: this.ui.accent, immersive: this.ui.immersive, enabled: !this.wallpaper.busy },
+        onChange: (value: number, mode: SliderChangeMode) => this.adjustTransparency(preview, value, mode)
+      }).layoutWeight(1).accessibilityText('壁纸透明度')
+      Text((preview ? this.wallpaper.previewTransparency : this.wallpaper.transparency) + '%')
+        .fontSize($r('app.float.hui_font_size_caption')).fontColor(this.ui.accent).textAlign(TextAlign.End)
+        .constraintSize({ minWidth: $r('app.float.hui_tap_target_size') })
+    }.width('100%').constraintSize({ minHeight: $r('app.float.hui_tap_target_size') })
+      .padding({ left: preview ? 0 : $r('app.float.hui_space_m'), right: preview ? 0 : $r('app.float.hui_space_m') })
+  }
+
   @Builder
   wallpaperPreview() {
     Column({ space: $r('app.float.hui_space_m') }) {
       HuiSheetHeader({ theme: this.ui, title: '壁纸预览', showClose: false })
       Stack() {
-        WallpaperBackground({ uri: this.wallpaper.preview })
+        WallpaperBackground({ uri: this.wallpaper.preview, transparency: this.wallpaper.previewTransparency })
       }.width('100%').layoutWeight(1).backgroundColor($r('app.color.start'))
         .borderRadius($r('app.float.hui_radius_media')).clip(true)
+      this.transparencySlider(true)
       Row({ space: $r('app.float.hui_space_m') }) {
         HuiButton({ theme: this.ui, label: '取消', variant: AppButtonVariant.TEXT, disabled: this.wallpaper.busy,
           onTap: () => { this.panel = ''; } }).layoutWeight(1)
@@ -197,6 +237,8 @@ export struct SettingsPage {
   }
 
   aboutToDisappear(): void {
+    this.draggingTransparency = false;
+    this.wallpaper.cancelAdjustment();
     this.wallpaper.cancel();
     if (this.timer !== -1) { this.saveStyles(); }
   }
@@ -325,19 +367,32 @@ export struct SettingsPage {
     }.width('100%').height('100%').padding({ left: $r('app.float.hui_space_xl'), right: $r('app.float.hui_space_xl'), bottom: $r('app.float.hui_space_l') })
   }
 
+  @Builder
+  sectionHeading(title: string) {
+    if (this.wallpaperVisible) {
+      Text(title).fontSize($r('app.float.hui_font_size_section')).fontWeight(FontWeight.Medium)
+        .lineHeight($r('app.float.hui_line_height_section')).fontColor($r('app.color.ink'))
+        .textShadow([{ radius: 2, color: $r('app.color.start') }, { radius: 5, color: $r('app.color.start') }])
+        .width('100%').margin({ top: $r('app.float.hui_settings_section_top'),
+          bottom: $r('app.float.hui_space_s'), left: $r('app.float.hui_space_xs') })
+    } else {
+      HuiSection({ title: title, compact: true })
+    }
+  }
+
   build() {
     Stack() {
-      WallpaperBackground({ uri: this.wallpaper.uri })
       Column() {
         Scroll(this.list) {
           Column({ space: $r('app.float.hui_space_dense') }) {
-            HuiSection({ title: '外观', compact: true })
-            HuiCard({ theme: this.ui, surface: $r('app.color.surface') }) {
+            this.sectionHeading('外观')
+            HuiCard({ theme: this.ui, surface: wallpaperSurface(this.wallpaperVisible) }) {
               this.preference('外观模式')
               this.preference('主题色')
               this.line('本地壁纸', () => this.wallpaper.busy ? '处理中…' : this.wallpaper.uri ? '更换图片' : '选择图片',
                 () => this.chooseWallpaper())
               if (this.wallpaper.uri) {
+                this.transparencySlider(false)
                 this.line('恢复默认壁纸', () => '', () => this.applyWallpaper(true), true)
               }
               HuiSettingRow({ title: IMMERSIVE }) {
@@ -355,8 +410,8 @@ export struct SettingsPage {
                   change: (value: boolean) => this.setAutoHide(false, value) })
               }
             }
-            HuiSection({ title: this.uid ? '播放偏好 · UID ' + this.uid : '播放偏好 · 游客', compact: true })
-            HuiCard({ theme: this.ui, surface: $r('app.color.surface') }) {
+            this.sectionHeading(this.uid ? '播放偏好 · UID ' + this.uid : '播放偏好 · 游客')
+            HuiCard({ theme: this.ui, surface: wallpaperSurface(this.wallpaperVisible) }) {
               this.preference(PLAYER)
               this.preference(QUALITY)
               this.preference(MOBILE)
@@ -375,15 +430,15 @@ export struct SettingsPage {
               this.flag('自动跳过片头片尾', 'skip', false)
               this.note('下次播放生效。仅支持跳过已标记的片头片尾。')
             }
-            HuiSection({ title: '弹幕与字幕', compact: true })
-            HuiCard({ theme: this.ui, surface: $r('app.color.surface') }) {
+            this.sectionHeading('弹幕与字幕')
+            HuiCard({ theme: this.ui, surface: wallpaperSurface(this.wallpaperVisible) }) {
               this.flag('默认显示弹幕', 'showDm', true)
               this.line('弹幕设置', () => '样式与屏蔽', () => { this.panel = '弹幕设置'; })
               this.flag('自动开启在线字幕', 'showSub', false)
               this.line('字幕样式', () => '预览与调整', () => { this.panel = '字幕样式'; })
             }
-            HuiSection({ title: '历史记录与隐私', compact: true })
-            HuiCard({ theme: this.ui, surface: $r('app.color.surface') }) {
+            this.sectionHeading('历史记录与隐私')
+            HuiCard({ theme: this.ui, surface: wallpaperSurface(this.wallpaperVisible) }) {
               this.flag('保存本机观看历史', 'watchLog', true)
               this.flag('保存搜索历史', 'searchLog', true)
               this.flag('联网搜索建议', 'suggest', true)
@@ -392,7 +447,7 @@ export struct SettingsPage {
               this.line('清空本机观看历史', () => this.watchCount + ' 条', () => this.clear(true), true)
               this.line('清空搜索历史', () => this.termsCount + ' 条', () => this.clear(false), true)
             }
-            HuiCard({ theme: this.ui, surface: $r('app.color.surface') }) {
+            HuiCard({ theme: this.ui, surface: wallpaperSurface(this.wallpaperVisible) }) {
               this.line(ABOUT, () => 'Lili', () => { this.panel = ABOUT; })
             }
           }.padding({ top: this.topInset, bottom: this.clearance }).width('100%').constraintSize({ maxWidth: READING_WIDTH })

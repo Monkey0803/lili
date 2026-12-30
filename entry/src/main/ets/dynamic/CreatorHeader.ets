@@ -1,7 +1,7 @@
 import { SelectionPulse } from '../motion/Feedback';
 import { HuiTheme, HuiButton, AppButtonVariant, huiConfirmDialog } from 'harmony_ui';
 import { Toast } from 'toast_kit';
-import { IconAction, RetryAction } from '../ui/Appearance';
+import { readingSurface, IconAction, RetryAction } from '../ui/Appearance';
 import { TITLE_HEIGHT } from '../ui/NavigationStyle';
 import { count } from '../data/Bili';
 import { FOLLOWS, FANS, SPECIAL, COMMON, COLLECTIONS, PUBLIC } from './CreatorDirectory';
@@ -36,6 +36,7 @@ struct CreatorFollow {
 
 @Component
 export struct CreatorHeader {
+  @Consume wallpaperVisible: boolean;
   @ObjectLink model: Timeline;
   login: () => void = () => {};
   back: () => void = () => {};
@@ -82,7 +83,7 @@ export struct CreatorHeader {
           Blank()
         }
         IconAction({ compact: true, label: '刷新', symbol: $r('sys.symbol.arrow_clockwise'), run: this.refresh })
-      }.height(TITLE_HEIGHT).width('100%').padding({ left: $r('app.float.hui_space_s'), right: $r('app.float.hui_space_s') })
+      }.height(TITLE_HEIGHT).width('100%').backgroundColor(readingSurface(this.wallpaperVisible)).padding({ left: $r('app.float.hui_space_s'), right: $r('app.float.hui_space_s') })
     } else {
       Column({ space: $r('app.float.hui_space_m') }) {
         Row({ space: $r('app.float.hui_space_m') }) { this.identity(false) }.width('100%')
@@ -109,7 +110,7 @@ export struct CreatorHeader {
         }
       }.padding({ left: $r('app.float.hui_space_xl'), right: $r('app.float.hui_space_xl'),
         top: $r('app.float.hui_space_dense'), bottom: $r('app.float.hui_space_xl') })
-        .alignItems(HorizontalAlign.Start).width('100%')
+        .alignItems(HorizontalAlign.Start).width('100%').backgroundColor(readingSurface(this.wallpaperVisible))
     }
   }
 }

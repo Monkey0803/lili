@@ -40,6 +40,7 @@ assert.match(read('ui/NavigationStyle'), /materialLevel: theme.materialLevel/);
 assert.match(read('pages/Index'), /this.recent.materialLevel\(\)/);
 assert.match(materialSettings, /SwitchControl\(\{ label: IMMERSIVE, checked: this.ui.materialEnabled/);
 assert.match(materialSettings, /\.enabled\(kind !== MATERIAL \|\| \(this.ui.materialEnabled/);
+await import('./settings.mjs');
 const motion = new ScrollNavigation();
 assert.equal(motion.move(45, 45), false);
 assert.equal(motion.move(15, 60), true);

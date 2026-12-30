@@ -4,12 +4,13 @@ import { HuiScrollBinding } from 'harmony_ui';
 import { SHORT_SCROLL } from '../ui/ScrollNavigation';
 import { huiMenuOptions, HuiMenu, MenuSpec, MenuItemSpec, HuiButton, AppButtonVariant, HuiTheme, huiConfirmDialog } from 'harmony_ui';
 import { MoreMenuIcon } from '../ui/Menu';
-import { IconAction } from '../ui/Appearance';
+import { wallpaperSurface, IconAction } from '../ui/Appearance';
 import { Accounts } from './Accounts';
 import { Identity } from './Passport';
 
 @Component
 export struct AccountPage {
+  @Consume wallpaperVisible: boolean;
   @Prop clearance: number = 0;
   @Prop topInset: number = 0;
   @Consume ui: HuiTheme;
@@ -68,7 +69,7 @@ export struct AccountPage {
         } else {
           Text('使用中').transition(Motion.fade(MotionStyle.Quick)).fontSize($r('app.float.hui_font_size_section')).fontColor(this.ui.accent)
         }
-      }.padding($r('app.float.hui_space_l')).width('100%').borderRadius($r('app.float.hui_radius_card')).backgroundColor($r('app.color.surface'))
+      }.padding($r('app.float.hui_space_l')).width('100%').borderRadius($r('app.float.hui_radius_card')).backgroundColor(wallpaperSurface(this.wallpaperVisible))
       ForEach(this.accounts.profiles, (profile: Identity) => {
         Column({ space: $r('app.float.hui_space_dense') }) {
           Row({ space: $r('app.float.hui_space_m') }) {
@@ -91,7 +92,7 @@ export struct AccountPage {
               IconAction({ label: '移除账号 ' + profile.name, symbol: $r('sys.symbol.trash'), run: () => this.confirmRemove(profile) })
             }
           }.width('100%')
-        }.width('100%').padding($r('app.float.hui_space_l')).backgroundColor($r('app.color.surface')).borderRadius($r('app.float.hui_radius_card'))
+        }.width('100%').padding($r('app.float.hui_space_l')).backgroundColor(wallpaperSurface(this.wallpaperVisible)).borderRadius($r('app.float.hui_radius_card'))
       }, (profile: Identity) => profile.uid + ':' + profile.name + ':' + profile.avatar)
       if (this.accounts.current && this.accounts.renewal) {
         Text(this.accounts.renewal).fontSize($r('app.float.hui_font_size_caption')).fontColor($r('app.color.secondary')).width("100%")

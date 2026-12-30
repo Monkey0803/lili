@@ -1,3 +1,4 @@
+import { wallpaperSurface, wallpaperInset } from '../ui/Appearance';
 import { MotionPolicy } from 'harmony_motion';
 import { FirstBatch } from '../motion/FirstBatch';
 import { tileId } from '../motion/HomeTransition';
@@ -19,6 +20,7 @@ import { count } from '../data/Bili';
 
 @Component
 export struct DynamicPage {
+  @Consume wallpaperVisible: boolean;
   @Prop topInset: number = 0;
   @Consume ui: HuiTheme;
   @Prop clearance: number = 0;
@@ -132,7 +134,7 @@ export struct DynamicPage {
     Column({ space: $r('app.float.hui_space_dense') }) {
       this.body(item, full)
       if (item.original) {
-        Column() { this.body(item.original, full, true, item.id) }.padding($r('app.float.hui_space_m')).width('100%').backgroundColor($r('app.color.start')).borderRadius($r('app.float.hui_radius_media'))
+        Column() { this.body(item.original, full, true, item.id) }.padding($r('app.float.hui_space_m')).width('100%').backgroundColor(wallpaperInset(this.wallpaperVisible)).borderRadius($r('app.float.hui_radius_media'))
           .onClick(() => { if (item.original?.id) { this.open(item.original); } })
       }
       if (!this.model.uid) { Divider().color($r('app.color.subtle')) }
@@ -145,7 +147,7 @@ export struct DynamicPage {
         }.layoutWeight(1)
         if (!full) { Text('详情').fontSize($r('app.float.hui_font_size_caption')).fontColor(this.ui.accent).height($r('app.float.hui_size_32')) }
       }.width('100%')
-    }.padding($r('app.float.hui_space_m')).width('100%').borderRadius(this.model.uid ? 0 : $r('app.float.hui_radius_card')).backgroundColor($r('app.color.surface'))
+    }.padding($r('app.float.hui_space_m')).width('100%').borderRadius(this.model.uid ? 0 : $r('app.float.hui_radius_card')).backgroundColor(wallpaperSurface(this.wallpaperVisible))
       .onClick(() => { if (!full) { this.open(item); } })
   }
 
@@ -230,7 +232,7 @@ export struct DynamicPage {
               }.width('50%').constraintSize({ maxWidth: $r('app.float.creator_tab_width') }).justifyContent(FlexAlign.Center)
                 .hitTestBehavior(HitTestMode.None)
                 .translate({ x: (100 * this.progress) + '%' })
-            }.width('100%').height($r('app.float.hui_tap_target_size')).backgroundColor($r('app.color.surface'))
+            }.width('100%').height($r('app.float.hui_tap_target_size')).backgroundColor(wallpaperSurface(this.wallpaperVisible))
             Swiper(this.swiper) {
               CreatorUploads({ list: this.submissions, scroller: this.uploads, active: this.model.videos,
                 clearance: this.clearance, play: this.play, search: (keyword: string) => {
@@ -241,7 +243,7 @@ export struct DynamicPage {
                 } })
               this.feed()
             }.width('100%').layoutWeight(1)
-              .backgroundColor($r('app.color.surface'))
+              .backgroundColor(this.wallpaperVisible ? Color.Transparent : $r('app.color.surface'))
               .index(this.model.videos ? 0 : 1).loop(false).indicator(false).cachedCount(1)
               .onContentDidScroll((_selected: number, index: number, position: number) => {
                 this.progress = Math.max(0, Math.min(1, index - position));
@@ -256,7 +258,8 @@ export struct DynamicPage {
         .edgeEffect(EdgeEffect.Spring, SHORT_SCROLL)
         .onDidScroll(() => this.updateHeader())
     }.width('100%').height('100%').padding({ top: Math.max(0, this.topInset - TITLE_HEIGHT) })
-      .linearGradient({ angle: 160, colors: [[this.ui.tint, 0], [$r('app.color.surface'), 0.54]] })
+      .linearGradient(this.wallpaperVisible ? undefined :
+        { angle: 160, colors: [[this.ui.tint, 0], [$r('app.color.surface'), 0.54]] })
   }
 
   build() {

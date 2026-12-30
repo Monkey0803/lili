@@ -1,6 +1,6 @@
 import { tileId } from '../motion/HomeTransition';
 import { HuiTheme, HuiSearch } from 'harmony_ui';
-import { IconAction } from '../ui/Appearance';
+import { readingSurface, IconAction } from '../ui/Appearance';
 import { RestoreFrame } from '../ui/ListPositions';
 import { TITLE_HEIGHT } from '../ui/NavigationStyle';
 import { Feed } from '../data/Feed';
@@ -10,6 +10,7 @@ import { Hit } from './Lookup';
 
 @Component
 export struct SearchHitCard {
+  @Consume wallpaperVisible: boolean;
   @Consume ui: HuiTheme;
   @Prop hit: Hit;
   openHit: (hit: Hit, key: string) => void = () => {};
@@ -24,7 +25,8 @@ export struct SearchHitCard {
         Text(this.hit.subtitle).fontSize($r('app.float.hui_font_size_caption')).fontColor($r('app.color.secondary')).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
       }.alignItems(HorizontalAlign.Start).layoutWeight(1)
       SymbolGlyph(this.hit.link ? $r('sys.symbol.link') : $r('sys.symbol.chevron_right')).fontSize($r('app.float.hui_icon_16')).fontColor([this.ui.accent])
-    }.width('100%').padding({ top: $r('app.float.hui_space_xs'), bottom: $r('app.float.hui_space_xs') }).onClick(() => this.openHit(this.hit, this.getUniqueId() + ':' + this.hit.id))
+    }.width('100%').padding({ top: $r('app.float.hui_space_xs'), bottom: $r('app.float.hui_space_xs') })
+      .backgroundColor(readingSurface(this.wallpaperVisible)).borderRadius($r('app.float.hui_radius_media')).onClick(() => this.openHit(this.hit, this.getUniqueId() + ':' + this.hit.id))
   }
 }
 

@@ -1,6 +1,18 @@
 {
   "color": [
     {
+      "name": "wallpaper_surface",
+      "value": "#D9FFFFFF"
+    },
+    {
+      "name": "wallpaper_inset",
+      "value": "#BCF8F8FC"
+    },
+    {
+      "name": "wallpaper_reading",
+      "value": "#B8F8F8FC"
+    },
+    {
       "name": "navigation_scrim",
       "value": "#D9F8F8FC"
     },

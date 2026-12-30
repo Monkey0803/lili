@@ -1,13 +1,14 @@
 import { SHORT_SCROLL } from '../ui/ScrollNavigation';
 import { SegmentButtonV2Items, SegmentButtonV2ItemOptions } from '@kit.ArkUI';
 import { HuiTheme, HuiSelect, AppSelectOption, huiConfirmDialog, HuiSegmentButton } from 'harmony_ui';
-import { IconAction, RetryAction } from '../ui/Appearance';
+import { readingSurface, IconAction, RetryAction } from '../ui/Appearance';
 import { Discovery } from './Discovery';
 import { Feed } from '../data/Feed';
 import { LENGTH, Query, REGIONS, TYPES, USERS } from './Query';
 
 @Component
 export struct SearchPanel {
+  @Consume wallpaperVisible: boolean;
   list: Scroller = new Scroller();
   @Prop topInset: number = 0;
   @Prop clearance: number = 0;
@@ -81,6 +82,7 @@ export struct SearchPanel {
         }
       }.width('100%').padding({ top: this.topInset, bottom: this.clearance })
     }.width('100%').height('100%').align(Alignment.Top).scrollBar(BarState.Off)
+      .backgroundColor(readingSurface(this.wallpaperVisible))
       .edgeEffect(EdgeEffect.Spring, SHORT_SCROLL)
   }
 }

@@ -1,7 +1,10 @@
+import { wallpaperPadding } from './Appearance';
 import { HuiMediaBadge } from 'harmony_ui';
 
 @Component
 export struct VideoTile {
+  @Consume wallpaperVisible: boolean;
+  @Prop showMetadata: boolean = false;
   @Prop anchorId: string = '';
   @Prop cover: string;
   @Prop draggableCover: boolean = true;
@@ -30,6 +33,7 @@ export struct VideoTile {
       Text(this.title).fontColor($r('app.color.ink')).fontWeight(FontWeight.Medium)
         .fontSize($r('app.float.hui_font_size_section')).lineHeight($r('app.float.hui_line_height_dense'))
         .maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis }).width('100%')
+        .padding(wallpaperPadding(this.wallpaperVisible, !this.showMetadata))
         .constraintSize({ minHeight: $r('app.float.hui_line_pair_dense') }).align(Alignment.TopStart)
     }.width('100%').alignItems(HorizontalAlign.Start)
   }
