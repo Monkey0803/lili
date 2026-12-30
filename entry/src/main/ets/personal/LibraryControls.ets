@@ -1,9 +1,21 @@
+import { EntryItem } from '../data/LibraryEntry';
 import { FAVORITES, FOLLOWING, HISTORY, LATER } from './Library';
 import { Group } from './Management';
 import { MenuItemSpec, MenuSectionSpec, MenuSpec } from 'harmony_ui';
 
 export function compactLibrary(section: string): boolean {
   return section === HISTORY || section === LATER || section === FAVORITES || section === FOLLOWING;
+}
+
+export function libraryLabels(section: string, folder: string, signedIn: boolean): string[] {
+  if (section === HISTORY && signedIn) { return ['全部', '视频', '直播', '专栏']; }
+  if (section === LATER) { return ['全部', '未看完', '已看完']; }
+  if (section === FAVORITES && !folder) { return ['自建', '订阅', '跨夹', '专栏', '话题']; }
+  return [];
+}
+
+export function writableLibrary(section: string, folder: string): boolean {
+  return section === LATER || (section === FAVORITES && /^\d+$/.test(folder));
 }
 
 // The native title bar and the list live in separate builders of the same destination.
@@ -15,7 +27,16 @@ export class LibraryControls {
   paused?: boolean = undefined;
   pauseError: boolean = false;
   togglePause: () => void = () => {};
-  filterHistory: (scope: string) => void = () => {};
+  filterList: (scope: string) => void = () => {};
+  bulk: boolean = false;
+  chosen: EntryItem[] = [];
+  selectableCount: number = 0;
+
+  playAll: () => void = () => {};
+  clean: () => void = () => {};
+  setBulk: (active: boolean) => void = () => {};
+  selectAll: () => void = () => {};
+  back: () => boolean = () => false;
   busy: boolean = false;
   removing: string = '';
   groups: Group[] = [];
@@ -25,9 +46,25 @@ export class LibraryControls {
   prepare: (kind: string) => void = () => {};
   clear: (local: boolean, viewed?: boolean) => void = () => {};
 
+  allSelected(): boolean {
+    return this.chosen.length > 0 && this.chosen.length === this.selectableCount;
+  }
+
+  selected(item: EntryItem): boolean {
+    return this.chosen.some((v: EntryItem) => v.id === item.id);
+  }
+
   detach(): void {
+    this.chosen = [];
+    this.bulk = false;
+    this.selectableCount = 0;
     this.togglePause = () => {};
-    this.filterHistory = () => {};
+    this.filterList = () => {};
+    this.playAll = () => {};
+    this.clean = () => {};
+    this.setBulk = () => {};
+    this.selectAll = () => {};
+    this.back = () => false;
     this.shown = () => {};
     this.pick = () => {};
     this.prepare = () => {};
@@ -49,7 +86,7 @@ export class LibraryControls {
     }));
   }
 
-  actions(section: string, signedIn: boolean): MenuSpec {
+  actions(section: string, signedIn: boolean, folder: string = ''): MenuSpec {
     if (section === HISTORY) {
       const items = [new MenuItemSpec('local', '清空本机历史', () => this.clear(true)).markDanger()];
       if (signedIn) {
@@ -70,10 +107,15 @@ export class LibraryControls {
       }
       return MenuSpec.fromItems(items);
     }
+    const select = new MenuItemSpec('bulk', '多选', () => this.setBulk(true));
     if (section === FAVORITES) {
-      return MenuSpec.fromItems([new MenuItemSpec('create', '新建收藏夹', () => this.prepare('新建收藏夹'))]);
+      const create = new MenuItemSpec('create', '新建收藏夹', () => this.prepare('新建收藏夹'));
+      if (!folder) { return MenuSpec.fromItems([create]); }
+      if (!writableLibrary(section, folder)) { return MenuSpec.fromItems([]); }
+      return MenuSpec.fromItems([select, new MenuItemSpec('clean', '清理失效项', () => this.clean()).markDanger(), create]);
     }
     return MenuSpec.fromItems([
+      select,
       new MenuItemSpec('viewed', '移除已观看', () => this.clear(false, true)).markDanger(),
       new MenuItemSpec('all', '清空稍后再看', () => this.clear(false)).markDanger()
     ]);

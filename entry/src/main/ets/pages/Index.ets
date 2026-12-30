@@ -40,9 +40,9 @@ import { DynamicPage } from '../dynamic/DynamicPage';
 import { Timeline } from '../dynamic/Timeline';
 import { Post } from '../dynamic/Activity';
 import { SettingsPage } from '../personal/SettingsPage';
-import { HISTORY } from '../personal/Library';
-import { HISTORY_FILTER_HEIGHT, HistoryFilters, LibraryHeader } from '../personal/LibraryHeader';
-import { compactLibrary } from '../personal/LibraryControls';
+import { FAVORITES, HISTORY, LATER } from '../personal/Library';
+import { LIBRARY_FILTER_HEIGHT, LibraryFilters, LibraryHeader } from '../personal/LibraryHeader';
+import { compactLibrary, libraryLabels } from '../personal/LibraryControls';
 import { PersonalPage } from '../personal/PersonalPage';
 import { Recent } from '../data/Recent';
 import { EntryItem } from '../data/LibraryEntry';
@@ -101,6 +101,7 @@ struct Index {
   ];
   @Provide autoTop: boolean = true;
   @Provide autoBottom: boolean = true;
+  @State selectingPage: number = -1;
   @State hiddenDestination: number = -1;
   private suggestions: Scroller = new Scroller();
   @State topHidden: boolean = false;
@@ -372,6 +373,7 @@ struct Index {
 
   onBackPress(): boolean {
     const name = this.route();
+    if (name === 'library' && this.currentPage().libraryControls.back()) { return true; }
     if (name === 'accounts') { this.closeAccounts(); return true; }
     if (this.panel) {
       if (name === 'settings' && this.panel === '壁纸预览' && this.wallpaper.busy) { return true; }
@@ -791,23 +793,35 @@ struct Index {
     })
   }
 
-  private historyHeight(page: NavigationPage): number {
-    return page.section === HISTORY && this.accounts.current ? HISTORY_FILTER_HEIGHT : 0;
+  private libraryFilterHeight(page: NavigationPage): number {
+    return this.selectingPage !== page.id && libraryLabels(page.section, page.folder, !!this.accounts.current).length ?
+      LIBRARY_FILTER_HEIGHT : 0;
   }
 
   @Builder
-  historyFilters(page: NavigationPage) {
-    HistoryFilters({ controls: page.libraryControls })
+  libraryFilters(page: NavigationPage) {
+    LibraryFilters({ controls: page.libraryControls,
+      labels: libraryLabels(page.section, page.folder, !!this.accounts.current) })
   }
 
   @Builder
   personal(page: NavigationPage) {
     PersonalPage({ controls: page.libraryControls, accounts: this.accounts, page: page,
-      topInset: this.titleInset() + this.historyHeight(page) + (page.section === HISTORY ? 6 : 0),
+      topInset: this.titleInset() + this.libraryFilterHeight(page) +
+        ([HISTORY, LATER, FAVORITES].includes(page.section) ? 6 : 0),
+      selectionChanged: (active: boolean) => {
+        if (active) {
+          this.getUIContext().getFocusController().clearFocus();
+          this.selectingPage = page.id;
+        } else if (this.selectingPage === page.id) {
+          this.selectingPage = -1;
+        }
+      },
       clearance: page.section ? this.pageClearance() : this.tabClearance(),
       section: page.section, folder: page.folder, recent: this.recent,
       scroll: (delta: number, offset: number) => {
-        if (page.section) { this.destinationScroll(page, delta, offset); } else { this.scroll(3, delta, offset); }
+        if (page.section && !page.libraryControls.bulk) { this.destinationScroll(page, delta, offset); }
+        else if (!page.section) { this.scroll(3, delta, offset); }
       },
       watching: this.playerId >= 0, enter: (section: string, folder: string = '', title: string = '') => {
         const child = new NavigationPage(title || section);
@@ -930,7 +944,7 @@ struct Index {
     } else if (name === 'inbox' && page.inbox) {
       this.inboxActions(page.inbox)
     } else if (name === 'library' && compactLibrary(page.section)) {
-      LibraryHeader({ controls: page.libraryControls, section: page.section, folderName: page.folder ? page.title : '',
+      LibraryHeader({ controls: page.libraryControls, section: page.section, folder: page.folder, folderName: page.folder ? page.title : '',
         signedIn: !!this.accounts.current })
     } else if (name === 'wall' || name === 'library' || name === 'season') {
       RefreshHeader({ page: page })
@@ -951,8 +965,8 @@ struct Index {
   private pageTitle(name: string, page: NavigationPage): HdsNavigationTitleBarOptions {
     const title = name === 'library' && compactLibrary(page.section) ? '' : page.title;
     const options = titleOptions(this.ui, title, () => { this.pageHeader(name, page); });
-    if (name === 'library' && this.historyHeight(page) && options.content) {
-      options.content.bottomBuilder = { builder: () => { this.historyFilters(page); }, height: HISTORY_FILTER_HEIGHT };
+    if (name === 'library' && this.libraryFilterHeight(page) && options.content) {
+      options.content.bottomBuilder = { builder: () => { this.libraryFilters(page); }, height: LIBRARY_FILTER_HEIGHT };
     } else if (name === 'search' && !this.searchEditing && options.content) {
       options.content.bottomBuilder = { builder: () => { this.searchFilters(); }, height: this.filterHeight() };
     }
@@ -992,7 +1006,7 @@ struct Index {
   }
 
   private collapsedTitle(name: string, page: NavigationPage): boolean {
-    return !this.fullscreen && !page.timeline?.uid && this.autoTop && this.hiddenDestination === page.id &&
+    return this.selectingPage !== page.id && !this.fullscreen && !page.timeline?.uid && this.autoTop && this.hiddenDestination === page.id &&
       !(name === 'search' && this.discovery.visible);
   }
 
@@ -1010,6 +1024,7 @@ struct Index {
         this.destinationContent(name, page)
       }.width('100%').height('100%')
     }.titleBar(this.pageTitle(name, page)).titleMode(HdsNavDestinationTitleMode.MINI)
+      .hideBackButton(this.selectingPage === page.id)
       .bindToScrollable(name === 'search' ? [this.searchScroll, this.suggestions] : [page.scroller])
       .hideTitleBar(!!page.timeline?.uid || this.fullscreen || this.restoringPortrait || this.collapsedTitle(name, page),
         name !== 'player').backgroundColor($r('app.color.start'))

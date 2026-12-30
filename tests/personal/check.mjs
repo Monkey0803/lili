@@ -238,9 +238,9 @@ console.log('PASS global theme defaults, restart, invalid value, account cleanup
 // Exercise the real header menu definitions without rendering ArkUI or performing account writes.
 const menuSource = readFileSync(new URL('../../entry/oh_modules/harmony_ui/src/main/ets/overlays/MenuSpec.ets',
   import.meta.url), 'utf8').replace(/^import .*$/gm, '').replace(/^export /gm, '');
-const { LibraryControls, compactLibrary, LATER } = runInNewContext(stripTypeScriptTypes(
+const { LibraryControls, compactLibrary, LATER, libraryLabels, writableLibrary, matches, folderDirectory } = runInNewContext(stripTypeScriptTypes(
   [menuSource, read('Library'), read('LibraryControls').replace(/^@Observed$/gm, '')].join('\n')) +
-  '\n({LibraryControls, compactLibrary, LATER})');
+  '\n({LibraryControls, compactLibrary, LATER, libraryLabels, writableLibrary, matches, folderDirectory})');
 for (const section of [app.HISTORY, LATER, app.FAVORITES, app.FOLLOWING]) assert.ok(compactLibrary(section));
 assert.equal(compactLibrary(app.PROFILE), false);
 assert.equal(compactLibrary(''), false);
@@ -258,7 +258,16 @@ controls.paused = false;
 assert.equal(menu(app.HISTORY).items[0].label, '暂停平台历史');
 controls.paused = true;
 assert.equal(menu(app.HISTORY).items[0].label, '恢复平台历史');
-assert.ok(menu(LATER).items.every(v => v.danger));
+assert.deepEqual(Array.from(menu(LATER).items, v => v.id), ['bulk', 'viewed', 'all']);
+assert.ok(menu(LATER).items.slice(1).every(v => v.danger));
+assert.deepEqual(Array.from(libraryLabels(LATER, '', true)), ['全部', '未看完', '已看完']);
+assert.deepEqual(Array.from(libraryLabels(app.FAVORITES, '', true)), ['自建', '订阅', '跨夹', '专栏', '话题']);
+assert.equal(libraryLabels(app.HISTORY, '', false).length, 0);
+for (const folder of ['season:3', 'sub:4', '32']) {
+  assert.equal(libraryLabels(app.FAVORITES, folder, true).length, 0);
+  const actions = controls.actions(app.FAVORITES, true, folder).sections.flatMap(section => section.items);
+  assert.deepEqual(Array.from(actions, v => v.id), folder === '32' ? ['bulk', 'clean', 'create'] : []);
+}
 assert.equal(menu(app.FAVORITES).items[0].label, '新建收藏夹');
 const calls = [];
 controls.clear = local => calls.push(local);
@@ -276,7 +285,8 @@ assert.equal(menu(app.FOLLOWING).items[1].id, 'edit');
 
 // Run the page refresh lifecycle against delayed and failed reads.
 const personal = read('PersonalPage');
-const methods = ['switchScope', 'aboutToAppear', 'refreshList', 'load', 'valid', 'pickGroup', 'deleteCurrent', 'clearanceChanged', 'contentResized'].map(name => {
+const methods = ['visibleRows', 'localFavorites', 'selectableRows', 'selectAll', 'selectRow', 'writable',
+  'setBulk', 'backFromSelection', 'playAll', 'processRows', 'apply', 'switchScope', 'aboutToAppear', 'refreshList', 'load', 'valid', 'pickGroup', 'deleteCurrent', 'clearanceChanged', 'contentResized'].map(name => {
   const start = personal.search(new RegExp('^  (?:private )?(?:async )?' + name + '\\(', 'm'));
   assert.notEqual(start, -1);
   return personal.slice(start, personal.indexOf('\n  }', start) + 4);
@@ -287,7 +297,7 @@ let directories = 0;
 const { Page, LibraryList } = runInNewContext(stripTypeScriptTypes(
   read('../ui/Pagination') + '\n' + read('LibraryListModel').replace(/^@Observed$/gm, '') +
   '\nclass Page { model = new LibraryListModel();\n' + methods.join('\n') + '\n}\n({Page, LibraryList})'), {
-  ...app, LATER, deleteContainer: async () => {}, Edge: { Top: 0, Bottom: 1 }, followingRevision: () => 1,
+  ...app, LATER, matches, folderDirectory, writableLibrary, organize: (...args) => organizeMock(...args), deleteContainer: async () => {}, Edge: { Top: 0, Bottom: 1 }, followingRevision: () => 1,
   listGroups: async () => { directories++; return controls.groups.slice(1); },
   library: async (_uid, _section, _folder, _cursor, group) => {
     groupsRequested.push(group);
@@ -304,14 +314,14 @@ historyPage.aboutToAppear();
 historyControls.busy = true;
 historyControls.query = '流浪地球';
 historyControls.draft = ' 流浪地球2 ';
-historyControls.filterHistory('视频');
+historyControls.filterList('视频');
 assert.deepEqual(historyLoads.at(-1), ['视频', '流浪地球2', '']);
 historyPage.listing.next = '2';
 historyControls.draft = '';
-historyControls.filterHistory('直播');
+historyControls.filterList('直播');
 assert.deepEqual(historyLoads.at(-1), ['直播', '', '']);
 historyControls.detach();
-historyControls.filterHistory('专栏');
+historyControls.filterList('专栏');
 assert.equal(historyLoads.length, 3);
 // Swapping panes adds the gesture inset while a destination covers the personal tab.
 const jumps = [];
@@ -432,7 +442,7 @@ assert.deepEqual([...db.segmentModes('reader',[0,0,0])],[0,0,0]);
 const operations = [];
 const replies = [];
 const extra = runInNewContext(stripTypeScriptTypes(['../data/LibraryEntry', 'Library', 'Management'].map(read).join('\n')) +
-  '\n({library, organize, moveUp, historyPaused, setHistoryPaused, matches, EntryItem, clearCloudHistory, cleanInvalid})', {
+  '\n({library, clearList, organize, moveUp, historyPaused, setHistoryPaused, matches, EntryItem, clearCloudHistory, cleanInvalid})', {
   folders: async () => [{ id: 15 }],
   call: async (path, fields) => {
     operations.push({ path, fields });
@@ -532,3 +542,112 @@ assert.ok(operations.slice(badStart).every(v => v.path.includes('/cursor?')));
 replies.push({ list: [] }, {});
 await assert.rejects(extra.clearCloudHistory('7', '直播', valid), /列表读取未完成/);
 console.log('PASS history rejects incomplete pages, repeated cursors and missing readback');
+
+
+// Exercise the same callbacks used by the title, list and fixed action bar.
+const batch = new LibraryControls();
+const rows = Array.from({ length: 40 }, (_, i) => new extra.EntryItem('BV' + i, '测试' + i, '', '', i + 1));
+const mockPage = Object.assign(new Page(), { section: LATER, controls: batch, accounts: { current: '7' },
+  folder: '', readPause() {}, load() {}, page: { scroller: { scrollEdge() {} } },
+  getUIContext: () => ({}), positions: { save() {}, restore() {} }, selectionChanged() {},
+  listing: Object.assign(new LibraryList(), { rows: rows.slice(0, 20) }) });
+mockPage.aboutToAppear();
+batch.draft = '测试';
+batch.filterList('未看完');
+batch.setBulk(true);
+batch.selectAll();
+assert.equal(batch.chosen.length, 20);
+assert.equal(batch.allSelected(), true);
+mockPage.listing.rows.push(...rows.slice(20), { title: '测试', aid: 0, progress: 0 },
+  { title: '测试', aid: 44, unavailable: true, progress: 0 }, { title: '测试', aid: 45, progress: -1 });
+mockPage.model.load = async () => {};
+await Page.prototype.load.call(mockPage, true);
+assert.equal(batch.chosen.length, 20);
+assert.equal(batch.allSelected(), false);
+batch.selectAll();
+assert.equal(batch.chosen.length, 40);
+batch.selectAll();
+assert.equal(batch.chosen.length, 0);
+mockPage.selectRow(rows[0]);
+mockPage.editing = true;
+assert.equal(batch.back(), true);
+assert.equal(batch.chosen.length, 1);
+assert.equal(batch.back(), true);
+assert.equal(batch.back(), false);
+assert.equal(batch.chosen.length, 0);
+assert.equal(batch.query, '测试');
+assert.equal(batch.scope, '未看完');
+let playlist = [];
+mockPage.play = (_, __, order) => { playlist = Array.from(order); };
+batch.draft = '测试39';
+batch.filterList('未看完');
+batch.playAll();
+assert.deepEqual(playlist, ['BV39']);
+batch.filterList('已看完');
+playlist = [];
+batch.playAll();
+assert.deepEqual(playlist, []);
+batch.draft = '';
+batch.filterList('');
+batch.setBulk(true);
+assert.equal(batch.back(), true);
+assert.equal(batch.chosen.length, 0);
+mockPage.section = app.FAVORITES;
+mockPage.folder = '32';
+batch.setBulk(true);
+batch.chosen = rows.slice(0, 3);
+let task;
+mockPage.confirm = (_, __, run, reload) => { task = mockPage.apply(run, reload); };
+const submitted = [];
+const organizeMock = async (_, chosen) => {
+  submitted.push(chosen.map(row => row.id).join());
+  return submitted.length === 1 ? [chosen[1]] : [];
+};
+mockPage.processRows(0, false);
+assert.equal(batch.back(), true);
+assert.equal(batch.bulk, true);
+mockPage.processRows(0, false);
+await task;
+assert.equal(batch.bulk, true);
+assert.equal(batch.chosen.length, 1);
+assert.equal(mockPage.listing.rows[0], rows[1]);
+mockPage.processRows(0, false);
+await task;
+assert.equal(batch.bulk, false);
+assert.deepEqual(submitted, ['BV0,BV1,BV2', 'BV1']);
+console.log('PASS filtered select-all snapshot, layered back and retry only failed items');
+
+const race = Object.assign(new Page(), { controls: new LibraryControls(), section: app.FAVORITES, folder: '',
+  accounts: { current: '7' }, page: { scroller: { scrollEdge() {} } }, listing: new LibraryList() });
+race.switchScope('跨夹', '科技');
+const oldRead = finish;
+race.switchScope('专栏', '科技');
+finish.resolve({ rows: [rows[1]], next: '2' });
+await new Promise(resolve => setImmediate(resolve));
+oldRead.resolve({ rows: [rows[0]], next: '3' });
+await new Promise(resolve => setImmediate(resolve));
+assert.equal(race.listing.rows[0].id, rows[1].id);
+assert.equal(race.listing.next, '2');
+assert.equal(race.controls.busy, false);
+console.log('PASS late cross-folder response cannot replace newer category or cursor');
+
+const beforeEmptyCross = operations.length;
+assert.equal((await extra.library('7', app.FAVORITES, '', '', -20, '跨夹', '')).rows.length, 0);
+assert.equal(operations.length, beforeEmptyCross);
+replies.push({ medias: [] });
+await extra.library('7', app.FAVORITES, 'sub:20', '', -20, '', 'test');
+assert.match(operations.at(-1).path, /media_id=20&type=0&keyword=test/);
+const readCount = groupsRequested.length;
+race.listing.rows = rows;
+race.switchScope('专栏', '测试39');
+assert.deepEqual(Array.from(race.visibleRows(), item => item.id), ['BV39']);
+assert.equal(groupsRequested.length, readCount);
+console.log('PASS local article filter, empty cross-folder guard and subscription folder search');
+
+replies.push({}, {});
+await extra.clearList(LATER, true);
+assert.equal(operations.at(-1).path, 'v2/history/toview/del');
+assert.equal(operations.at(-1).fields.viewed, 'true');
+await extra.clearList(LATER);
+assert.equal(operations.at(-1).path, 'v2/history/toview/clear');
+console.log('PASS watched and full later-list clears target distinct mock operations');
