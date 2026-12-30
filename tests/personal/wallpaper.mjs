@@ -233,7 +233,7 @@ const space = view('dynamic/DynamicPage').split('  space() {')[1].split('  build
 assert.match(space, /CreatorControls\(\{ model: this\.model/);
 assert.doesNotMatch(creator, /readingSurface\(small/);
 assert.doesNotMatch(space, /backgroundColor\(wallpaperSurface/);
-assert.match(navigation, /showTitle: name === 'season' && this\.wallpaperVisible/);
+assert.doesNotMatch(navigation, /showTitle: name === 'season'|name === 'season' && this\.wallpaperVisible/);
 const details = view('series/SeriesPage').split('details(s: Season, v: VideoInfo)')[1];
 assert.doesNotMatch(details, /scrollBar\(BarState.Off\).*backgroundColor/);
 assert.match(details, /readingSurface\(this.wallpaperVisible\)/);

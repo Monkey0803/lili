@@ -958,7 +958,7 @@ struct Index {
     } else if (name === 'wall' && page.timeline?.uid) {
       CreatorHeader({ isToolbar: true, model: page.timeline, login: () => this.openLogin(), refresh: () => page.refresh() })
     } else if (name === 'wall' || name === 'library' || name === 'season') {
-      RefreshHeader({ page: page, showTitle: name === 'season' && this.wallpaperVisible })
+      RefreshHeader({ page: page })
     }
   }
 
@@ -981,7 +981,7 @@ struct Index {
   }
 
   private pageTitle(name: string, page: NavigationPage): HdsNavigationTitleBarOptions {
-    const customTitle = !!page.timeline?.uid || (name === 'library' && compactLibrary(page.section)) || (name === 'season' && this.wallpaperVisible);
+    const customTitle = !!page.timeline?.uid || (name === 'library' && compactLibrary(page.section));
     const title = customTitle ? '' : page.title;
     const options = titleOptions(this.ui, title, () => { this.pageHeader(name, page); });
     if (name === 'wall' && this.pinnedCreators.includes(page.id) && options.content) {
