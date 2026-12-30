@@ -138,6 +138,18 @@ export class Recent implements RankStore {
 
   removeHistory(uid: string, id: string = ''): Promise<void> { return this.history.removeHistory(uid, id); }
 
+  clearEpisodes(uid: string, seasonId: number, epId?: number): Promise<void> {
+    if (!Number.isSafeInteger(seasonId) || seasonId <= 0 ||
+      (epId !== undefined && (!Number.isSafeInteger(epId) || epId <= 0))) {
+      return Promise.reject(new Error('剧集标识无效'));
+    }
+    return this.history.removeHistory(uid, epId === undefined ? '' : 'ep' + epId, seasonId);
+  }
+
+  episode(uid: string, seasonId: number, epId: number): EntryItem | undefined {
+    return this.history.episode(uid, seasonId, epId);
+  }
+
   episodes(uid: string, seasonId: number): EntryItem[] { return this.history.episodes(uid, seasonId); }
 
   playbackMode(uid: string, series: boolean): number { return this.options.playbackMode(uid, series); }
@@ -203,7 +215,9 @@ export class Recent implements RankStore {
       if (preferencesStore) {
         const hasContributor = !!preferencesStore.getSync(owner, '');
         const suffix = '.' + (uid || 'guest');
-        Object.keys(preferencesStore.getAllSync()).forEach((key: string) => {
+        const keys = Object.keys(preferencesStore.getAllSync());
+        this.history.clearAccountEpisodes(uid, keys);
+        keys.forEach((key: string) => {
           if ((hasContributor && (key === owner || key.startsWith(owner + '.'))) ||
             (key.startsWith('watchRatio.') && key.endsWith(suffix))) { preferencesStore.deleteSync(key); }
         });

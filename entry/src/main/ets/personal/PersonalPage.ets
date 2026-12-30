@@ -374,13 +374,18 @@ export struct PersonalPage {
     const id = this.model.stamp;
     const label = section === HISTORY ? (local ? '清空本机历史' : '清空云端' + category + '历史') :
       viewed ? '移除已观看' : '清空稍后再看';
-    const scope = section === HISTORY ? (local ? '仅删除当前身份的本机播放进度，保留云端记录及设置。' :
+    const scope = section === HISTORY ? (local ? '仅删除当前身份的本机播放进度（含最近列表外的全部分集进度），保留云端记录及设置。' :
       '将删除此账号' + (category || '所有类型') + '的云端历史，包括列表外的记录。本机播放进度仍保留。') :
       viewed ? '从稍后再看移除所有看过的视频，包括未看完的。' : '将移除此账号稍后再看中的全部视频。';
     this.confirm(label + '？', scope + '此操作无法撤销。', async () => {
       if (local) {
         await this.recent.removeHistory(uid);
-        if (this.valid(id, uid)) { this.listing.rows = this.listing.rows.filter((v: EntryItem) => !!v.cloudKey); }
+        // A merged local winner can carry a cloudKey. Rebuild from the cloud after clearing.
+        if (this.valid(id, uid)) {
+          this.listing.rows = [];
+          this.listing.next = '';
+          this.listing.pagination.reset();
+        }
       } else if (uid && section === HISTORY) {
         await clearCloudHistory(uid, category, () => this.valid(id, uid));
         if (this.valid(id, uid)) { this.listing.rows = []; }

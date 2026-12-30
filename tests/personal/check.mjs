@@ -7,6 +7,7 @@ const read = file => readFileSync(new URL('../../entry/src/main/ets/personal/' +
   .replace(/^import .*$/gm, '').replace(/^export /gm, '');
 const values = new Map();
 const prefs = {
+  getAllSync: () => Object.fromEntries(values),
   getSync: (key, fallback) => values.get(key) ?? fallback,
   putSync: (key, value) => values.set(key, value),
   deleteSync: key => values.delete(key),
@@ -298,7 +299,7 @@ assert.equal(menu(app.FOLLOWING).items[1].id, 'edit');
 // Run the page refresh lifecycle against delayed and failed reads.
 const personal = read('PersonalPage');
 const methods = ['visibleRows', 'localFavorites', 'selectableRows', 'selectAll', 'selectRow', 'writable',
-  'setBulk', 'backFromSelection', 'playAll', 'processRows', 'apply', 'switchScope', 'aboutToAppear', 'refreshList', 'load', 'valid', 'pickGroup', 'deleteCurrent', 'clearanceChanged', 'contentResized'].map(name => {
+  'setBulk', 'backFromSelection', 'playAll', 'processRows', 'clear', 'apply', 'switchScope', 'aboutToAppear', 'refreshList', 'load', 'valid', 'pickGroup', 'deleteCurrent', 'clearanceChanged', 'contentResized'].map(name => {
   const start = personal.search(new RegExp('^  (?:private )?(?:async )?' + name + '\\(', 'm'));
   assert.notEqual(start, -1);
   return personal.slice(start, personal.indexOf('\n  }', start) + 4);
@@ -663,3 +664,117 @@ assert.equal(operations.at(-1).fields.viewed, 'true');
 await extra.clearList(LATER);
 assert.equal(operations.at(-1).path, 'v2/history/toview/clear');
 console.log('PASS watched and full later-list clears target distinct mock operations');
+
+// Episode progress outlives eviction from the recent list and is isolated by owner and season.
+const longSeries = { seasonId: 910, title: '长剧', parts: Array.from({length: 100}, (_, i) =>
+  ({ cid: i + 1, epId: 10001 + i, part: '第' + (i + 1) + '集' })) };
+const legacy = { id: 'ep10001', seasonId: 910, epId: 10001, cid: 1, progress: 42, viewed: 101 };
+values.set('legacy', JSON.stringify([legacy, {...legacy, epId: 0}, {...legacy, id: 'ep10002', epId: 10002, progress: -1}]));
+assert.equal(db.episodes('legacy', 910).length, 2);
+db.save('legacy', longSeries, 1, 600);
+const restart = new app.Recent();
+restart.init({});
+assert.equal(restart.episodes('legacy', 910)[0].progress, 600);
+for (let cid = 1; cid <= 100; cid++) db.save('long', longSeries, cid, cid);
+for (let i = 0; i < 30; i++) db.save('long', { bvid: 'BV' + i, title: '普通' }, 99, 10);
+assert.equal(db.read('long').length, 30);
+assert.equal(restart.episodes('long', 910).length, 100);
+assert.equal(restart.episode('long', 910, 10001)?.progress, 1);
+db.save('long', longSeries, 22, -1);
+db.save('long', longSeries, 22, 600);
+assert.equal(db.episodes('long', 910)[0].progress, 600);
+db.setSetting('long', 'watchLog', false);
+db.save('long', longSeries, 22, 100);
+assert.equal(db.episode('long', 910, 10022)?.progress, 600);
+db.setSetting('long', 'watchLog', true);
+await db.clearEpisodes('long', 910, 10022);
+assert.ok(!db.read('long').some(row => row.epId === 10022));
+assert.equal(restart.episodes('long', 910).length, 99);
+db.save('long', season, 1, 11);
+await db.clearEpisodes('long', 910);
+assert.equal(restart.episodes('long', 910).length, 0);
+assert.equal(db.episodes('long', 42).length, 1);
+assert.equal(db.episodes('legacy', 910).length, 2);
+await db.removeHistory('legacy', 'ep10001');
+assert.equal(db.episodes('legacy', 910).length, 1);
+await db.removeHistory('legacy');
+assert.equal(restart.episodes('legacy', 910).length, 0);
+db.clear('long');
+assert.equal(restart.episodes('long', 42).length, 0);
+console.log('PASS migration, eviction, rewatch, privacy, single episode and season clears');
+result = { list: [{ title: '番剧', kid: 910, history: { bvid: 'BVX', epid: 10001, business: 'pgc' } }] };
+const pgcRow = (await app.library('long', app.HISTORY, '', '')).rows[0];
+assert.equal(pgcRow.id, 'ep10001');
+assert.equal(pgcRow.cloudKey, 'pgc_910');
+db.save('long', longSeries, 1, 60);
+prefs.flush = async () => { throw new Error('offline'); };
+await assert.rejects(db.clearEpisodes('long', 910, 10001), /清除失败/);
+prefs.flush = flush;
+assert.equal(db.episode('long', 910, 10001).progress, 60);
+assert.equal(db.read('long')[0].id, 'ep10001');
+await assert.rejects(db.clearEpisodes('long', 0));
+await assert.rejects(db.clearEpisodes('long', 910, 0));
+await db.removeHistory('long', pgcRow.id);
+assert.equal(db.episode('long', 910, 10001), undefined);
+values.set('interrupted', JSON.stringify([legacy]));
+const put = prefs.putSync;
+prefs.putSync = (key, value) => { if (key.startsWith('episode.')) throw Error('interrupted'); put(key, value); };
+assert.equal(db.episodes('interrupted', 910)[0].progress, 42);
+prefs.putSync = put;
+assert.equal(db.episodes('interrupted', 910)[0].progress, 42);
+for (let i = 0; i < 31; i++) db.save('interrupted', { bvid: 'BV' + i, title: '普通' }, 9, 10);
+assert.equal(restart.episode('interrupted', 910, 10001).progress, 42);
+console.log('PASS interrupted migration, failed deletion rollback and matching cloud episode identity');
+
+// A failed import must not block an unrelated save or evict the last copy of an old episode.
+values.set('retry', JSON.stringify(Array.from({ length: 30 }, (_, i) =>
+  ({ ...legacy, epId: 10001 + i, id: 'ep' + (10001 + i), cid: i + 1, viewed: 100 - i }))));
+prefs.putSync = (key, value) => { if (key.startsWith('episode.retry.')) throw Error('interrupted'); put(key, value); };
+db.save('retry', { bvid: 'BVnew', title: '普通视频' }, 234, 80);
+assert.equal(db.read('retry')[0].id, 'BVnew');
+assert.equal(db.read('retry').length, 30);
+prefs.putSync = put;
+assert.equal(restart.episodes('retry', 910).length, 30);
+assert.equal(restart.episode('retry', 910, 10030).progress, 42);
+
+// Repeated season reads, including writes from another Recent instance, must not scan unrelated settings.
+db.episodes('retry', 910);
+let fullReads = 0;
+const getAll = prefs.getAllSync;
+prefs.getAllSync = () => { fullReads++; return getAll(); };
+restart.save('retry', longSeries, 31, 90);
+assert.equal(db.episodes('retry', 910)[0].epId, 10031);
+assert.equal(db.episodes('retry', 910).length, 31);
+assert.equal(fullReads, 0);
+prefs.getAllSync = getAll;
+await restart.clearEpisodes('retry', 910, 10031);
+assert.equal(db.episodes('retry', 910).length, 30);
+console.log('PASS interrupted migration preserves ordinary saves and evicted episodes; season lookup avoids repeat scans');
+
+// Local and cloud progress can share an id. A failed reload must not resurrect the local winner.
+db.save('merged', longSeries, 1, 60);
+const remoteRow = { ...pgcRow, viewed: 1, progress: 20 };
+const mergedList = Object.assign(new LibraryList(), {
+  rows: app.merge(db.read('merged'), [remoteRow]), next: 'old-cursor'
+});
+assert.equal(mergedList.rows[0].progress, 60);
+let clearing;
+const mergedPage = Object.assign(new Page(), {
+  section: app.HISTORY, folder: '', accounts: { current: 'merged' }, recent: db,
+  listing: mergedList, controls: new LibraryControls(),
+  confirm(_title, _message, task) { clearing = this.apply(task); }
+});
+mergedPage.clear(true);
+await clearing;
+assert.equal(mergedList.rows.length, 0);
+assert.equal(mergedList.next, '');
+finish.reject(new Error('offline'));
+await new Promise(resolve => setImmediate(resolve));
+assert.equal(mergedList.rows.length, 0);
+assert.equal(mergedList.error, 'offline');
+const reloadCloud = mergedPage.load();
+finish.resolve({ rows: [remoteRow], next: '' });
+await reloadCloud;
+assert.equal(mergedList.rows[0].progress, 20);
+assert.equal(mergedList.rows[0].link, remoteRow.link);
+console.log('PASS clearing local progress discards merged rows before cloud failure and retry');

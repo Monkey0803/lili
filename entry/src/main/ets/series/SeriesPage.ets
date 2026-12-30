@@ -1,18 +1,19 @@
 import { FirstBatch } from '../motion/FirstBatch';
 import { tileId } from '../motion/HomeTransition';
 import { posterCount } from '../ui/Responsive';
+import { Toast } from 'toast_kit';
+import { episodeMarks, episodeTarget, lastEpisode } from './EpisodeLayout';
 import { EpisodePreview, EpisodePanel } from './EpisodePicker';
 import { ListPositions } from '../ui/ListPositions';
 import { SeriesIndex } from './SeriesIndex';
 import { SHORT_SCROLL } from '../ui/ScrollNavigation';
-import { huiExtent, huiReportScroll, huiIsUserScroll } from 'harmony_ui';
+import { huiConfirmDialog, huiExtent, huiReportScroll, huiIsUserScroll } from 'harmony_ui';
 import { FollowButton } from './FollowButton';
 import { wallpaperPadding, readingSurface, RetryAction } from '../ui/Appearance';
 import { ScrollPage } from '../ui/ScrollPage';
 import { AppButtonVariant, HuiTextDialog, HuiSheet, HuiTheme, HuiButton, HuiEmptyState, HuiMediaBadge } from 'harmony_ui';
 import { Updates } from './Updates';
 import { Recent } from '../data/Recent';
-import { EntryItem } from '../data/LibraryEntry';
 import { pgc } from '../data/Transport';
 import { timeLabel, count, Part, VideoInfo } from '../data/Bili';
 import { CATEGORIES, isFollowList, Poster, Season, ORDERS, toVideo } from './Series';
@@ -49,15 +50,55 @@ export struct SeriesPage {
   @ObjectLink updates: Updates;
   recent: Recent = new Recent();
   @Prop @Watch('returned') watching: boolean = false;
-  @State history: EntryItem[] = [];
+  @State marks: number[] = [];
+  @State anchor: number = 0;
+  @State resumeIndex: number = -1;
+  @State clearing: boolean = false;
 
   returned(): void {
     // Wait for WatchPage.aboutToDisappear to persist the final position.
     if (!this.watching) { setTimeout(() => this.readHistory(), 0); }
   }
 
-  private readHistory(): void {
-    this.history = this.seasonId ? this.recent.episodes(this.uid, this.seasonId) : [];
+  private readHistory(locate: boolean = true): void {
+    if (!this.seasonId || !this.video) { return; }
+    const parts = this.video.parts;
+    const history = this.recent.episodes(this.uid, this.seasonId);
+    this.marks = episodeMarks(parts, history);
+    const last = history[lastEpisode(parts, history)];
+    this.resumeIndex = last && last.progress > 0 ? parts.findIndex((part: Part) => part.epId === last.epId) : -1;
+    if (locate) { this.anchor = Math.max(0, episodeTarget(parts, history)); }
+  }
+
+  private clearProgress(part?: Part): void {
+    if (!this.video || this.clearing) { return; }
+    const uid = this.uid;
+    const season = this.seasonId;
+    const version = this.version;
+    const epId = part?.epId;
+    if (part && !epId) { return; }
+    const index = part ? this.video.parts.findIndex((v: Part) => v.epId === epId) : -1;
+    if (part ? !this.marks[index] : !this.marks.some((v: number) => v !== 0)) {
+      Toast.showIn(this.getUIContext(), '暂无可清除的观看进度');
+      return;
+    }
+    const scope = '《' + this.video.title + '》' + (part ? ' ' + part.part : '全部剧集（含当前分组以外的集数）');
+    const valid = (): boolean => this.version === version && this.uid === uid && this.seasonId === season;
+    huiConfirmDialog(this.getUIContext(), this.ui, part ? '清除本集观看进度？' : '清除本剧全部观看进度？',
+      scope + '。仅清除本机进度和对应最近记录，不影响云端历史和追番状态。此操作无法撤销。',
+      '取消', '清除', async () => {
+        if (!valid() || this.clearing) { return; }
+        this.clearing = true;
+        try {
+          await this.recent.clearEpisodes(uid, season, epId);
+          if (valid()) { Toast.showIn(this.getUIContext(), '已清除观看进度'); }
+        } catch (_) {
+          if (valid()) { Toast.showIn(this.getUIContext(), '清除失败，请重试'); }
+        } finally {
+          this.clearing = false;
+          if (valid()) { this.readHistory(false); }
+        }
+      });
   }
 
   @State detailOverlay: string = '';
@@ -95,7 +136,9 @@ export struct SeriesPage {
   changed(): void {
     this.version++;
     this.detailOverlay = '';
-    this.readHistory();
+    this.resumeIndex = -1;
+    this.marks = [];
+    this.anchor = 0;
     this.busy = false;
     this.error = '';
     this.notice = '';
@@ -146,6 +189,7 @@ export struct SeriesPage {
       const season = await pgc<Season>('view/web/season?season_id=' + this.seasonId);
       if (token !== this.version) { return; }
       this.video = toVideo(season);
+      this.readHistory();
       this.season = season;
       const update = this.updates.pending.find((p: Poster) => p.season_id === season.season_id);
       const latest = update?.new_ep?.id || (this.updates.following(this.video) ? season.new_ep?.id : 0);
@@ -282,18 +326,18 @@ export struct SeriesPage {
           if (this.notice) {
             RetryAction({ message: this.notice, label: '刷新详情', run: () => this.changed() })
           }
-          if (this.recent.setting(this.uid, 'resume', true) && this.history.length && this.history[0].progress > 0 &&
-            v.parts.some((part: Part) => part.cid === this.history[0].cid)) {
+          if (this.recent.setting(this.uid, 'resume', true) && this.resumeIndex >= 0 && v.parts[this.resumeIndex]) {
             Row({ space: $r('app.float.hui_space_compact') }) {
               SymbolGlyph($r('sys.symbol.play_fill')).fontSize($r('app.float.hui_icon_16')).fontColor([this.ui.accent])
-              Text('继续播放  ·  ' + timeLabel(this.history[0].progress) + '  ' + this.history[0].note)
+              Text('继续播放  ·  ' + timeLabel(this.marks[this.resumeIndex]) + '  ' + v.parts[this.resumeIndex].part)
                 .fontSize($r('app.float.hui_font_size_section')).fontColor(this.ui.accent).height($r('app.float.hui_control_compact')).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).layoutWeight(1)
             }.height($r('app.float.hui_control_small')).width('100%').accessibilityGroup(true).accessibilityRole(AccessibilityRoleType.BUTTON)
               .padding(wallpaperPadding(this.wallpaperVisible)).backgroundColor(readingSurface(this.wallpaperVisible))
-              .borderRadius($r('app.float.hui_radius_media')).onClick(() => this.play(v, this.history[0].cid))
+              .borderRadius($r('app.float.hui_radius_media')).onClick(() => this.play(v, v.parts[this.resumeIndex].cid))
           }
           if (v.parts.length) {
-            EpisodePreview({ video: v, history: this.history, select: (cid: number) => this.play(v, cid),
+            EpisodePreview({ video: v, marks: this.marks, anchor: $anchor, clear: (part: Part) => this.clearProgress(part),
+              select: (cid: number) => { if (!this.clearing && !this.detailOverlay) { this.play(v, cid); } },
               open: (index: number) => { if (!this.detailOverlay) { this.panelStart = index; this.detailOverlay = '选集'; } } })
           } else {
             Text('暂无可播放剧集').fontWeight(FontWeight.Bold).fontColor($r('app.color.ink'))
@@ -327,12 +371,14 @@ export struct SeriesPage {
           this.details(this.season, this.video)
           HuiTextDialog({ theme: this.ui, visible: this.detailOverlay === '详情', title: '剧情简介',
             subtitle: this.video.title, text: this.video.description, onDismiss: () => { if (this.detailOverlay === '详情') { this.detailOverlay = ''; } } })
-          HuiSheet({ theme: this.ui, visible: this.detailOverlay === '选集', inset: this.topInset,
+          HuiSheet({ theme: this.ui, visible: this.detailOverlay === '选集', inset: this.topInset, initialSize: SheetSize.LARGE, locked: this.clearing,
             showClose: false, onDismiss: () => { if (this.detailOverlay === '选集') { this.detailOverlay = ''; } } }) {
             if (this.video && this.video.parts.length) {
-              EpisodePanel({ video: this.video, history: this.history, initial: this.panelStart,
+              EpisodePanel({ video: this.video, marks: this.marks, initial: this.panelStart,
+                clear: (part?: Part) => this.clearProgress(part),
                 recent: this.recent, uid: this.uid, close: () => { this.detailOverlay = ''; },
                 select: (cid: number) => {
+                  if (this.clearing || this.detailOverlay !== '选集') { return; }
                   this.detailOverlay = '';
                   if (this.video) { this.play(this.video, cid); }
                 } })

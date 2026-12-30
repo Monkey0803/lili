@@ -291,6 +291,29 @@ const { Playback: TestPlayer, RATES, RATE_LABELS, routeTiming } = runInNewContex
     video: { bvid: 'next', parts: [{ cid: 102 }] }, part: 0, currentCid: () => 102, page: {}, resetSegments() {},
     captions: { reset() {}, discover() {} }, system: { describe() {} }, surface: { getXComponentSurfaceId: () => 'surface', getXComponentSurfaceRect: () => ({}) }
   });
+  // Resolve by episode identity even when the route's cid changed or the recent list evicted it.
+  const starts = [];
+  const episodeWatch = Object.assign(new Watch(), watch, {
+    video: { seasonId: 77, bvid: 'BV', parts: [{ epId: 1058, cid: 102 }] }, uid: 'a',
+    resumeEnabled: true, initialOpen: false, resume: 0, reveal() {}, restoreAspect() {},
+    recent: { episode(uid, season, ep) {
+      assert.deepEqual([uid, season, ep], ['a', 77, 1058]);
+      return { cid: 77, progress: 600 };
+    } },
+    player: { start: (...args) => starts.push(args.slice(1, 5)) }
+  });
+  episodeWatch.start();
+  episodeWatch.recent.episode = () => ({ progress: -1 });
+  episodeWatch.start();
+  episodeWatch.recent.episode = () => { throw Error('unexpected saved position'); };
+  episodeWatch.resumeEnabled = false;
+  episodeWatch.start();
+  episodeWatch.resumeEnabled = true;
+  episodeWatch.explicitStart = true;
+  episodeWatch.resume = 15000;
+  episodeWatch.start();
+  assert.deepEqual(starts, [600000, 0, 0, 15000].map(pos => [102, 'surface', pos, 1058]));
+  console.log('PASS episode resume in milliseconds, current cid, completed, disabled and explicit start');
   const controls = Object.assign(new Controls(), { player, reveal: () => watch.reveal() });
   Object.defineProperty(controls, 'quickMenu', {
     get: () => watch.quickMenu, set: value => { watch.quickMenu = value; }

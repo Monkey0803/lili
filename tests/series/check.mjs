@@ -48,9 +48,9 @@ const special = toVideo({ title: '番剧', cover: 'cover', episodes: [
 ] });
 assert.deepEqual(Array.from(special.parts, p => p.episodeLabel), ['SP', '9']);
 assert.equal(special.parts[1].part, '9 重逢');
-const { episodeTarget, episodePages, episodePageSize, episodeColumns, episodeRows } = runInNewContext(
+const { episodeTarget, episodePages, episodeGroup, episodePercent, searchEpisodes, groupLabel, episodeMarks, episodeColumns, episodeRows } = runInNewContext(
   stripTypeScriptTypes(read('series/EpisodeLayout') +
-    '\n({ episodeTarget, episodePages, episodePageSize, episodeColumns, episodeRows })'));
+    '\n({ episodeTarget, episodePages, episodeGroup, episodePercent, searchEpisodes, groupLabel, episodeMarks, episodeColumns, episodeRows })'));
 const episodes = Array.from({ length: 120 }, (_, i) => ({ epId: 500 + i }));
 const at = (n, progress) => ({ epId: 499 + n, progress });
 assert.equal(episodeTarget([], []), -1);
@@ -61,26 +61,34 @@ assert.equal(episodeTarget(episodes, [at(120, -1)]), 119);
 assert.equal(episodeTarget(special.parts, [{ epId: 7, progress: -1 }]), 1);
 assert.equal(episodeTarget(episodes, [at(140, 5)]), -1);
 assert.equal(episodeColumns(360), 5);
-const pageFor = (n, progress, columns) => Math.floor(
-  Math.max(0, episodeTarget(episodes, [at(n, progress)])) / episodePageSize(episodes.length, columns));
-assert.equal(pageFor(67, 12, 5), 6);
-assert.equal(pageFor(70, -1, 5), 7);
-assert.equal(pageFor(120, -1, 5), 11);
-assert.equal(pageFor(96, -1, 4), 12);
-assert.equal(pageFor(140, 12, 4), 0);
-assert.deepEqual([...episodePages(0, 5)], []);
-assert.deepEqual([...episodePages(1, 5)], [0]);
-assert.deepEqual([...episodePages(15, 5)], [0]);
-assert.deepEqual([...episodePages(16, 5)], [0, 10]);
-assert.deepEqual([...episodeRows(10, 16, 5)], [10, 15]);
-assert.deepEqual([...episodeRows(90, 120, 1)].slice(-2), [118, 119]);
-for (const width of [300, 360, 720]) {
-  const cols = episodeColumns(width);
-  const pages = episodePages(120, cols);
-  const indices = pages.flatMap(start => [...episodeRows(start, Math.min(start + cols * 2, 120), cols)]
-    .flatMap(i => episodes.slice(i, i + cols).map(e => e.epId)));
-  assert.deepEqual([...indices], episodes.map(e => e.epId));
+assert.equal(episodeGroup(episodeTarget(episodes, [at(30, -1)])), 30);
+assert.equal(episodeGroup(episodeTarget(episodes, [at(120, -1)])), 90);
+const longParts = Array.from({length: 1285}, (_, i) => ({epId: i + 1, episodeLabel: String(i + 1), part: '剧集 ' + (i + 1)}));
+for (const count of [0, 1, 29, 30, 31, 60, 61, 1285]) {
+  const starts = episodePages(count);
+  assert.equal(starts.length, Math.ceil(count / 30));
+  for (const width of [288, 360, 720]) {
+    const cols = episodeColumns(width);
+    const indices = Array.from(starts).flatMap(start => {
+      const end = Math.min(start + 30, count);
+      return [...episodeRows(start, end, cols)].flatMap(i => longParts.slice(i, Math.min(i + cols, end)).map(e => e.epId));
+    });
+    assert.deepEqual(indices, longParts.slice(0, count).map(e => e.epId));
+  }
 }
+assert.equal(groupLabel(longParts, 1260), '1261–1285');
+assert.equal(groupLabel(longParts.slice(0, 31), 30), '31');
+assert.deepEqual([...searchEpisodes(longParts, ' 1058 ')], [1057]);
+assert.equal(episodeGroup(1057), 1050);
+assert.deepEqual([...searchEpisodes(special.parts, '8')], []);
+assert.deepEqual([...searchEpisodes(special.parts, '雪夜')], [0]);
+assert.deepEqual([...searchEpisodes([...special.parts, {episodeLabel:'第09集', part:'候选'}], '9')], [1, 2]);
+assert.equal(episodePercent(600,1500),40);
+assert.equal(episodePercent(600,0),0);
+assert.equal(episodePercent(-1,0),100);
+assert.equal(episodePercent(0,100),0);
+assert.deepEqual([...episodeMarks(special.parts,[{epId:9,progress:123}])],[0,123]);
+console.log('PASS 1285 episode grouping, numeric labels, specials, duplicates and progress');
 assert.equal(video.parts[0].duration, 122);
 const part = video.parts[1];
 assert.equal(part.part, '第二集 · 会员');
@@ -229,3 +237,61 @@ catalog.accountChanged();
 assert.equal(catalog.indexes.size, 1);
 assert.equal(pending[7].uid, 'other');
 console.log('PASS series order, cached empties, failed pagination, refresh, follow and account invalidation');
+
+// Exercise panel routing and destructive confirmation without playback or a real account.
+function member(source, name) {
+  const start = source.indexOf('  private ' + name + '(');
+  assert.notEqual(start, -1);
+  return source.slice(start, source.indexOf('\n  }', start) + 4);
+}
+const picker = read('series/EpisodePicker');
+const Panel = runInNewContext(stripTypeScriptTypes('class Panel {\n' +
+  ['locate', 'search'].map(name => member(picker, name)).join('\n') + '\n}\nPanel'),
+  { searchEpisodes, episodeGroup, EpisodeMatches: class {} });
+const panel = Object.assign(new Panel(), { video: { parts: longParts }, anchor: 0, revision: 0 });
+panel.search('1058');
+assert.equal(panel.highlight, 1058);
+assert.equal(panel.group, 1050);
+assert.equal(panel.anchor, 1057);
+panel.search('9999');
+assert.equal(panel.empty, true);
+assert.equal(panel.anchor, 1057);
+panel.search('剧集 12');
+assert.ok(panel.matches.indices.includes(11) && panel.matches.indices.includes(1284));
+panel.search('');
+assert.equal(panel.query, '');
+assert.equal(panel.anchor, 1057);
+panel.video = { parts: [special.parts[1], special.parts[1]] };
+panel.search('9');
+assert.equal(panel.matches.indices.length, 2);
+assert.equal(panel.highlight, 0);
+
+let acceptClear;
+const actions = [];
+const notices = [];
+const Detail = runInNewContext(stripTypeScriptTypes('class Detail {\n' +
+  member(seriesPage, 'clearProgress') + '\n}\nDetail'), {
+  huiConfirmDialog: (...args) => { acceptClear = args.at(-1); },
+  Toast: { showIn: (_, text) => notices.push(text) }
+});
+const detail = Object.assign(new Detail(), {
+  uid: 'a', seasonId: 77, version: 1, video, marks: [25, -1], getUIContext() {},
+  recent: { clearEpisodes: async (...args) => actions.push(args) }, readHistory: locate => assert.equal(locate, false)
+});
+detail.clearProgress(video.parts[0]);
+assert.equal(actions.length, 0);
+detail.uid = 'b';
+await acceptClear();
+assert.equal(actions.length, 0);
+detail.clearProgress(video.parts[1]);
+await Promise.all([acceptClear(), acceptClear()]);
+assert.deepEqual(actions, [['b', 77, 5]]);
+detail.clearProgress();
+await acceptClear();
+assert.deepEqual(actions[1], ['b', 77, undefined]);
+detail.recent.clearEpisodes = async () => { throw Error('offline'); };
+detail.clearProgress();
+await acceptClear();
+assert.match(notices.at(-1), /失败/);
+assert.equal(detail.clearing, false);
+console.log('PASS exact search anchor, cross-group titles, guarded per-episode and season deletion');

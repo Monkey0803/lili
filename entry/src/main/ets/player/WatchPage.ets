@@ -41,7 +41,6 @@ import { PlayPlan } from './PlayPlan';
 import { PlaySheet } from './PlaySheet';
 import { SystemPlayer } from './SystemPlayer';
 import { inRange } from '../series/Progress';
-import { EntryItem } from '../data/LibraryEntry';
 import { Recent } from '../data/Recent';
 import { later } from '../data/WatchLater';
 import { Community } from '../social/Community';
@@ -836,7 +835,7 @@ export struct WatchPage {
     this.skippedOp = false;
     this.skippedEd = false;
     if (episode?.epId && this.resumeEnabled && !this.explicitStart) {
-      const saved = this.recent.episodes(this.uid, this.video.seasonId).find((e: EntryItem) => e.epId === episode.epId);
+      const saved = this.recent.episode(this.uid, this.video.seasonId, episode.epId);
       this.resume = Math.max(0, saved?.progress ?? 0) * 1000;
     }
     this.system.describe(this.currentCid(), this.video.title, episode?.part || this.video.author || 'Lili');

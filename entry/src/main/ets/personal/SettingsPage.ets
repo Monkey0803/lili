@@ -266,7 +266,7 @@ export struct SettingsPage {
   private clear(watch: boolean): void {
     const uid = this.uid;
     huiConfirmDialog(this.getUIContext(), this.ui, watch ? '清空本机观看历史？' : '清空搜索历史？',
-      '仅清除' + (uid ? '当前账号' : '游客') + (watch ? '的本机播放进度，保留云端历史。' : '的本机搜索记录。') + '此操作无法撤销。',
+      '仅清除' + (uid ? '当前账号' : '游客') + (watch ? '的本机播放进度（含最近列表外的全部分集进度），保留云端历史。' : '的本机搜索记录。') + '此操作无法撤销。',
       '取消', '清空', async () => {
         if (uid !== this.uid) { return; }
         try {
@@ -544,7 +544,7 @@ export struct SettingsPage {
     this.note('关闭记录不会删除已有历史，也不影响平台记录。关闭联网建议后，仅在搜索时发送关键词。')
     this.sectionHeading('数据管理')
     HuiCard({ theme: this.ui, surface: wallpaperSurface(this.wallpaperVisible) }) {
-      this.line('清空本机观看历史', $r('sys.symbol.trash'), () => this.watchCount + ' 条', () => this.clear(true), true)
+      this.line('清空本机观看历史', $r('sys.symbol.trash'), () => '最近 ' + this.watchCount + ' 条', () => this.clear(true), true)
       this.line('清空搜索历史', $r('sys.symbol.trash'), () => this.termsCount + ' 条', () => this.clear(false), true)
     }
   }

@@ -170,7 +170,8 @@ export async function library(uid: string, section: string, folder: string, curs
       if (type === 12) { link = 'https://www.bilibili.com/audio/au' + v.id; }
       if (type === 24) { link = 'https://www.bilibili.com/bangumi/play/ep' + (v.ogv?.ep_id || v.id); }
     }
-    const id = video || (kid ? business + '_' + kid : v.id ? type + ':' + v.id : '');
+    const episode = section === HISTORY && business === 'pgc' ? v.history?.epid : undefined;
+    const id = episode ? 'ep' + episode : video || (kid ? business + '_' + kid : v.id ? type + ':' + v.id : '');
     if (!id) { return; }
     const row = new EntryItem(id, v.title || '已失效', v.pic || v.cover, v.author_name || v.owner?.name || v.upper?.name,
       v.aid || v.history?.oid || v.id, v.history?.cid || v.cid, v.progress, v.view_at);
