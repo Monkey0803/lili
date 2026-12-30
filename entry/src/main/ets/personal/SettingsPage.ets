@@ -4,7 +4,7 @@ import { READING_WIDTH } from '../ui/Responsive';
 import { HuiScrollBinding } from 'harmony_ui';
 import { SHORT_SCROLL } from '../ui/ScrollNavigation';
 import { HuiAppearance, HuiMaterialCapability } from 'harmony_ui';
-import { HuiButton, AppButtonVariant, HuiTheme, huiMenuOptions, HuiMenu, HuiSettingRow, HuiSheet, HuiSheetHeader, huiConfirmDialog, HuiSection, HuiCard, HuiSlider } from 'harmony_ui';
+import { HuiIconButton, HuiTheme, huiMenuOptions, HuiMenu, HuiSettingRow, HuiSheet, HuiSheetHeader, huiConfirmDialog, HuiSection, HuiCard, HuiSlider } from 'harmony_ui';
 import { choiceMenu, MenuLabel, PREFERENCE_VALUE_MAX } from '../ui/Menu';
 import { Wallpaper } from '../data/Wallpaper';
 import { WallpaperBackground, wallpaperSurface, SwitchControl, appearance, appearanceStore } from '../ui/Appearance';
@@ -114,12 +114,14 @@ export struct SettingsPage {
       }.width('100%').layoutWeight(1).backgroundColor($r('app.color.start'))
         .borderRadius($r('app.float.hui_radius_media')).clip(true)
       this.transparencySlider(true)
-      Row({ space: $r('app.float.hui_space_m') }) {
-        HuiButton({ theme: this.ui, label: '取消', variant: AppButtonVariant.TEXT, disabled: this.wallpaper.busy,
-          onTap: () => { this.panel = ''; } }).layoutWeight(1)
-        HuiButton({ theme: this.ui, label: '应用壁纸', disabled: this.wallpaper.busy,
-          onTap: () => this.applyWallpaper(false) }).layoutWeight(1)
-      }.width('100%')
+      Row() {
+        HuiIconButton({ theme: this.ui, label: '取消', symbol: $r('sys.symbol.xmark'),
+          iconColor: $r('app.color.secondary'), glass: this.ui.immersive, disabled: this.wallpaper.busy,
+          onTap: () => { this.panel = ''; } })
+        HuiIconButton({ theme: this.ui, label: '应用壁纸', symbol: $r('sys.symbol.checkmark'),
+          iconColor: this.ui.accent, glass: this.ui.immersive, disabled: this.wallpaper.busy,
+          onTap: () => this.applyWallpaper(false) })
+      }.width('100%').justifyContent(FlexAlign.SpaceAround)
     }.width('100%').height('100%').padding($r('app.float.hui_space_l'))
   }
 
