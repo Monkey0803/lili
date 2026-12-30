@@ -1,3 +1,5 @@
+import { CreatorDirectory, FANS } from '../dynamic/CreatorDirectory';
+import { CreatorDirectorySheet } from '../dynamic/CreatorDirectorySheet';
 import { common } from '@kit.AbilityKit';
 import { shareLink } from '../player/ShareVideo';
 import { Motion, MotionStyle, Tempo } from 'harmony_motion';
@@ -17,7 +19,7 @@ import { LibraryControls, compactLibrary, writableLibrary } from './LibraryContr
 import { COMPACT_MENU_WIDTH, MoreMenuIcon } from '../ui/Menu';
 import { ScrollPage } from '../ui/ScrollPage';
 import { AppButtonVariant, huiMenuOptions, HuiMenu, MenuSpec, MenuItemSpec, HuiTheme, HuiButton, huiConfirmDialog, HuiSheet, HuiEmptyState, HuiCard, HuiSettingRow } from 'harmony_ui';
-import { readingSurface, wallpaperSurface, IconAction, RetryAction } from '../ui/Appearance';
+import { readingSurface, wallpaperInset, wallpaperSurface, IconAction, RetryAction } from '../ui/Appearance';
 import { Toast } from 'toast_kit';
 import { Group, memberships, assign, nameGroup, nameFolder, deleteContainer, moveVideo, removeVideo, clearList, historyPaused, setHistoryPaused, moveUp, cleanInvalid, organize, clearCloudHistory } from './Management';
 import { folders, Folder, followingRevision } from '../social/Api';
@@ -54,6 +56,8 @@ export struct PersonalPage {
   openLink: (url: string) => void = () => {};
   play: (v: EntryItem, anchor: string, order?: string[]) => void = () => {};
   author: (uid: string, name: string) => void = () => {};
+  activities: (uid: string, name: string) => void = () => {};
+  @State directory: CreatorDirectory = new CreatorDirectory();
   private options: string[] = [HISTORY, LATER, FAVORITES, FOLLOWING, PROFILE];
   enter: (section: string, folder?: string, title?: string) => void = () => {};
   @ObjectLink controls: LibraryControls;
@@ -111,6 +115,7 @@ export struct PersonalPage {
   }
 
   private visibleRows(): EntryItem[] {
+    if (this.section === PROFILE) { return this.listing.rows.filter((row: EntryItem) => row.id === 'coins'); }
     const scope = this.controls.scope;
     const query = this.controls.query;
     if (this.section === LATER) {
@@ -272,6 +277,7 @@ export struct PersonalPage {
     return this.accounts.profiles.find((v: Identity) => v.uid === this.accounts.current);
   }
   aboutToDisappear(): void {
+    this.directory.close();
     this.pauseGeneration++;
     this.entrance.stop();
     this.model.stamp++;
@@ -488,6 +494,40 @@ export struct PersonalPage {
     HuiMenu(this.rowMenu(item).inWindow(this.getUIContext()), this.ui)
   }
 
+  private profileValue(id: string): string {
+    return this.listing.rows.find((row: EntryItem) => row.id === id)?.note ?? '—';
+  }
+
+  @Builder
+  badge(value: string) {
+    Text(value).margin({ right: $r('app.float.hui_space_xs') }).fontSize($r('app.float.hui_font_size_caption')).fontColor(this.ui.accent)
+      .fontWeight(FontWeight.Medium).backgroundColor(this.ui.tint).borderRadius($r('app.float.hui_radius_badge'))
+      .padding({ left: $r('app.float.hui_space_s'), right: $r('app.float.hui_space_s'),
+        top: $r('app.float.hui_space_xxs'), bottom: $r('app.float.hui_space_xxs') })
+  }
+
+  @Builder
+  statistic(item: EntryItem) {
+    Column({ space: $r('app.float.hui_space_xs') }) {
+      Text(item.note).fontWeight(FontWeight.Bold).fontColor($r('app.color.ink'))
+        .maxLines(1).maxFontSize($r('app.float.hui_font_size_title')).minFontSize($r('app.float.hui_font_size_caption'))
+      Text(item.title).fontColor($r('app.color.secondary')).fontSize($r('app.float.hui_font_size_body'))
+    }.layoutWeight(1).padding({ top: $r('app.float.hui_space_m'), bottom: $r('app.float.hui_space_m') })
+      .borderRadius($r('app.float.hui_radius_chip'))
+      .stateStyles({
+        pressed: { .backgroundColor(this.ui.tint) },
+        normal: { .backgroundColor(Color.Transparent) }
+      })
+      .accessibilityGroup(true).accessibilityText(item.title + ' ' + item.note)
+      .onClick(() => {
+        const uid = this.accounts.current;
+        if (!uid) { this.manage(); return; }
+        if (item.id === 'following') { this.enter(FOLLOWING); }
+        else if (item.id === 'followers') { this.directory.open(uid, uid, FANS); }
+        else if (item.id === 'posts') { this.activities(uid, this.user()?.name ?? '我'); }
+      })
+  }
+
   @Builder
   identity() {
     Flex({ wrap: FlexWrap.Wrap, alignItems: ItemAlign.Center }) {
@@ -502,6 +542,12 @@ export struct PersonalPage {
           Text(this.user()?.name ?? '游客').fontSize($r('app.float.hui_font_size_dialog')).fontWeight(FontWeight.Bold).fontColor($r('app.color.ink'))
             .maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
           Text(this.accounts.current ? 'UID ' + this.accounts.current : '登录后查看云端内容').fontSize($r('app.float.hui_font_size_caption')).fontColor($r('app.color.secondary'))
+          if (this.section === PROFILE && this.listing.rows.length) {
+            Flex({ wrap: FlexWrap.Wrap }) {
+              this.badge(this.profileValue('level'))
+              this.badge(this.profileValue('vip'))
+            }
+          }
         }.layoutWeight(1).alignItems(HorizontalAlign.Start)
       }.onClick(() => {
         if (this.accounts.current) { this.author(this.accounts.current, this.user()?.name ?? '我'); }
@@ -509,9 +555,31 @@ export struct PersonalPage {
       HuiButton({ theme: this.ui, label: this.accounts.current ? '账号管理' : '登录',
         compact: true, immersive: this.ui.immersive, onTap: this.manage }).margin({ top: $r('app.float.hui_space_xs'), bottom: $r('app.float.hui_space_xs') })
     }.padding($r('app.float.hui_space_l')).width('100%')
-      .backgroundColor(this.wallpaperVisible ? wallpaperSurface(true) : this.ui.tint)
+      .backgroundColor(this.section === PROFILE ? Color.Transparent :
+        (this.wallpaperVisible ? wallpaperSurface(true) : this.ui.tint))
       .borderRadius($r('app.float.hui_radius_card'))
   }
+
+  private frosted(): boolean {
+    return this.wallpaperVisible && this.ui.materialEnabled;
+  }
+
+  @Builder
+  overview() {
+    Column() {
+      this.identity()
+      if (this.listing.rows.length) {
+        Divider().color($r('app.color.subtle')).width('90%')
+        Row() {
+          ForEach(this.listing.rows.filter((row: EntryItem) => ['following', 'followers', 'posts'].includes(row.id)),
+            (row: EntryItem) => { this.statistic(row) }, (row: EntryItem) => row.id + ':' + row.note)
+        }.width('100%').padding($r('app.float.hui_space_xs'))
+      }
+    }.width('100%').borderRadius($r('app.float.hui_radius_card')).clip(true)
+      .backgroundColor(this.frosted() ? wallpaperInset(true) : wallpaperSurface(false))
+      .backdropBlur(this.frosted() ? 32 : 0)
+  }
+
   @Builder
   line(title: string, note: string, action: () => void) {
     HuiSettingRow({ title: title, clickable: this.section !== PROFILE, onAction: action }) {
@@ -622,7 +690,7 @@ export struct PersonalPage {
   @Builder
   entries() {
     List({ scroller: this.page.scroller }) {
-      if (this.section === PROFILE) { ListItem() { this.identity() } }
+      if (this.section === PROFILE) { ListItem() { this.overview() } }
       ForEach(this.visibleRows(), (item: EntryItem) => {
         ListItem() { this.entry(item) }
           .transition(TransitionEffect.asymmetric(TransitionEffect.IDENTITY, Motion.fade(MotionStyle.Quick)))
@@ -707,6 +775,13 @@ export struct PersonalPage {
             this.compactFolders = Number(size.width) < COMPACT_MENU_WIDTH * ui.px2vp(ui.fp2px(16)) / 16;
           }
         })
+      if (this.section === PROFILE) {
+        HuiSheet({ theme: this.ui, visible: !!this.directory.section, inset: this.topInset, locked: this.directory.writing,
+          showClose: false, onDismiss: () => this.directory.close() }) {
+          CreatorDirectorySheet({ directory: this.directory, uid: this.accounts.current, user: this.accounts.current,
+            author: this.author })
+        }
+      }
       HuiSheet({ theme: this.ui, visible: this.editing,
         initialSize: this.naming() ? EDITOR_SHEET_HEIGHT : SheetSize.FIT_CONTENT, showClose: false,
         locked: !!this.controls.removing, onDismiss: () => { this.editing = false; } }) {

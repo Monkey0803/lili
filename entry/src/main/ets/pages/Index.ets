@@ -326,12 +326,13 @@ struct Index {
     if (this.accounts.scanning || this.accounts.sms) { this.accounts.cancel(); }
     else { this.popPage(); }
   }
-  private timeline(uid: string = '', name: string = '', item?: Post): void {
+  private timeline(uid: string = '', name: string = '', item?: Post, activities: boolean = false): void {
     this.leavePlayer();
     const last = this.route() === 'wall' ? this.currentPage().timeline : undefined;
     if (last && ((uid && last.uid === uid) || (item && last.current?.id === item.id))) { return; }
     const page = new NavigationPage(item ? '动态详情' : 'UP 主主页');
     page.timeline = new Timeline(this.accounts.current, uid, name, item);
+    if (activities) { page.timeline.videos = false; }
     this.push('wall', page);
   }
 
@@ -840,6 +841,7 @@ struct Index {
       manage: () => this.openLogin(), openLink: (url: string) => this.openContent(url),
       play: (v: EntryItem, anchor: string, order?: string[]) => this.play({ bvid: v.id, anchor: anchor, title: v.title, laterOrder: order,
         pic: v.cover, cid: v.cid, progress: v.progress, seasonId: v.seasonId }),
+      activities: (uid: string, name: string) => this.timeline(uid, name, undefined, true),
       author: (uid: string, name: string) => this.timeline(uid, name) })
   }
 

@@ -13,6 +13,7 @@ const prefs = {
   flush: async () => {}
 };
 let result;
+let failStats = false;
 const paths = [];
 const capability = readFileSync(new URL('../../entry/oh_modules/harmony_ui/src/main/ets/material/HuiMaterialCapability.ets',
   import.meta.url), 'utf8').replace(/^import .*$/gm, '').replace(/^export /gm, '');
@@ -22,7 +23,11 @@ const app = runInNewContext(stripTypeScriptTypes(['../data/LibraryEntry', '../da
   '\n({Recent, library, merge, HISTORY, FAVORITES, FOLLOWING, PROFILE})', {
   HuiMaterialCapability,
   preferences: { getPreferencesSync: () => prefs },
-  call: async path => { paths.push(path); return result; }
+  call: async path => {
+    paths.push(path);
+    if (failStats && path === 'web-interface/nav/stat') throw new Error('offline');
+    return result;
+  }
 });
 const db = new app.Recent();
 db.init({});
@@ -63,6 +68,13 @@ result = { list: [{ mid: 123, uname: 'A' }], total: 21 };
 assert.equal((await app.library('a', app.FOLLOWING, '', '')).next, '2');
 result = { mid: 12 };
 await assert.rejects(app.library('a', app.PROFILE, '', ''), /登录/);
+result = { mid: 12, level_info: { current_level: 5 }, vipStatus: 1, money: 7.5, following: 0, follower: 30, dynamic_count: 16 };
+const overview = async () => Object.fromEntries((await app.library('12', app.PROFILE, '', '')).rows.map(row => [row.id, row.note]));
+const base = { level: 'LV5', vip: '大会员', coins: '7.5' };
+assert.deepEqual(await overview(), { ...base, following: '0', followers: '30', posts: '16' });
+failStats = true;
+assert.deepEqual(await overview(), { ...base, following: '—', followers: '—', posts: '—' });
+failStats = false;
 db.clear('a');
 assert.equal(db.read('a').length, 0);
 console.log('PASS recent limit, account isolation, merge, guest, pagination, favorite IDs and profile mismatch');

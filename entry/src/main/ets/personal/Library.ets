@@ -29,17 +29,15 @@ export interface Batch { rows: EntryItem[]; next: string }
 export async function profile(uid: string): Promise<EntryItem[]> {
   const nav = await call<Nav>('web-interface/nav');
   if (!nav || String(nav.mid) !== uid) { throw new Error('请重新登录'); }
-  const rows = [new EntryItem('uid', 'UID', '', uid),
-    new EntryItem('level', '等级', '', 'LV' + (nav.level_info?.current_level ?? 0)),
-    new EntryItem('vip', '会员状态', '', nav.vipStatus === 1 ? '大会员' : '普通用户'),
-    new EntryItem('coins', '硬币', '', String(nav.money ?? '—'))];
   const stats = await call<Stats>('web-interface/nav/stat').catch(() => undefined);
-  if (stats) {
-    rows.push(new EntryItem('following', '关注', '', String(stats.following)),
-      new EntryItem('followers', '粉丝', '', String(stats.follower)),
-      new EntryItem('posts', '动态', '', String(stats.dynamic_count)));
-  }
-  return rows;
+  return [
+    new EntryItem('level', '等级', '', nav.level_info ? 'LV' + nav.level_info.current_level : '—'),
+    new EntryItem('vip', '会员状态', '', nav.vipStatus === 1 ? '大会员' : '普通用户'),
+    new EntryItem('coins', '硬币', '', String(nav.money ?? '—')),
+    new EntryItem('following', '关注', '', String(stats?.following ?? '—')),
+    new EntryItem('followers', '粉丝', '', String(stats?.follower ?? '—')),
+    new EntryItem('posts', '动态', '', String(stats?.dynamic_count ?? '—'))
+  ];
 }
 
 export function caption(item: EntryItem): string {
