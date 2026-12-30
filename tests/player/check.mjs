@@ -263,7 +263,7 @@ const { Playback: TestPlayer, RATES, RATE_LABELS, routeTiming } = runInNewContex
     import.meta.url), 'utf8').match(/class HuiVideoControlsTimer \{[\s\S]*?^\}/m)[0];
   const { Controls, Watch, HuiVideoControlsTimer } = runInNewContext(stripTypeScriptTypes(
     timer + '\nclass Controls {\n' + methods('PlaybackControls', ['menuSpec', 'dismissQuickMenu']) +
-    '\n' + methods('PlaySheet', ['codecMenu']) + '\n}\nclass Watch {\n' +
+    '\n' + methods('PlaySheet', ['codecMenu', 'streamLabels', 'streamIndex']) + '\n}\nclass Watch {\n' +
     methods('WatchPage', ['start', 'modeChanged', 'reveal', 'settleLayout', 'settleChrome', 'resetChrome', 'stableFrame']) + '\n}\n') + '({Controls, Watch, HuiVideoControlsTimer})', {
     Timeline: class {},
     RATES, RATE_LABELS, CODECS: ['自动', 'AVC'], qualityLabel: String, choiceMenu: (_, __, pick) => pick,
@@ -274,6 +274,16 @@ const { Playback: TestPlayer, RATES, RATE_LABELS, routeTiming } = runInNewContex
   Object.assign(player, { ready: true, playing: true, choices: [32],
     selectQuality: id => picks.push(id), setRate: rate => picks.push(rate), selectCodec: id => picks.push(id) });
   const reset = { reset() {} };
+  const switching = Object.assign(new Controls(), {player: {
+    ready: false, host: 'one', audioTrack: 12, software: false,
+    options: {hosts:['one','two'], tracks:[12,24], trackLabels:['Low','High']}
+  }});
+  const label = key => switching.streamLabels(key)[switching.streamIndex(key)];
+  assert.equal(label('线路'), 'one');
+  Object.assign(switching.player,{host:'two', audioTrack:24, software:true, ready:true});
+  assert.equal(label('线路'), 'two');
+  assert.equal(label('音轨'), 'High');
+  assert.equal(label('视频解码'), '软解');
   const watch = Object.assign(new Watch(), {
     player, drag: -1, hideTimer: new HuiVideoControlsTimer(), cancelGesture() {},
     rotation: { manual() {} }, layoutMotion: { cancel() {} }, chromeMotion: { cancel() {} }, displayWindow: { setFull() {} },

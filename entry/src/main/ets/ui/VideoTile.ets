@@ -4,6 +4,7 @@ import { HuiMediaBadge } from 'harmony_ui';
 export struct VideoTile {
   @Prop anchorId: string = '';
   @Prop cover: string;
+  @Prop draggableCover: boolean = true;
   @Prop duration: string;
   @Prop title: string;
   @Prop rank: number = 0;
@@ -12,7 +13,7 @@ export struct VideoTile {
   build() {
     Column({ space: $r('app.float.hui_space_s') }) {
       Stack({ alignContent: Alignment.BottomEnd }) {
-        Image(this.cover).width('100%').aspectRatio(16 / 9)
+        Image(this.cover).draggable(this.draggableCover).width('100%').aspectRatio(16 / 9)
           .objectFit(ImageFit.Cover).backgroundColor($r('app.color.subtle'))
         if (this.duration) {
           HuiMediaBadge({ label: this.duration })

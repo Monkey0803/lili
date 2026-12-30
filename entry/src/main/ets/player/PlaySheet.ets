@@ -45,40 +45,56 @@ export struct PlaySheet {
       undefined, (index: number) => player.canSelectCodec(index));
   }
 
+  private streamLabels(title: string): string[] {
+    const options = this.player.options;
+    if (title === '视频解码') { return ['硬解优先', '软解']; }
+    if (!options) { return []; }
+    if (title === '原声翻译') { return options.languageLabels; }
+    return ['自动'].concat(title === '线路' ? options.hosts : options.trackLabels);
+  }
+
+  private streamIndex(title: string): number {
+    const options = this.player.options;
+    if (title === '视频解码') { return this.player.software ? 1 : 0; }
+    if (!options) { return 0; }
+    if (title === '原声翻译') { return Math.max(0, options.languages.indexOf(this.player.language)); }
+    if (title === '线路') { return options.hosts.indexOf(this.player.host) + 1; }
+    return options.tracks.indexOf(this.player.audioTrack) + 1;
+  }
+
   @Builder
-  streamMenu(title: string, labels: string[], selected: number) {
-    HuiMenu(choiceMenu(labels, selected, this.player.bindStreamChoice((index: number) => {
+  streamMenu(title: string) {
+    HuiMenu(choiceMenu(this.streamLabels(title), this.streamIndex(title), this.player.bindStreamChoice((index: number) => {
       this.player.selectStream(title, index);
     })).inWindow(this.getUIContext()), this.ui)
   }
 
   @Builder
-  streamRow(title: string, labels: string[], selected: number) {
+  streamRow(title: string) {
     Row() {
       HuiSettingRow({ title: title }) {
-        MenuLabel({ compact: true, label: labels[selected] ?? labels[0] })
+        MenuLabel({ compact: true, label: this.streamLabels(title)[this.streamIndex(title)] ?? '' })
           .constraintSize({ maxWidth: PREFERENCE_VALUE_MAX })
       }
     }.width('100%').accessibilityGroup(true).accessibilityRole(AccessibilityRoleType.BUTTON)
-      .bindMenu(this.streamMenu(title, labels, selected), huiMenuOptions(this.ui, { placement: Placement.BottomRight }))
+      .bindMenu(this.streamMenu(title), huiMenuOptions(this.ui, { placement: Placement.BottomRight }))
   }
 
   @Builder
   streamSettings() {
-    if (this.player.options && this.player.ready) {
+    if (this.player.options) {
       HuiSettingRow({ title: '仅音频' }) {
         SwitchControl({ label: '仅音频', checked: this.player.audioOnly,
           change: (value: boolean) => this.player.selectStream('仅音频', value ? 1 : 0) })
       }
       if (this.player.options.hosts.length > 1) {
-        this.streamRow('线路', ['自动'].concat(this.player.options.hosts), this.player.options.hosts.indexOf(this.player.host) + 1)
+        this.streamRow('线路')
       }
       if (this.player.options.tracks.length > 1) {
-        this.streamRow('音轨', ['自动'].concat(this.player.options.trackLabels),
-          this.player.options.tracks.indexOf(this.player.audioTrack) + 1)
+        this.streamRow('音轨')
       }
       if (this.player.options.languages.length > 1) {
-        this.streamRow('原声翻译', this.player.options.languageLabels, this.player.options.languages.indexOf(this.player.language))
+        this.streamRow('原声翻译')
       }
       if (this.player.canBalance) {
         HuiSettingRow({ title: '响度平衡' }) {
@@ -87,10 +103,10 @@ export struct PlaySheet {
         }
       }
       if (this.player.decoderChoice) {
-        this.streamRow('视频解码', ['硬解优先', '软解'], this.player.software ? 1 : 0)
+        this.streamRow('视频解码')
       }
     }
-    if (!this.player.audioOnly && this.player.ready) {
+    if (!this.player.audioOnly) {
       HuiSettingRow({ title: '水平镜像' }) {
         SwitchControl({ label: '水平镜像', checked: this.player.mirrored,
           change: (value: boolean) => { this.player.mirrored = value; } })
@@ -154,7 +170,8 @@ export struct PlaySheet {
             if (PHONE_ROTATION) {
               RotationSetting({ compact: true, recent: this.recent, uid: this.uid, changed: this.rotationChanged })
             }
-            this.streamSettings()
+            // Keep the same rows mounted during stream changes so the scroll offset stays valid.
+            Column() { this.streamSettings() }.width('100%').enabled(this.player.ready)
             if (!this.player.audioOnly && this.player.codecs.length > 1) {
               Row() {
                 HuiSettingRow({ title: '视频编码' }) {

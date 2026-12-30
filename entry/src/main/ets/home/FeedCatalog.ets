@@ -45,7 +45,7 @@ export struct FeedCatalog {
   card(v: VideoInfo, index: number, ranking: boolean, recommend: boolean) {
     Column({ space: $r('app.float.hui_space_s') }) {
       VideoTile({ anchorId: tileId(this.getUniqueId() + ':' + this.model.source.key(v)), cover: v.pic + '@640w_360h_1c.webp', title: v.title, duration: v.duration,
-        rank: ranking ? index + 1 : 0, highlight: this.ui.fill })
+        draggableCover: !recommend, rank: ranking ? index + 1 : 0, highlight: this.ui.fill })
       Row({ space: $r('app.float.hui_space_xs') }) {
         Text(v.author).fontSize($r('app.float.hui_font_size_metadata')).fontColor($r('app.color.secondary')).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).layoutWeight(1)
         SymbolGlyph($r('sys.symbol.play_fill')).fontSize($r('app.float.hui_icon_10')).fontColor([$r('app.color.secondary')])

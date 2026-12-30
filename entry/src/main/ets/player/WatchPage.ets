@@ -383,6 +383,7 @@ export struct WatchPage {
       this.feedback('后台播放不可用');
     };
     this.player.changed = (force: boolean) => {
+      this.syncKeepAwake();
       if (!this.player.ready && this.quickMenu) { this.quickMenu = ''; }
       if (this.player.ready || this.player.reconnecting) { this.automatic = undefined; }
       if (this.wasPlaying !== this.player.playing) {
@@ -395,6 +396,7 @@ export struct WatchPage {
     this.system.miniChanged = (active: boolean) => {
       this.cancelGesture();
       this.mini = active;
+      this.syncKeepAwake();
       if (active) { this.resetChrome(); }
       else if (this.active && this.controls) { this.reveal(); }
       this.refreshRotation();
@@ -475,7 +477,12 @@ export struct WatchPage {
     this.player.stop();
   }
 
+  private syncKeepAwake(): void {
+    this.displayWindow.keepAwake(this.active && !this.mini && this.player.playing && !this.player.audioOnly);
+  }
+
   visibilityChanged(): void {
+    this.syncKeepAwake();
     if (!this.active) { this.restoreClip(); this.resetChrome(); this.displayWindow.restoreBack(); this.cancelGesture(); this.record(); }
     if (this.active) {
       this.refreshRules();

@@ -511,13 +511,33 @@ const PlayerWindow = runInNewContext(stripTypeScriptTypes(
 });
 const changes = [];
 const win = {
-  getWindowProperties: () => ({ isLayoutFullScreen: true, brightness: -1 }),
+  getWindowProperties: () => ({ isLayoutFullScreen: true, isKeepScreenOn: false, brightness: -1 }),
   getPreferredOrientation: () => 2,
   setWindowSystemBarEnable: async names => changes.push(names.join(',')),
   setSpecificSystemBarEnabled: async (name, enabled) => changes.push(name + '=' + enabled),
   setPreferredOrientation: async value => changes.push(value),
   setWindowBrightness: async () => {}
 };
+const wakeChanges = [];
+win.setWindowKeepScreenOn = async value => wakeChanges.push(value);
+const wake = new PlayerWindow();
+wake.keepAwake(true);
+await wake.attach({ getHostContext: () => ({}) });
+wake.keepAwake(true);
+wake.keepAwake(false);
+wake.keepAwake(true);
+wake.dispose();
+wake.keepAwake(true);
+assert.deepEqual(wakeChanges, [true, false, true, false]);
+const originalProps = win.getWindowProperties;
+win.getWindowProperties = () => ({ ...originalProps(), isKeepScreenOn: true });
+const alreadyOn = new PlayerWindow();
+await alreadyOn.attach({ getHostContext: () => ({}) });
+alreadyOn.keepAwake(true);
+alreadyOn.dispose();
+assert.equal(wakeChanges.at(-1), true);
+win.getWindowProperties = originalProps;
+console.log('PASS keep awake during playback, attach race, release and original window policy');
 const player = new PlayerWindow();
 await player.attach({ getHostContext: () => ({}) });
 player.setFull(true);

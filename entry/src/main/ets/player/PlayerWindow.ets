@@ -9,6 +9,14 @@ export class PlayerWindow {
   private full: boolean = false;
   private inverted: boolean = false;
   private disposed: boolean = false;
+  private awake: boolean = false;
+
+  keepAwake(enabled: boolean): void {
+    if (this.disposed || enabled === this.awake) { return; }
+    this.awake = enabled;
+    this.presentation?.keepAwake(enabled);
+  }
+
   private orientationRequest: number = 0;
   private attachFailed: boolean = false;
   onRotationFailed: () => void = () => {};
@@ -48,6 +56,7 @@ export class PlayerWindow {
       if (this.disposed) { return; }
       const properties = win.getWindowProperties();
       this.presentation = new HuiVideoWindow(win, true);
+      if (this.awake) { this.presentation.keepAwake(true); }
       this.originalBrightness = properties.brightness;
       if (properties.brightness >= 0) { this.brightness = properties.brightness; }
       this.win = win;
@@ -99,6 +108,7 @@ export class PlayerWindow {
   }
 
   dispose(): void {
+    this.keepAwake(false);
     this.disposed = true;
     this.restoreBack();
     if (this.full) { this.setFull(false); }

@@ -1,3 +1,4 @@
+import { rcp } from '@kit.RemoteCommunicationKit';
 import { authenticatedForm, csrfToken } from './Form';
 import { http } from '@kit.NetworkKit';
 
@@ -156,8 +157,18 @@ export async function heatData(aid: number, cid: number, bvid: string): Promise<
 
 export async function shortTarget(url: string): Promise<string> {
   if (!/^https:\/\/(b23\.tv|bili2233\.cn)\/[a-zA-Z0-9_-]{1,64}$/i.test(url)) { throw new Error('无效短链接'); }
-  const response = await request(url, false, '', undefined, false, undefined, true);
-  if (response.responseCode < 300 || response.responseCode >= 400) { throw new Error('无法解析短链接'); }
-  const headers = response.header as Record<string, string>;
-  return String(headers['location'] ?? headers['Location'] ?? '');
+  // NetworkKit reports CURLE_TOO_MANY_REDIRECTS for a 302 with maxRedirects=0.
+  // Inspect the first hop without sending account cookies. ContentLink validates the destination.
+  const client = rcp.createSession({
+    headers: { 'User-Agent': AGENT },
+    requestConfiguration: { transfer: { autoRedirect: false, timeout: { connectMs: 8000, transferMs: 12000 } } }
+  });
+  try {
+    const response = await client.get(url);
+    const location = response.headers['location'] ?? response.headers['Location'];
+    if (![301, 302, 303, 307, 308].includes(response.statusCode) || typeof location !== 'string' || !location) {
+      throw new Error('无法解析短链接');
+    }
+    return location;
+  } finally { client.close(); }
 }

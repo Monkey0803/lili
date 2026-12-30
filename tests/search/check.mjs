@@ -250,3 +250,23 @@ home.select(homeTabs.Recommend,0,'',0);
 await settle();
 assert.equal(home.size,2);
 console.log('PASS feed offsets, recommendation-only dismissal and account reset');
+
+let shortReply = {statusCode:302,headers:{location:'https://www.bilibili.com/video/BV1ZnCyzUEUg?t=37'}};
+let closed = 0;
+const shortTransport = read('data/Transport').split('async function shortTarget(')[1].split('\n}')[0];
+const shortRoute = runInNewContext(stripTypeScriptTypes(
+  'async function shortTarget(' + shortTransport + '\n}\n' + read('search/ContentLink')) + '\nresolveLink', {
+  AGENT:'Lili', rcp:{createSession(config) {
+    assert.equal(config.requestConfiguration.transfer.autoRedirect,false);
+    assert.equal(config.headers.Cookie,undefined);
+    return {get:async () => shortReply,close:() => { closed++; }};
+  }}
+});
+const short = contentLink('https://b23.tv/BV1ZnCyzUEUg');
+assert.equal((await shortRoute(short)).seconds,37);
+shortReply = {statusCode:302,headers:{Location:'https://evil.example/'}};
+await assert.rejects(shortRoute(short));
+shortReply = {statusCode:200,headers:{location:'https://www.bilibili.com/video/BV1ZnCyzUEUg'}};
+await assert.rejects(shortRoute(short));
+assert.equal(closed,3);
+console.log('PASS anonymous single-hop redirect, status and destination validation, session close');
