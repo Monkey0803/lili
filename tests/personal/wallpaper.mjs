@@ -239,4 +239,10 @@ assert.doesNotMatch(details, /scrollBar\(BarState.Off\).*backgroundColor/);
 assert.match(details, /readingSurface\(this.wallpaperVisible\)/);
 assert.match(view('series/EpisodePicker'), /readingSurface\(this.wallpaperVisible\)/);
 assert.match(view('account/AccountPage'), /QRCode\(.*\.backgroundColor\(Color\.White\)/);
+// The search suggestion panel follows the settings page over a wallpaper: shadowed headings and card surfaces.
+const panel = view('search/SearchPanel');
+assert.match(panel, /return wallpaperSurface\(this\.wallpaperVisible\)/);
+assert.match(panel, /HuiCard\(\{ theme: this\.ui, surface: this\.cardSurface\(\) \}\)/);
+assert.match(panel, /textShadow\(\[\{ radius: 2, color: \$r\('app\.color\.start'\) \}, \{ radius: 5, color: \$r\('app\.color\.start'\) \}\]\)/);
+assert.doesNotMatch(panel, /readingSurface/);
 console.log('PASS wallpaper visibility, card colors, navigation coverage, video and QR isolation');

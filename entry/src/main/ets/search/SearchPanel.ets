@@ -1,7 +1,7 @@
 import { SHORT_SCROLL } from '../ui/ScrollNavigation';
 import { SegmentButtonV2Items, SegmentButtonV2ItemOptions } from '@kit.ArkUI';
-import { HuiTheme, HuiSelect, AppSelectOption, huiConfirmDialog, HuiSegmentButton } from 'harmony_ui';
-import { readingSurface, IconAction, RetryAction } from '../ui/Appearance';
+import { HuiTheme, HuiSelect, AppSelectOption, huiConfirmDialog, HuiSegmentButton, HuiCard } from 'harmony_ui';
+import { wallpaperSurface, IconAction, RetryAction } from '../ui/Appearance';
 import { Discovery } from './Discovery';
 import { Feed } from '../data/Feed';
 import { LENGTH, Query, REGIONS, TYPES, USERS } from './Query';
@@ -23,66 +23,115 @@ export struct SearchPanel {
       '取消', '清空', () => this.model.remove(''));
   }
 
+  // Match the settings page: headings over a wallpaper keep a contrast shadow, sections sit in cards.
+  private headingPadding(): Padding {
+    return this.wallpaperVisible ? { left: $r('app.float.hui_space_xs'), top: $r('app.float.hui_settings_section_top'),
+      bottom: $r('app.float.hui_space_s') } : {};
+  }
+
+  private cardSurface(): ResourceColor {
+    return wallpaperSurface(this.wallpaperVisible);
+  }
+
+  // Headings stay inline rather than using a @Builder parameter, which does not refresh when only the title changes.
   @Builder
   history() {
     Row({ space: $r('app.float.hui_space_l') }) {
-      Text(this.model.editing ? '搜索历史 · 点击移除' : '搜索历史').fontSize($r('app.float.hui_font_size_title')).fontWeight(FontWeight.Bold).fontColor($r('app.color.ink')).layoutWeight(1)
+      if (this.wallpaperVisible) {
+        Text(this.model.editing ? '搜索历史 · 点击移除' : '搜索历史')
+          .fontSize($r('app.float.hui_font_size_section')).fontWeight(FontWeight.Medium)
+          .lineHeight($r('app.float.hui_line_height_section')).fontColor($r('app.color.ink'))
+          .textShadow([{ radius: 2, color: $r('app.color.start') }, { radius: 5, color: $r('app.color.start') }])
+          .layoutWeight(1)
+      } else {
+        Text(this.model.editing ? '搜索历史 · 点击移除' : '搜索历史')
+          .fontSize($r('app.float.hui_font_size_title')).fontWeight(FontWeight.Bold).fontColor($r('app.color.ink')).layoutWeight(1)
+      }
       if (this.model.editing) {
         IconAction({ label: '清空搜索历史', symbol: $r('sys.symbol.trash'), run: () => this.clear() })
       }
       IconAction({ label: this.model.editing ? '完成' : '管理搜索历史',
         symbol: this.model.editing ? $r('sys.symbol.checkmark') : $r('sys.symbol.pencil_line'),
         run: () => { this.model.editing = !this.model.editing; } })
-    }.width('100%')
-    Flex({ wrap: FlexWrap.Wrap }) {
-      ForEach(this.model.history, (word: string) => {
-        Row({ space: $r('app.float.hui_space_s') }) {
-          Text(word).fontSize($r('app.float.hui_font_size_section')).fontColor($r('app.color.ink')).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
-            .constraintSize({ maxWidth: '74%' })
-          if (this.model.editing) { SymbolGlyph($r('sys.symbol.xmark')).fontSize($r('app.float.hui_icon_14')).fontColor([this.ui.accent]) }
-        }.constraintSize({ minHeight: $r('app.float.hui_control_small') }).accessibilityGroup(true).accessibilityRole(AccessibilityRoleType.BUTTON)
-          .accessibilityText((this.model.editing ? '移除搜索历史 ' : '搜索 ') + word)
-          .padding({ left: $r('app.float.hui_space_m'), right: $r('app.float.hui_space_m') }).backgroundColor($r('app.color.subtle')).borderRadius($r('app.float.hui_radius_chip'))
-          .margin({ right: $r('app.float.hui_space_s'), bottom: $r('app.float.hui_space_s') }).onClick(() => {
-            if (this.model.editing) { this.model.remove(word); } else { this.submit(word); }
-          })
-      }, (word: string) => word)
-    }.width('100%')
+    }.width('100%').padding(this.headingPadding())
+    HuiCard({ theme: this.ui, surface: this.cardSurface() }) {
+      Flex({ wrap: FlexWrap.Wrap }) {
+        ForEach(this.model.history, (word: string) => {
+          Row({ space: $r('app.float.hui_space_s') }) {
+            Text(word).fontSize($r('app.float.hui_font_size_section')).fontColor($r('app.color.ink')).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+              .constraintSize({ maxWidth: '74%' })
+            if (this.model.editing) { SymbolGlyph($r('sys.symbol.xmark')).fontSize($r('app.float.hui_icon_14')).fontColor([this.ui.accent]) }
+          }.constraintSize({ minHeight: $r('app.float.hui_control_small') }).accessibilityGroup(true).accessibilityRole(AccessibilityRoleType.BUTTON)
+            .accessibilityText((this.model.editing ? '移除搜索历史 ' : '搜索 ') + word)
+            .padding({ left: $r('app.float.hui_space_m'), right: $r('app.float.hui_space_m') }).backgroundColor($r('app.color.subtle')).borderRadius($r('app.float.hui_radius_chip'))
+            .margin({ right: $r('app.float.hui_space_s'), bottom: $r('app.float.hui_space_s') }).onClick(() => {
+              if (this.model.editing) { this.model.remove(word); } else { this.submit(word); }
+            })
+        }, (word: string) => word)
+      }.width('100%').padding({ left: $r('app.float.hui_space_m'), right: $r('app.float.hui_space_s'),
+        top: $r('app.float.hui_space_m'), bottom: $r('app.float.hui_space_s') })
+    }
+  }
+
+  @Builder
+  entries(ranked: boolean) {
+    if (this.model.pending) {
+      HuiCard({ theme: this.ui, surface: this.cardSurface() }) {
+        Row() {
+          LoadingProgress().color(this.ui.accent).width($r('app.float.hui_size_32')).height($r('app.float.hui_size_32'))
+        }.width('100%').justifyContent(FlexAlign.Center).padding($r('app.float.hui_space_m'))
+      }
+    } else if (this.model.error) {
+      HuiCard({ theme: this.ui, surface: this.cardSurface() }) {
+        Row() {
+          RetryAction({ message: '暂时无法加载', label: '重试搜索建议', run: () => this.model.input(this.text, true) })
+        }.width('100%').padding($r('app.float.hui_space_m'))
+      }
+    } else if ((ranked ? this.model.hot : this.model.hints).length) {
+      HuiCard({ theme: this.ui, surface: this.cardSurface() }) {
+        ForEach((ranked ? this.model.hot : this.model.hints), (word: string, i: number) => {
+          Row({ space: $r('app.float.hui_space_dense') }) {
+            if (ranked) {
+              Text(String(i + 1)).width($r('app.float.hui_size_23')).fontWeight(FontWeight.Bold).fontSize($r('app.float.hui_font_size_body'))
+                .fontColor(i < 3 ? this.ui.accent : $r('app.color.secondary'))
+            }
+            Text(word).fontSize($r('app.float.hui_font_size_compact')).fontColor($r('app.color.ink')).layoutWeight(1).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+            SymbolGlyph($r('sys.symbol.chevron_right')).fontSize($r('app.float.hui_icon_14')).fontColor([$r('app.color.secondary')])
+          }.width('100%').constraintSize({ minHeight: $r('app.float.hui_tap_target_size') })
+            .padding({ left: $r('app.float.hui_space_m'), right: $r('app.float.hui_space_m') }).onClick(() => this.submit(word))
+          if (i < (ranked ? this.model.hot : this.model.hints).length - 1) { Divider().color($r('app.color.subtle')).width('90%') }
+        })
+      }
+    }
   }
 
   build() {
     Scroll(this.list) {
-      Column() {
+      Column({ space: $r('app.float.hui_space_dense') }) {
         if (!this.text.trim()) {
           if (this.model.history.length) { this.history() }
-          Row() {
-            Text('热搜榜').fontSize($r('app.float.hui_font_size_title')).fontWeight(FontWeight.Bold).fontColor($r('app.color.ink')).layoutWeight(1)
+          Row({ space: $r('app.float.hui_space_l') }) {
+            if (this.wallpaperVisible) {
+              Text('热搜榜').fontSize($r('app.float.hui_font_size_section')).fontWeight(FontWeight.Medium)
+                .lineHeight($r('app.float.hui_line_height_section')).fontColor($r('app.color.ink'))
+                .textShadow([{ radius: 2, color: $r('app.color.start') }, { radius: 5, color: $r('app.color.start') }])
+                .layoutWeight(1)
+            } else {
+              Text('热搜榜').fontSize($r('app.float.hui_font_size_title')).fontWeight(FontWeight.Bold).fontColor($r('app.color.ink')).layoutWeight(1)
+            }
             IconAction({ label: '刷新', symbol: $r('sys.symbol.arrow_clockwise'), run: () => this.model.input('', true) })
-          }.width('100%')
+          }.width('100%').padding(this.headingPadding())
+          this.entries(true)
         } else {
-          Text('搜索「' + this.text.trim() + '」').fontSize($r('app.float.hui_font_size_compact')).fontColor(this.ui.accent).height($r('app.float.hui_tap_target_size'))
-            .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).width('100%').onClick(() => this.submit(this.text))
-        }
-        if (this.model.pending) {
-          LoadingProgress().color(this.ui.accent).width($r('app.float.hui_size_32')).height($r('app.float.hui_size_32'))
-        } else if (this.model.error) {
-          RetryAction({ message: '暂时无法加载', label: '重试搜索建议', run: () => this.model.input(this.text, true) })
-        } else {
-          ForEach(this.text.trim() ? this.model.hints : this.model.hot, (word: string, i: number) => {
-            Row({ space: $r('app.float.hui_space_dense') }) {
-              if (!this.text.trim()) {
-                Text(String(i + 1)).width($r('app.float.hui_size_23')).fontWeight(FontWeight.Bold).fontSize($r('app.float.hui_font_size_body'))
-                  .fontColor(i < 3 ? this.ui.accent : $r('app.color.secondary'))
-              }
-              Text(word).fontSize($r('app.float.hui_font_size_compact')).fontColor($r('app.color.ink')).layoutWeight(1).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
-              SymbolGlyph($r('sys.symbol.chevron_right')).fontSize($r('app.float.hui_icon_14')).fontColor([$r('app.color.secondary')])
-            }.width('100%').constraintSize({ minHeight: $r('app.float.hui_tap_target_size') }).onClick(() => this.submit(word))
-            Divider().color($r('app.color.subtle'))
-          })
+          HuiCard({ theme: this.ui, surface: this.cardSurface() }) {
+            Text('搜索「' + this.text.trim() + '」').fontSize($r('app.float.hui_font_size_compact')).fontColor(this.ui.accent).height($r('app.float.hui_tap_target_size'))
+              .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).width('100%')
+              .padding({ left: $r('app.float.hui_space_m'), right: $r('app.float.hui_space_m') }).onClick(() => this.submit(this.text))
+          }
+          this.entries(false)
         }
       }.width('100%').padding({ top: this.topInset, bottom: this.clearance })
     }.width('100%').height('100%').align(Alignment.Top).scrollBar(BarState.Off)
-      .backgroundColor(readingSurface(this.wallpaperVisible))
       .edgeEffect(EdgeEffect.Spring, SHORT_SCROLL)
   }
 }
